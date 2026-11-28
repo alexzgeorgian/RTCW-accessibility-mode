@@ -1,0 +1,90 @@
+diff --git a/SP/code/cgame/cg_accessibility_things.c b/SP/code/cgame/cg_accessibility_things.c
+index 2600a0d8..b5be0558 100644
+--- a/SP/code/cgame/cg_accessibility_things.c
++++ b/SP/code/cgame/cg_accessibility_things.c
+@@ -1584,6 +1584,21 @@ static void ETA_SecretsFrame(void)
+ 	const playerState_t *ps    = &cg.predictedPlayerState;
+ 	int                 found = CG_AccessibilitySecretsFound(), i;
+ 
++	/* Fewer found than counted: a save from before one was found, its
++	   figures come in after the list was made again. Which were found
++	   before the save is not told: all are to find again. */
++	if (found < eta_things.secrets)
++	{
++		for (i = 0; i < eta_things.count; i++)
++		{
++			if (eta_things.things[i].kind == ETA_THING_SECRET)
++			{
++				eta_things.things[i].done   = qfalse;
++				eta_things.things[i].hinted = qfalse;
++			}
++		}
++		eta_things.secrets = found;
++	}
+ 	while (found > eta_things.secrets)
+ 	{
+ 		int   best = -1;
+@@ -1796,4 +1811,19 @@ void CG_AccessibilityThingsReset(void)
+ 	eta_things.target = -1;
+ }
+ 
++/* A save loaded on the same level: the list made again, as the save has
++   the level - what was taken, pressed or found after it is back. The
++   tester found Kugelstadt's secret, loaded a save from before it, and
++   T no longer had it. */
++void CG_AccessibilityThingsRestart(void)
++{
++	char loading[16];
++
++	trap_Cvar_VariableStringBuffer("savegame_loading", loading, sizeof(loading));
++	if (atoi(loading))
++	{
++		CG_AccessibilityThingsReset();
++	}
++}
++
+ #endif
+diff --git a/SP/code/cgame/cg_local.h b/SP/code/cgame/cg_local.h
+index 206b5fbd..d6ca3beb 100644
+--- a/SP/code/cgame/cg_local.h
++++ b/SP/code/cgame/cg_local.h
+@@ -2296,6 +2296,7 @@ void CG_AccessibilityUseChoiceClear( void );
+ qboolean CG_AccessibilityLedTo( vec3_t out, char *name, size_t nameSize );
+ void CG_AccessibilityChosenIsThing( void );
+ void CG_AccessibilityChosenWalkOnto( void );
++void CG_AccessibilityThingsRestart( void );
+ void CG_AccessibilityMarkerWalkOnto( qboolean walkOnto );
+ qboolean CG_AccessibilityThingChoice( vec3_t out, char *name, size_t nameSize, qboolean *pending );
+ int CG_AccessibilityAlarmBoxAt( const vec3_t near, vec3_t center, qboolean *inSight );
+diff --git a/SP/code/cgame/cg_servercmds.c b/SP/code/cgame/cg_servercmds.c
+index 6641b23a..2a93e19e 100644
+--- a/SP/code/cgame/cg_servercmds.c
++++ b/SP/code/cgame/cg_servercmds.c
+@@ -624,6 +624,7 @@ static void CG_MapRestart( void ) {
+ #ifdef FEATURE_ACCESSIBILITY
+ 	CG_AccessibilityExploredRestart();
+ 	CG_AccessibilityMarkerForget();
++	CG_AccessibilityThingsRestart();
+ #endif
+ 
+ 	memset( &cg.lastWeapSelInBank[0], 0, MAX_WEAP_BANKS * sizeof( int ) );  // clear weapon bank selections
+diff --git a/SP/code/game/g_save.c b/SP/code/game/g_save.c
+index 5d29aad1..68711010 100644
+--- a/SP/code/game/g_save.c
++++ b/SP/code/game/g_save.c
+@@ -1646,6 +1646,15 @@ void G_LoadGame( char *filename ) {
+ 
+ 	level.lastLoadTime = leveltime;
+ 
++#ifdef FEATURE_ACCESSIBILITY
++	/* The mission's figures as the save has them: loaded on the same
++	   level, they kept saying what was found after the save until the
++	   next secret or objective, and the accessibility mode's list of
++	   what is left, which reads them, had a secret found since the save
++	   as found still. */
++	G_SendMissionStats();
++#endif
++
+ /*
+ 	// always save to the "current" savegame
+ 	last = level.time;

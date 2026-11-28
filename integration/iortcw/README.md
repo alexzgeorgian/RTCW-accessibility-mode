@@ -5544,3 +5544,23 @@ Checked: from the street below, with the option on, T chose it, O led
 up the stairs and the jumps onto the beam's top, "Marker reached" was
 said there, and one press of Space said "You found a secret area, 1 of
 1 secret areas".
+
+## 0317-save-loaded-things-again.patch
+
+The tester found Kugelstadt's secret, loaded a save from before it, and
+T no longer listed the secret.
+
+A save loaded on the same level restarts the level in place; the
+accessibility mode's list of what is left was kept from before the
+load, the secret in it marked found. And the game's own figures - the
+secrets and objectives counted, which the list reads - kept what they
+said before the load until the next secret or objective changed them.
+
+Now a save loaded on the same level makes T's list again, as the level
+is in the save, and the game sends its figures as soon as the save is
+loaded. Should the figures come in after the list is made, fewer
+secrets found than counted puts every secret back on the list.
+
+Checked: at Kugelstadt, saved on the street, the secret found by the
+jump on the fallen beam, the save loaded: T said "1 of 1, Secret area,
+by a jump off the fallen beam, ahead left, 7 meters. O leads there".
