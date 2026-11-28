@@ -5494,3 +5494,34 @@ Checked: at Kugelstadt's window, walking at it in the player's own mode
 (no steering), the jump was taken and the waypoint beyond reached; the
 test player, sprinting, reached the doors 37 seconds after the second
 street was cleared, against 50 before.
+
+## 0315-grates-secrets-flamethrower-troopers.patch
+
+Three things the tester met in mission 4.
+
+- **The factory's sewer grates.** The level starts in the sewers, and
+  each ladder out comes up under a metal grate that a bullet or two
+  breaks. Climbing, the tester stopped under it, heard "Climb stopped",
+  and could not get out. Held up under something to break, the climb
+  now says "A grate is shut above you. Turned up at it: shoot it to
+  break it, then F climbs on", and turns the player straight up at it
+  from where they hang - at its middle, the view swung off the
+  ladder's face and the player fell back into the water.
+- **Secret areas on T.** With "T leads straight to secret areas" on,
+  T lists every secret area not found yet, wherever it is, come across
+  or not: the player chose to be told. Kugelstadt's, a floor above the
+  street by the way out, is never come across from the street, and was
+  not on T. Led there, its marker is reached only once stood in it -
+  within a body's width, and on its floor, not under it: a thing walked
+  onto now counts only within 48 units up or down.
+- **Flamethrower troopers.** A Venom soldier carrying a flamethrower -
+  Kugelstadt's and the factory's - is called a Flamethrower trooper,
+  as the tester knew them, and is told of on its own, though Venom
+  soldiers were met before: "Flamethrower troopers are Venom soldiers,
+  big men in heavy armour, carrying a flamethrower instead of the Venom
+  gun".
+
+Checked: at the factory's start, O to the ladder, up it, the grate
+said and faced, shot, F, and up out of the sewers onto the street; at
+Kugelstadt's way out with the option on, T said "1 of 1, Secret area,
+ahead, 16 meters. O leads there"; in its second street, "Enemy Flamethrower trooper, behind right, 11 meters", then what flamethrower troopers are and wear.
