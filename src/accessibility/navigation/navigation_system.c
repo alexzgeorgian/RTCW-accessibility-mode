@@ -383,6 +383,12 @@ static float gPathWeight = ETA_PATH_HEURISTIC_WEIGHT;
    the stairs were beside it. And a drop deeper than a stair's step, to be
    walked off an edge: eight. */
 #define ETA_PATH_JUMP_SQUARES 24.0f
+/* A jump on the way is now taken for the player as they walk at it (the
+   integration presses jump at the edge), so a jump that saves some ten
+   metres is worth it, as it is to a sighted player: at Kugelstadt the
+   tester, who once jumped over things when they could see, had the time
+   to save the tank; led the long way round, not. */
+#define ETA_PATH_JUMP_UP_SQUARES 10.0f
 #define ETA_PATH_DROP_SQUARES 8.0f
 #define ETA_PATH_DROP_DEEP    40.0f
 /* Deeper than a storey: walked off only when there is no other way, as a
@@ -695,7 +701,7 @@ static int ETA_Path_Reach(int current, const float to[3], int ix, int iy,
     }
     else if (kind == ETA_PATH_JUMP)
     {
-        cost += ETA_PATH_JUMP_SQUARES * gPathCell;
+        cost += ETA_PATH_JUMP_UP_SQUARES * gPathCell;
     }
     else if (kind != ETA_PATH_WALK)
     {

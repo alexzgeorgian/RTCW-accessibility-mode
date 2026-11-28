@@ -1,0 +1,90 @@
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index dcc25651..0a02dba0 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -6004,9 +6004,29 @@ static void ETA_WayCueFrame(void)
+ 	{
+ 		eta_wayCue.side    = 0;
+ 		eta_wayCue.stillAt = 0;
++		if (!eta_autoSteer.integer && eta_guide.jumpHeld)
++		{
++			ETA_GuideJump(qfalse);
++		}
+ 		return;
+ 	}
+ 
++	/* A jump on the way, walked at: taken for the player, a short press
++	   as the edge is reached facing across, as the walk guide does
++	   (ETA_GuideFrame). The tester, steering themselves, was told "Run
++	   at it with W, and press space at 1 meter", and a test player lost
++	   twenty seconds at Kugelstadt's window, short or late each time,
++	   with the tank's timer running. The way is still theirs to walk. */
++	if (eta_guide.jumpHeld && ( cg.time - eta_guide.jumpAt > 200 || cg.time < eta_guide.jumpAt ))
++	{
++		ETA_GuideJump(qfalse);
++	}
++	else if (!eta_guide.jumpHeld && CG_AccessibilityMarkerJumpNow()
++	         && ( cg.time - eta_guide.jumpAt > 1000 || cg.time < eta_guide.jumpAt ))
++	{
++		ETA_GuideJump(qtrue);
++	}
++
+ 	VectorSubtract(target, ps->origin, delta);
+ 	delta[2] = 0.0f;
+ 	if (VectorLength(delta) < 24.0f)
+@@ -6098,7 +6118,7 @@ static void ETA_WayCueFrame(void)
+ 		}
+ 		else if (CG_AccessibilityMarkerJumpNow())
+ 		{
+-			what = "Jump here: Space while walking";
++			what = "Jump here: keep holding W";
+ 		}
+ 		else if (CG_AccessibilityMarkerLadderNext() && CG_AccessibilityLadderNear(&ladder) && ladder.meters <= 2.0f)
+ 		{
+@@ -8163,7 +8183,7 @@ static void ETA_FaceTheWayNow(void)
+ 					way.point[2] = ps->origin[2] + ps->viewheight;
+ 					ETA_AimStartSnap(&way, NULL);
+ 					ETA_HudNarrator_HoldPassive(cg.time);
+-					ETA_Speech_Say(va("Facing across the jump %s, %d %s. Run at it with W, and press space at 1 meter",
++					ETA_Speech_Say(va("Facing across the jump %s, %d %s. Hold W: the jump is taken for you at the edge",
+ 					                  up ? "up" : "over", meters < 1 ? 1 : meters, meters == 1 ? "meter" : "meters"));
+ 					return;
+ 				}
+diff --git a/SP/code/cgame/cg_accessibility_route.c b/SP/code/cgame/cg_accessibility_route.c
+index 1a90277b..50d2f6d9 100644
+--- a/SP/code/cgame/cg_accessibility_route.c
++++ b/SP/code/cgame/cg_accessibility_route.c
+@@ -1452,11 +1452,15 @@ static int ETA_RouteLeap(void *context, const float from[3], float to[3])
+ 	return ETA_PATH_JUMP;
+ }
+ 
++/* On foot, and up onto a ledge or over something low, as a sighted
++   player goes - the jump is taken for the player as they walk at it
++   (ETA_WayCueFrame) - but no leap across a gap, nor down further than a
++   step: those wait for a search with jumps let in. The tester, who
++   jumped over things at Kugelstadt when they could see, had the time
++   to save the tank; led the long way round, they had not. */
+ static int ETA_RouteMoveOnFoot(void *context, const float from[3], float to[3])
+ {
+-	int kind = ETA_RouteMove(context, from, to);
+-
+-	return kind == ETA_PATH_JUMP ? ETA_PATH_NONE : kind;
++	return ETA_RouteMove(context, from, to);
+ }
+ 
+ /* One square's step, for the ways on (cg_accessibility_ways.c), shifted
+@@ -1923,10 +1927,12 @@ static void ETA_RouteSayJump(int special, int count, const vec3_t here)
+ 	/* And how: the tester jumped, as a sighted player, by facing the
+ 	   far side and holding forward with jump - O faces them across. */
+ 	ETA_Speech_BeginReport();
+-	ETA_Speech_Say(va("%s, %s. O faces you across; then hold %s, and press %s at the edge",
++	/* The jump itself is taken for the player as they walk at the edge
++	   (ETA_WayCueFrame, ETA_GuideFrame): only facing across is theirs. */
++	ETA_Speech_Say(va("%s, %s. O faces you across; then hold %s, and the jump is taken for you at the edge",
+ 	                  landing[2] > edge[2] + 8.0f ? "Jump up" : "Jump over",
+ 	                  ETA_HudNarrator_RelativeDirection(CG_AccessibilityLeftOfView(landing)),
+-	                  ETA_RouteKeyName("+forward", "forward"), ETA_RouteKeyName("+moveup", "jump")));
++	                  ETA_RouteKeyName("+forward", "forward")));
+ 	ETA_Speech_EndReport();
+ }
+ 

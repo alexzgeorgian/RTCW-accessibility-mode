@@ -5467,3 +5467,30 @@ south in the second street and north up the gunner's street, each box
 the turned one - up the gunner's street 136 units across, not 248; from
 the doors, the way to the gunner was found each time, the tank standing
 in that street.
+
+## 0314-jumps-taken-short-cuts.patch
+
+At Kugelstadt the tank is lost some 45 seconds after the second street
+is cleared, unless its gunner, past the doors and 50 metres up the next
+street, is hit. A test player following O, sprinting, reached the doors
+in 50 seconds - 20 of them lost at the window on the way, "Run at it
+with W, and press space at 1 meter", short or late each time - and the
+tester, who as a sighted player jumped over things and had the time,
+asked for the assist to match the game.
+
+- A jump on the way is taken for the player as they walk at it, facing
+  across, in their own mode as when the guide steers: the jump key is
+  pressed at the edge. They hear "Jump up, ahead. O faces you across;
+  then hold W, and the jump is taken for you at the edge", and at it
+  "Jump here: keep holding W". The way is still theirs to walk.
+- On foot, the way may now go up onto a ledge or over something low,
+  as a sighted player goes; a leap across a gap, or a drop deeper than
+  a step, still waits for a search with jumps let in.
+- A jump now weighs as some ten metres of walking in the search
+  (src/accessibility/navigation), not twenty: taken when it saves that
+  much.
+
+Checked: at Kugelstadt's window, walking at it in the player's own mode
+(no steering), the jump was taken and the waypoint beyond reached; the
+test player, sprinting, reached the doors 37 seconds after the second
+street was cleared, against 50 before.
