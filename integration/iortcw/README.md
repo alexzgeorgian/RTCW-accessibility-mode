@@ -5451,3 +5451,19 @@ Checked: from the doorway, the way to the gunner now goes round the
 barricade block at the corner instead of through it; at the start, O
 led past the tank to the first soldiers in eleven seconds, with no
 "Panzer a" stall.
+
+## 0313-mover-box-turned.patch
+
+With 0312, the tester, through Kugelstadt's doors after picking up the
+flamethrower, heard that no way was found, and was led back into the
+room and round it. The box gone round for the tank was its model's box
+as built, lying across: the script turns the tank to face up the
+street, long that way and narrow across, but the unturned box filled
+the street from side to side. The box is now the one round the model's
+corners as the script has turned it (the mover's angles).
+
+Checked: the tank faced east at the start, 25 degrees for its turret,
+south in the second street and north up the gunner's street, each box
+the turned one - up the gunner's street 136 units across, not 248; from
+the doors, the way to the gunner was found each time, the tank standing
+in that street.

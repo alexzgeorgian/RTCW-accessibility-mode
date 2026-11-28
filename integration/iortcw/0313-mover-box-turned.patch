@@ -1,0 +1,41 @@
+diff --git a/SP/code/cgame/cg_accessibility_route.c b/SP/code/cgame/cg_accessibility_route.c
+index ecf613ca..1a90277b 100644
+--- a/SP/code/cgame/cg_accessibility_route.c
++++ b/SP/code/cgame/cg_accessibility_route.c
+@@ -961,8 +961,34 @@ static void ETA_RouteLockedDoors(void)
+ 			continue;
+ 		}
+ 		VectorCopy(cg_entities[es->number].lerpOrigin, origin);
+-		VectorAdd(origin, mins, mins);
+-		VectorAdd(origin, maxs, maxs);
++		/* Turned as the script has turned it: the tank, faced up the
++		   street, is long that way and narrow across - unturned, its box
++		   filled the street, and from Kugelstadt's doors O found no way
++		   past it to the gunner. */
++		{
++			vec3_t axis[3], corner, lo, hi;
++			int    c;
++
++			AnglesToAxis(es->apos.trBase, axis);
++			VectorSet(lo, 1.0e9f, 1.0e9f, 1.0e9f);
++			VectorSet(hi, -1.0e9f, -1.0e9f, -1.0e9f);
++			for (c = 0; c < 8; c++)
++			{
++				vec3_t local;
++
++				local[0] = ( c & 1 ) ? maxs[0] : mins[0];
++				local[1] = ( c & 2 ) ? maxs[1] : mins[1];
++				local[2] = ( c & 4 ) ? maxs[2] : mins[2];
++				for (k = 0; k < 3; k++)
++				{
++					corner[k] = origin[k] + local[0] * axis[0][k] + local[1] * axis[1][k] + local[2] * axis[2][k];
++					lo[k]     = corner[k] < lo[k] ? corner[k] : lo[k];
++					hi[k]     = corner[k] > hi[k] ? corner[k] : hi[k];
++				}
++			}
++			VectorCopy(lo, mins);
++			VectorCopy(hi, maxs);
++		}
+ 		if (CG_AccessibilityLiftShaft(mins, maxs))
+ 		{
+ 			continue;
