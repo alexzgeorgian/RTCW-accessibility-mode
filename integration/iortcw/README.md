@@ -5516,8 +5516,8 @@ Three things the tester met in mission 4.
   onto now counts only within 48 units up or down.
 - **Flamethrower troopers.** A Venom soldier carrying a flamethrower -
   Kugelstadt's and the factory's - is called a Flamethrower trooper,
-  as the tester knew them, and is told of on its own, though Venom
-  soldiers were met before: "Flamethrower troopers are Venom soldiers,
+  as the tester knew them, and is told of on its own - the tester met
+  them before any Venom soldier: "Flamethrower troopers are Venom soldiers,
   big men in heavy armour, carrying a flamethrower instead of the Venom
   gun".
 
@@ -5525,3 +5525,22 @@ Checked: at the factory's start, O to the ladder, up it, the grate
 said and faced, shot, F, and up out of the sewers onto the street; at
 Kugelstadt's way out with the option on, T said "1 of 1, Secret area,
 ahead, 16 meters. O leads there"; in its second street, "Enemy Flamethrower trooper, behind right, 11 meters", then what flamethrower troopers are and wear.
+
+## 0316-kugelstadt-secret-jump.patch
+
+Kugelstadt's secret area, by the way out, hangs over the fallen beam in
+the street: the guides say to climb the beam to its top, where it
+rests on a pillar, and jump. In the game, a standing jump on the beam's
+top touches the secret's trigger. T's marker was the middle of that
+trigger, in the air over the beam's lower part, and O led below it.
+
+Now a secret reached this way has its own spot to jump from, set for
+the level as the church's running jump is. On T it is "Secret area, by
+a jump off the fallen beam"; O leads up onto the top of the beam, and
+there says "Marker reached, the top of the fallen beam. Stand still and
+press Space: the secret area is just above you".
+
+Checked: from the street below, with the option on, T chose it, O led
+up the stairs and the jumps onto the beam's top, "Marker reached" was
+said there, and one press of Space said "You found a secret area, 1 of
+1 secret areas".
