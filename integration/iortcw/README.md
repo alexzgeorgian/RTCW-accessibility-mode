@@ -5657,3 +5657,25 @@ degrees off its line either way, the test player was kept on it to the
 top; the church's secret jump still found its secret; and walks behind
 O on the first prison level and the first village level ran without
 trouble from it.
+
+## 0321-no-way-explores.patch
+
+In the factory the tester found O no longer leading on through new
+areas: with no way found to the next objective, it said "No way found
+to your next objective from here yet ... O tries again from wherever you
+go" (0299) and turned to nothing, press after press. The way to the
+objective is often behind a part not come across yet - in the factory's
+sewers, up a ladder and through a grate.
+
+Now, with no way to the next objective (or the way on), O leads on into
+the nearest place not explored, as X lists them - "No way found to your
+next objective from here yet. On to the nearest place not explored" -
+or, with none from here, to the nearest way found anywhere and never
+tried. Only with nothing left to explore is "No way found" all it says.
+The objective is still what O tries first on the next press.
+
+Checked: at the factory's start, O: "Your next objective: Obtain 'Venom
+Gun' Project Book"; then "No way found to your next objective from here
+yet. On to the nearest place not explored", "1 of 5, ladder up, behind,
+3 meters. F climbs it", and "Marker reached, at the foot of the ladder
+up".
