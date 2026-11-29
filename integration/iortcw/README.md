@@ -5711,3 +5711,30 @@ play, W did not move them, as the tester found. In the factory, W held
 and O pressed every two seconds: "Turned", the walk went on, and with W
 let go the player stayed still; and W held, O, then F at the ladder
 climbed it to the grate.
+
+## 0323-paratroopers-flamethrower-troopers.patch
+
+From the factory the tester reported three things.
+
+- **Paratroopers.** The factory's thirteen black guards were called
+  "Black guard"; the tester knew them, as at the air base, as
+  paratroopers. The game's black guards are the same men on every
+  level: all are "Paratrooper" now, told of once as "Paratroopers are
+  SS men, the best of the German soldiers, tougher than the army men",
+  and their outfit level by level. Only the air base says they drop in
+  by parachute.
+- **Flamethrower troopers, dead or afar.** A Venom soldier was called a
+  flamethrower trooper only while seen holding the flamethrower; dead,
+  his weapon gone, or named from afar by kind alone (the soldiers an
+  objective counts), he was "Venom soldier" again. Kugelstadt's and the
+  factory's script gives every one of them a flamethrower, so there they
+  are flamethrower troopers whatever is seen.
+- **Not described over the dead.** A kind's description waits two and a
+  half seconds after the first sight, so the enemy's own line is heard
+  first; one killed meanwhile was still described. It is dropped now,
+  and said with the next one seen alive.
+
+Checked: at the chateau, a black guard near: "2 enemies, nearest
+Paratrooper, ahead, 3 meters", then "Paratroopers are SS men, the best
+of the German soldiers, tougher than the army men. Paratroopers here are
+in a black uniform crossed with straps, and a red armband".

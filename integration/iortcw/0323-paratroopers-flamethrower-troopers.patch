@@ -1,0 +1,116 @@
+diff --git a/SP/code/cgame/cg_accessibility_world.c b/SP/code/cgame/cg_accessibility_world.c
+index 0ccebcdb..741b6a92 100644
+--- a/SP/code/cgame/cg_accessibility_world.c
++++ b/SP/code/cgame/cg_accessibility_world.c
+@@ -2464,6 +2464,17 @@ static const char *ETA_CharacterModel(const entityState_t *es, const char **skin
+ }
+ 
+ /* What a character is, by the kind the game made it. */
++
++/* A Venom soldier with a flamethrower: as he is seen, or, dead and his
++   weapon gone, or named from afar with no weapon told, on the levels
++   whose script gives every one of them a flamethrower - Kugelstadt's and
++   the factory's. Dead, the tester heard "Venom" again. */
++static qboolean ETA_VenomFlamer(const entityState_t *es)
++{
++	return (qboolean)( es->weapon == WP_FLAMETHROWER || Q_stristr(cgs.mapname, "/sfm.bsp")
++	                   || Q_stristr(cgs.mapname, "/factory.bsp") );
++}
++
+ static const char *ETA_CharacterKind(const entityState_t *es)
+ {
+ 	switch (es->aiChar)
+@@ -2492,7 +2503,7 @@ static const char *ETA_CharacterKind(const entityState_t *es)
+ 	/* Kugelstadt's and the factory's carry flamethrowers, given by the
+ 	   script: the tester knew them as flamethrower troopers, and heard
+ 	   "Venom" of a man with no Venom gun. */
+-	case AICHAR_VENOM:         return es->weapon == WP_FLAMETHROWER ? "Flamethrower trooper" : "Venom soldier";
++	case AICHAR_VENOM:         return ETA_VenomFlamer(es) ? "Flamethrower trooper" : "Venom soldier";
+ 	case AICHAR_LOPER:         return "Loper";
+ 	case AICHAR_ELITEGUARD:    return "Elite guard";
+ 	case AICHAR_STIMSOLDIER1:
+@@ -2501,14 +2512,11 @@ static const char *ETA_CharacterKind(const entityState_t *es)
+ 	case AICHAR_SUPERSOLDIER:  return "Super soldier";
+ 	case AICHAR_BLACKGUARD:
+ 		/* The air base's black guards are its six that come down by
+-		   parachute - "trooper1" to "trooper6" in its script, which the
+-		   client is not told; the map has no other. The tester knew
+-		   them as paratroopers, parasutisti. */
+-		if (Q_stristr(cgs.mapname, "/assault.bsp"))
+-		{
+-			return "Paratrooper";
+-		}
+-		return "Black guard";
++		   parachute - "trooper1" to "trooper6" in its script; the
++		   factory's are the same men. The tester knew them as
++		   paratroopers, parasutisti, and heard "Black guard" in the
++		   factory. */
++		return "Paratrooper";
+ 	case AICHAR_PROTOSOLDIER:  return "Proto soldier";
+ 	case AICHAR_FROGMAN:       return "Frogman";
+ 	/* The game's code names the tomb's boss after Helga, who wakes it;
+@@ -12709,7 +12717,7 @@ static const char *ETA_EnemyLooks(int aiChar)
+ 		return "Elite guards are women of the SS Paranormal Division, Helga von Bulow's own guard. Quick on "
+ 		       "their feet, often with a silenced Sten";
+ 	case AICHAR_BLACKGUARD:
+-		return "Black guards are SS men, the best of the German soldiers, tougher than the army men";
++		return "Paratroopers are SS men, the best of the German soldiers, tougher than the army men";
+ 	case AICHAR_VENOM:
+ 		return "Venom soldiers are big men in heavy armour, each carrying a Venom: a gun with spinning barrels that fires very fast";
+ 	case AICHAR_ZOMBIE:
+@@ -12850,9 +12858,9 @@ static const char *ETA_OutfitLine(const entityState_t *es, qboolean mark)
+ 		etaOutfitTold[o] = qtrue;
+ 	}
+ 	kind = ETA_CharacterKind(es);
+-	if (!Q_stricmp(kind, "Paratrooper"))
++	if (!Q_stricmp(kind, "Paratrooper") && Q_stristr(cgs.mapname, "/assault.bsp"))
+ 	{
+-		return va("Paratroopers are Black guards, SS men, who drop in by parachute. They are in %s", etaOutfits[o].looks);
++		return va("Paratroopers are SS men who drop in by parachute. They are in %s", etaOutfits[o].looks);
+ 	}
+ 	return va("%ss here %s %s", kind, !Q_stricmp(etaOutfits[o].model, "blackguard") || !Q_stricmp(etaOutfits[o].model, "eliteguard")
+ 	          || !Q_stricmp(etaOutfits[o].model, "venom") ? "are in" : "wear", etaOutfits[o].looks);
+@@ -12867,7 +12875,7 @@ static const char *ETA_OutfitLine(const entityState_t *es, qboolean mark)
+    are told of though Venom soldiers were met before. */
+ static int ETA_KindBit(const entityState_t *es)
+ {
+-	return es->aiChar == AICHAR_VENOM && es->weapon == WP_FLAMETHROWER ? 0 : es->aiChar;
++	return es->aiChar == AICHAR_VENOM && ETA_VenomFlamer(es) ? 0 : es->aiChar;
+ }
+ 
+ static const char *ETA_KindLooks(const entityState_t *es)
+@@ -12876,13 +12884,17 @@ static const char *ETA_KindLooks(const entityState_t *es)
+ 	{
+ 		return NULL;
+ 	}
+-	if (es->aiChar == AICHAR_BLACKGUARD && !Q_stricmp(ETA_CharacterKind(es), "Paratrooper"))
++	if (es->aiChar == AICHAR_BLACKGUARD && Q_stristr(cgs.mapname, "/assault.bsp"))
+ 	{
+ 		return NULL;   /* said with their outfit: what they are, and that they drop in */
+ 	}
++	if (es->aiChar == AICHAR_BLACKGUARD)
++	{
++		return "Paratroopers are SS men, the best of the German soldiers, tougher than the army men";
++	}
+ 	/* Kugelstadt's are given flamethrowers by the script: the tester
+ 	   knew them by that, and heard of a gun with spinning barrels. */
+-	if (es->aiChar == AICHAR_VENOM && es->weapon == WP_FLAMETHROWER)
++	if (es->aiChar == AICHAR_VENOM && ETA_VenomFlamer(es))
+ 	{
+ 		return "Flamethrower troopers are Venom soldiers, big men in heavy armour, carrying a flamethrower instead of "
+ 		       "the Venom gun";
+@@ -12980,6 +12992,14 @@ static void ETA_EnemyLooksFrame(void)
+ 	}
+ 	if (pendingKind)
+ 	{
++		/* Dead meanwhile: not described over the body - the tester heard
++		   flamethrower troopers described when they were dead. Told of
++		   with the next one seen alive. */
++		if (pendingEntity >= 0 && ( cg_entities[pendingEntity].currentState.eFlags & EF_DEAD ))
++		{
++			pendingKind = 0;
++			return;
++		}
+ 		if (cg.time >= pendingAt)
+ 		{
+ 			const char *looks  = pendingEntity >= 0 ? ETA_KindLooks(&cg_entities[pendingEntity].currentState) : ETA_EnemyLooks(pendingKind);
