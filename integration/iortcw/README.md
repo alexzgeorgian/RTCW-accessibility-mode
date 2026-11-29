@@ -5564,3 +5564,31 @@ secrets found than counted puts every secret back on the list.
 Checked: at Kugelstadt, saved on the street, the secret found by the
 jump on the fallen beam, the save loaded: T said "1 of 1, Secret area,
 by a jump off the fallen beam, ahead left, 7 meters. O leads there".
+
+## 0318-kugelstadt-beam-walk.patch
+
+Led to the top of Kugelstadt's fallen beam (0316), the tester could not
+get the secret: the way there was a run of jumps taken for them, and at
+the top they did not know where to jump.
+
+The beam is a hand wide. Walked onto at a slant, the test player went
+under it; stood exactly at its foot and turned along it, W walks
+straight up it to the pillar at its top. So it is now taken as the
+church's running jump is: T lists "Secret area, up the fallen beam"; O
+leads to near the beam's foot; there the mode turns the player to the
+exact spot and stops them on it, then turns them up along the beam;
+W held walks them up; and at the top it says "At the top of the beam,
+against a pillar. Let go of W and stand still, then press Space: the
+secret area is just above you".
+
+While these steps run, nothing else turns the player or jumps for
+them: the beam slopes like stairs, and the stairs' keeping turned the
+player along "stairs bend right", which stopped the steps. "Marker
+reached" for the start of such a way is said only on its floor, not
+over it - it was said on the beam above its foot. The beam's spot of
+0316 is gone.
+
+Checked: from the street beside the beam, with the option on, T, O,
+O: "Near the foot of the fallen beam ... Turned. Now hold W"; W: "At
+the foot of the beam ... Turned. Now hold W"; W: "At the top of the
+beam, against a pillar ..."; Space: "You found a secret area".

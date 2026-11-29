@@ -1,0 +1,353 @@
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index b8e848f1..eeccc68e 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -5039,12 +5039,20 @@ typedef struct
+ 	float       upYaw;      /* step 2: the hop from the rail onto the wall */
+ 	float       offYaw;     /* step 3: the walk off the wall's end */
+ 	float       railZ, wallZ; /* standing on each, the origin's height */
++	qboolean    beam;       /* a walk up a beam instead: from runFrom to corner, then a jump on the spot */
+ } etaSecretJump_t;
+ 
+ static const etaSecretJump_t eta_secretJumps[] =
+ {
+ 	{ "church", { 184.0f, 556.0f, 1224.0f }, { 425.0f, 400.0f, 1112.0f }, { 294.0f, 488.0f, 1112.0f }, 115.0f,
+-	  90.0f, 136.0f, 1144.0f, 1176.0f },
++	  90.0f, 136.0f, 1144.0f, 1176.0f, qfalse },
++	/* Kugelstadt's, over the top of the fallen beam in the street - the
++	   guides' "climb the girder, and jump": a jump on the beam's top
++	   touches it. The beam is a hand wide; walked onto at a slant, the
++	   test player went under it. Stood exactly at its foot and turned
++	   along it, W walks straight up it to the pillar at its top. */
++	{ "sfm", { -144.0f, 2056.0f, 144.0f }, { -22.0f, 2048.0f, -150.0f }, { -300.0f, 2048.0f, 59.0f }, 0.0f,
++	  0.0f, 0.0f, 0.0f, 0.0f, qtrue },
+ };
+ 
+ #define ETA_SJ_NAME          "the start of the run to the secret area"
+@@ -5056,7 +5064,7 @@ static const etaSecretJump_t eta_secretJumps[] =
+ #define ETA_SJ_KEY_SPRINT    "979"
+ #define ETA_SJ_SPEED         330.0f   /* a sprint at the jump, as tested: 352 */
+ 
+-enum { ETA_SJ_RUN = 1, ETA_SJ_RAIL, ETA_SJ_WALL, ETA_SJ_TOSTART };
++enum { ETA_SJ_RUN = 1, ETA_SJ_RAIL, ETA_SJ_WALL, ETA_SJ_TOSTART, ETA_SJ_UP };
+ 
+ static struct
+ {
+@@ -5102,6 +5110,14 @@ static const etaSecretJump_t *ETA_SecretJumpFor(const vec3_t at)
+ /* What the current step asks, for O to say again. */
+ static const char *ETA_SecretJumpStepWords(void)
+ {
++	if (eta_sj.jump && eta_sj.jump->beam)
++	{
++		return eta_sj.step == ETA_SJ_TOSTART
++		       ? "Near the foot of the fallen beam. Stand still while you are turned to it; then hold W, and you are "
++		         "stopped exactly at its foot"
++		       : "At the foot of the fallen beam. Stand still while you are turned up along it; then hold W, and keep "
++		         "it held: you walk straight up it, and are told at the top";
++	}
+ 	switch (eta_sj.step)
+ 	{
+ 	case ETA_SJ_TOSTART:
+@@ -5146,6 +5162,14 @@ qboolean CG_AccessibilitySecretByJump(const vec3_t at)
+ 	return (qboolean)( ETA_SecretJumpFor(at) != NULL );
+ }
+ 
++/* And the words for it on T's list. */
++const char *CG_AccessibilitySecretJumpName(const vec3_t at)
++{
++	const etaSecretJump_t *j = ETA_SecretJumpFor(at);
++
++	return !j ? NULL : j->beam ? "Secret area, up the fallen beam" : "Secret area, by a running jump";
++}
++
+ static void ETA_SecretJumpKey(qboolean down)
+ {
+ 	if (down == eta_sj.jumpHeld)
+@@ -5185,6 +5209,12 @@ static void ETA_SecretJumpDisarm(void)
+ 
+ static void ETA_SecretJumpStep(int step, float yaw)
+ {
++	/* Up the beam: the marker at its foot let go of, or the way's cues
++	   and turns lead back down to it. */
++	if (step == ETA_SJ_UP)
++	{
++		CG_AccessibilityMarkerForget();
++	}
+ 	eta_sj.step   = step;
+ 	eta_sj.yaw    = yaw;
+ 	eta_sj.jumped = qfalse;
+@@ -5222,6 +5252,24 @@ static void ETA_SecretJumpArm(const etaSecretJump_t *j)
+ 	ETA_HudNarrator_HoldPassive(cg.time);
+ 	VectorSubtract(eta_sj.runFrom, ps->origin, line);
+ 	line[2] = 0.0f;
++	if (j->beam)
++	{
++		int meters = (int)( VectorLength(line) * ETA_QU_TO_METERS + 0.5f );
++
++		if (VectorLength(line) > ETA_SJ_ON)
++		{
++			ETA_SecretJumpStep(ETA_SJ_TOSTART, vectoyaw(line));
++			ETA_Speech_Say(va("Near the foot of the fallen beam: its top is under the secret area. Stand still while "
++			                  "you are turned to its foot. Then hold W: you are stopped exactly there, %d %s on",
++			                  meters < 1 ? 1 : meters, meters <= 1 ? "meter" : "meters"));
++			return;
++		}
++		VectorSubtract(eta_sj.corner, ps->origin, line);
++		ETA_SecretJumpStep(ETA_SJ_UP, vectoyaw(line));
++		ETA_Speech_Say("At the foot of the fallen beam: its top is under the secret area. Stand still while you are "
++		               "turned up along it. Then hold W, and keep it held: you walk straight up it, and are told at the top");
++		return;
++	}
+ 	if (VectorLength(line) > ETA_SJ_ON)
+ 	{
+ 		/* Not quite there: first to the exact spot. */
+@@ -5300,8 +5348,10 @@ static qboolean ETA_SecretJumpLead(const playerState_t *ps)
+ 	CG_AccessibilityChoose(j->runFrom, ETA_SJ_NAME);
+ 	eta_sj.leadTo = j;
+ 	ETA_HudNarrator_HoldPassive(cg.time);
+-	ETA_Speech_Say("The secret area is reached by jumping, from the wooden landing over the hall. O again leads to "
+-	               "where it starts");
++	ETA_Speech_Say(j->beam ? "The secret area is reached up the fallen beam in the street, from its foot. O again "
++	                         "leads to its foot"
++	               : "The secret area is reached by jumping, from the wooden landing over the hall. O again leads to "
++	                 "where it starts");
+ 	return qtrue;
+ }
+ 
+@@ -5503,7 +5553,7 @@ static qboolean ETA_SecretJumpFrame(const usercmd_t *cmd)
+ 
+ 	VectorSubtract(eta_sj.runFrom, ps->origin, flat);
+ 	flat[2] = 0.0f;
+-	if (VectorLength(flat) > 240.0f || cg.time - eta_sj.at > 120000 || cg.time < eta_sj.at)
++	if (VectorLength(flat) > ( j->beam ? 420.0f : 240.0f ) || cg.time - eta_sj.at > 120000 || cg.time < eta_sj.at)
+ 	{
+ 		ETA_SecretJumpDisarm();
+ 		return qfalse;
+@@ -5538,8 +5588,15 @@ static qboolean ETA_SecretJumpFrame(const usercmd_t *cmd)
+ 			vec3_t line;
+ 
+ 			VectorSubtract(eta_sj.corner, ps->origin, line);
+-			ETA_SecretJumpStep(ETA_SJ_RUN, vectoyaw(line));
+ 			ETA_HudNarrator_HoldPassive(cg.time);
++			if (j->beam)
++			{
++				ETA_SecretJumpStep(ETA_SJ_UP, vectoyaw(line));
++				ETA_Speech_Say("At the foot of the beam. Stand still while you are turned up along it. Then hold W, and "
++				               "keep it held: you walk straight up it, and are told at the top");
++				return qtrue;
++			}
++			ETA_SecretJumpStep(ETA_SJ_RUN, vectoyaw(line));
+ 			ETA_Speech_Say("At the start. Stand still while you are turned. Then hold W, and keep it held: the sprint and "
+ 			               "the jump onto the low rail are made for you");
+ 			return qtrue;
+@@ -5573,7 +5630,7 @@ static qboolean ETA_SecretJumpFrame(const usercmd_t *cmd)
+ 		return qtrue;
+ 	}
+ 
+-	if (eta_sj.step == ETA_SJ_RUN && fabsf(AngleSubtract(eta_sj.yaw, ps->viewangles[YAW])) > 3.0f)
++	if (( eta_sj.step == ETA_SJ_RUN || eta_sj.step == ETA_SJ_UP ) && fabsf(AngleSubtract(eta_sj.yaw, ps->viewangles[YAW])) > 3.0f)
+ 	{
+ 		/* Turned off the line - by something else, or not yet turned:
+ 		   W let go of, and the turn goes on; the edge guard watches. */
+@@ -5604,6 +5661,31 @@ static qboolean ETA_SecretJumpFrame(const usercmd_t *cmd)
+ 
+ 	switch (eta_sj.step)
+ 	{
++	case ETA_SJ_UP:
++		/* Walking up the beam: at its top, against the pillar, stopped
++		   and told; off it, down in the street, told so. */
++		VectorSubtract(eta_sj.corner, ps->origin, toCorner);
++		toCorner[2] = 0.0f;
++		if (ps->origin[2] < eta_sj.runFrom[2] - 24.0f)
++		{
++			trap_SendConsoleCommand("-forward\n-back\n-moveleft\n-moveright\n");
++			ETA_HudNarrator_HoldPassive(cg.time);
++			ETA_Speech_Say("Off the beam, down in the street. O leads back to its foot");
++			ETA_SecretJumpDisarm();
++			return qtrue;
++		}
++		if (VectorLength(toCorner) < 32.0f
++		    || ( VectorLength(toCorner) < 64.0f && cg.time - eta_sj.at > 1000
++		         && sqrtf(ps->velocity[0] * ps->velocity[0] + ps->velocity[1] * ps->velocity[1]) < 20.0f ))
++		{
++			trap_SendConsoleCommand("-forward\n-back\n-moveleft\n-moveright\n");
++			ETA_HudNarrator_HoldPassive(cg.time);
++			ETA_Speech_Say("At the top of the beam, against a pillar. Let go of W and stand still, then press Space: "
++			               "the secret area is just above you");
++			ETA_SecretJumpDisarm();
++			return qtrue;
++		}
++		break;
+ 	case ETA_SJ_RUN:
+ 		/* Running along the line: the jump at the edge. */
+ 		VectorSet(dir, cosf(DEG2RAD(eta_sj.yaw)), sinf(DEG2RAD(eta_sj.yaw)), 0.0f);
+@@ -6003,6 +6085,17 @@ static qboolean ETA_WayCuePast(void)
+ 	return qtrue;
+ }
+ 
++/* The way's own jump let go of, and its cues reset. */
++static void ETA_WayCueFrameStop(void)
++{
++	eta_wayCue.side    = 0;
++	eta_wayCue.stillAt = 0;
++	if (eta_guide.jumpHeld)
++	{
++		ETA_GuideJump(qfalse);
++	}
++}
++
+ static void ETA_WayCueFrame(void)
+ {
+ 	const playerState_t *ps = &cg.predictedPlayerState;
+@@ -8548,6 +8641,19 @@ void CG_AccessibilityAimFrame(void)
+ 
+ 	ETA_EdgeGuardFrame();
+ 
++	/* The way up to a secret under way: its own turns only. Kugelstadt's
++	   fallen beam slopes like stairs, and the stairs' keeping turned the
++	   player along "stairs bend right", which stopped the steps; and the
++	   way's jumps were taken there too. */
++	if (eta_sj.armed)
++	{
++		ETA_GuideRelease();
++		ETA_WayCueFrameStop();
++		eta_stairKeep.active  = qfalse;
++		eta_stairKeep.turning = qfalse;
++		return;
++	}
++
+ 	if (eta_aim.mode == ETA_AIM_NONE)
+ 	{
+ 		if (cg.snap && cg.predictedPlayerState.pm_type == PM_NORMAL)
+diff --git a/SP/code/cgame/cg_accessibility_route.c b/SP/code/cgame/cg_accessibility_route.c
+index ab4a061b..b4c30002 100644
+--- a/SP/code/cgame/cg_accessibility_route.c
++++ b/SP/code/cgame/cg_accessibility_route.c
+@@ -3869,6 +3869,15 @@ void CG_AccessibilityMarkerFrame(void)
+ 		arrived = (qboolean)( VectorLength(flat) <= ETA_MARKER_DOOR_UNITS );
+ 	}
+ 
++	/* The start of the way up to a secret: on its floor, not over or
++	   under it - at Kugelstadt "Marker reached" was said on the fallen
++	   beam above its foot, and the steps never began. */
++	if (arrived && !Q_stricmp(eta_marker.name, "the start of the run to the secret area")
++	    && fabsf(eta_marker.origin[2] - cg.predictedPlayerState.origin[2]) >= 48.0f)
++	{
++		arrived = qfalse;
++	}
++
+ 	/* The level's way on: walked into, not beside it. */
+ 	if (arrived && !Q_stricmp(eta_marker.name, "the way on") && !CG_AccessibilityStepLedPassed())
+ 	{
+@@ -3999,10 +4008,6 @@ void CG_AccessibilityMarkerFrame(void)
+ 			ETA_MarkerSquareName(name, sizeof(name));
+ 			ETA_Speech_Say(va("Marker reached, %s", name));
+ 		}
+-		else if (eta_marker.walkOnto && CG_AccessibilitySecretStandReached(eta_marker.origin))
+-		{
+-			ETA_Speech_Say(CG_AccessibilitySecretStandReached(eta_marker.origin));
+-		}
+ 		else if (strstr(eta_marker.name, "ladder up"))
+ 		{
+ 			ETA_Speech_Say("Marker reached, at the foot of the ladder up. F climbs");
+diff --git a/SP/code/cgame/cg_accessibility_world.c b/SP/code/cgame/cg_accessibility_world.c
+index 85b45de8..0ccebcdb 100644
+--- a/SP/code/cgame/cg_accessibility_world.c
++++ b/SP/code/cgame/cg_accessibility_world.c
+@@ -5021,58 +5021,6 @@ static struct
+ }          eta_secrets[ETA_MAX_SECRETS];
+ static int eta_secretCount;
+ 
+-/*
+- * A secret area whose trigger hangs above the floor, reached by a jump
+- * from a spot below it. Kugelstadt's is over the top of the fallen beam
+- * in the street: a jump on the beam's top touches it - the guides' "climb
+- * the girder and jump to the floor ledges beyond". The middle of its
+- * trigger is in the air over the beam's lower part, and T led there.
+- */
+-typedef struct
+-{
+-	const char *map;      /* the level's file name, without maps/ and .bsp */
+-	vec3_t      secret;   /* the middle of its trigger */
+-	vec3_t      standAt;  /* the spot to jump from, the origin standing */
+-	const char  *name;    /* on T's list */
+-	const char  *reached; /* said there */
+-} etaSecretStand_t;
+-
+-static const etaSecretStand_t eta_secretStands[] =
+-{
+-	{ "sfm", { -144.0f, 2056.0f, 144.0f }, { -288.0f, 2048.0f, 59.0f },
+-	  "Secret area, by a jump off the fallen beam",   /* the marker keeps 47 letters */
+-	  "Marker reached, the top of the fallen beam. Stand still and press Space: the secret area is just above you" },
+-};
+-
+-static const etaSecretStand_t *ETA_SecretStandFor(const vec3_t at, qboolean secret)
+-{
+-	const char *map = cgs.mapname;
+-	int        i;
+-
+-	if (!Q_strncmp(map, "maps/", 5))
+-	{
+-		map += 5;
+-	}
+-	for (i = 0; i < (int)ARRAY_LEN(eta_secretStands); i++)
+-	{
+-		const etaSecretStand_t *s = &eta_secretStands[i];
+-
+-		if (!Q_stricmpn(map, s->map, strlen(s->map)) && map[strlen(s->map)] == '.'
+-		    && Distance(at, secret ? s->secret : s->standAt) <= 16.0f)
+-		{
+-			return s;
+-		}
+-	}
+-	return NULL;
+-}
+-
+-/* What is said on reaching a marker there: or NULL. */
+-const char *CG_AccessibilitySecretStandReached(const vec3_t markerAt)
+-{
+-	const etaSecretStand_t *s = ETA_SecretStandFor(markerAt, qfalse);
+-
+-	return s ? s->reached : NULL;
+-}
+ 
+ /*
+  * What the player rides: the tram of the first mission's last level. It
+@@ -7392,14 +7340,6 @@ static void ETA_ReadMapEntities(void)
+ 		{
+ 			VectorCopy(cgs.inlineModelMidpoints[model], at);
+ 		}
+-		{
+-			const etaSecretStand_t *stand = ETA_SecretStandFor(at, qtrue);
+-
+-			if (stand)
+-			{
+-				VectorCopy(stand->standAt, at);
+-			}
+-		}
+ 		VectorCopy(at, eta_secrets[eta_secretCount].at);
+ 		eta_secrets[eta_secretCount].breakIn  = breakIn;
+ 		eta_secrets[eta_secretCount].switchIn = qfalse;
+@@ -9856,8 +9796,7 @@ qboolean CG_AccessibilityMapThing(int index, vec3_t at, char *name, size_t nameS
+ 		VectorCopy(eta_secrets[index].at, at);
+ 		Q_strncpyz(name, eta_secrets[index].breakIn ? "Secret area, through something to break"
+ 		           : eta_secrets[index].switchIn ? "Secret area, behind a door a switch opens"
+-		           : CG_AccessibilitySecretByJump(eta_secrets[index].at) ? "Secret area, by a running jump"
+-		           : ETA_SecretStandFor(eta_secrets[index].at, qfalse) ? ETA_SecretStandFor(eta_secrets[index].at, qfalse)->name
++		           : CG_AccessibilitySecretByJump(eta_secrets[index].at) ? CG_AccessibilitySecretJumpName(eta_secrets[index].at)
+ 		           : "Secret area",
+ 		           nameSize);
+ 		*kind = ETA_MAP_SECRET;
+diff --git a/SP/code/cgame/cg_local.h b/SP/code/cgame/cg_local.h
+index d6ca3beb..20932f3c 100644
+--- a/SP/code/cgame/cg_local.h
++++ b/SP/code/cgame/cg_local.h
+@@ -2509,7 +2509,7 @@ void CG_AccessibilityChosenAimAt( const vec3_t at );
+ qboolean CG_AccessibilitySwitchStand( const vec3_t at, vec3_t out );
+ extern int eta_useKeyAt;
+ qboolean CG_AccessibilitySecretByJump( const vec3_t at );
+-const char *CG_AccessibilitySecretStandReached( const vec3_t markerAt );
++const char *CG_AccessibilitySecretJumpName( const vec3_t at );
+ void CG_AccessibilitySecretJumpTest_f( void );
+ qboolean CG_AccessibilitySecretJumpActive( void );
+ qboolean CG_AccessibilitySecretJumpSayStep( void );
