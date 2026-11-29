@@ -1,0 +1,565 @@
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index 1e7ff468..198c9f7b 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -1818,8 +1818,11 @@ static qboolean ETA_EnemiesElsewhere(const char *first)
+ 	return qtrue;
+ }
+ 
++static int eta_snapSerial;   /* counts the snaps begun: O's turn told from the rest */
++
+ static void ETA_AimStartSnap(const etaAimTarget_t *target, const char *label)
+ {
++	eta_snapSerial++;
+ 	/* A tap turn still running would fight this for the same keys. */
+ 	if (eta_turn.step)
+ 	{
+@@ -6338,6 +6341,137 @@ static qboolean ETA_WayCuePast(void)
+ 	return qtrue;
+ }
+ 
++/*
++ * Narrow ways - a beam, a plank, a rim - walked along with the heading
++ * held exactly along them, as a sighted player keeps to them with the
++ * mouse. Two degrees off walked the test player off the side of
++ * Kugelstadt's beam, a hand wide; the tester asked for this steering
++ * wherever the way is narrow. Narrow is the floor falling away on both
++ * sides within a step; the line along it is the heading nearest the
++ * walk's on which the floor goes on ahead. Small turns only: a turn the
++ * player or O makes away from it is theirs.
++ */
++#define ETA_NARROW_SIDE    30.0f    /* this far either side: no floor, narrow */
++#define ETA_NARROW_DROP    48.0f    /* no floor within this below the feet */
++#define ETA_NARROW_MAXTURN 25.0f
++
++static struct
++{
++	qboolean on;
++	int      fixAt;
++} eta_narrow;
++
++static qboolean ETA_NarrowFloorAt(const vec3_t at, float feet)
++{
++	trace_t tr;
++	vec3_t  from, to;
++
++	VectorSet(from, at[0], at[1], feet + 64.0f);
++	VectorSet(to, at[0], at[1], feet - ETA_NARROW_DROP);
++	CG_Trace(&tr, from, NULL, NULL, to, cg.predictedPlayerState.clientNum, MASK_PLAYERSOLID);
++	return (qboolean)( !tr.allsolid && tr.fraction < 1.0f && tr.plane.normal[2] > 0.7f );
++}
++
++/* A drop beside: open air at the feet, no floor within a step below - a
++   wall there is not one; a corridor is not narrow. */
++static qboolean ETA_NarrowDropAt(const vec3_t at, float feet)
++{
++	trace_t tr;
++	vec3_t  from, to;
++
++	VectorSet(from, at[0], at[1], feet + 16.0f);
++	VectorSet(to, at[0], at[1], feet - ETA_NARROW_DROP);
++	CG_Trace(&tr, from, NULL, NULL, to, cg.predictedPlayerState.clientNum, MASK_PLAYERSOLID);
++	return (qboolean)( !tr.startsolid && tr.fraction >= 1.0f );
++}
++
++/* Each frame: qtrue while the heading is held along a narrow way, the
++   stairs' keeping and the guide then leaving it be. */
++static qboolean ETA_NarrowFrame(void)
++{
++	const playerState_t *ps = &cg.predictedPlayerState;
++	usercmd_t           cmd;
++	vec3_t              side, at, ahead, dir;
++	float               feet = ps->origin[2] - 24.0f, yaw0, speed, best = 999.0f;
++	int                 d, k;
++	qboolean            narrow;
++
++	if (!cg.snap || ps->pm_type != PM_NORMAL || ps->groundEntityNum == ENTITYNUM_NONE || ( ps->pm_flags & PMF_LADDER )
++	    || cg.cameraMode || eta_sj.armed || !trap_GetUserCmd(trap_GetCurrentCmdNumber(), &cmd) || cmd.forwardmove <= 0
++	    || cmd.rightmove)
++	{
++		eta_narrow.on = qfalse;
++		return qfalse;
++	}
++	speed = sqrtf(ps->velocity[0] * ps->velocity[0] + ps->velocity[1] * ps->velocity[1]);
++	yaw0  = speed > 60.0f ? vectoyaw(ps->velocity) : ps->viewangles[YAW];
++
++	/* Narrow here: no floor either side. */
++	VectorSet(side, -sinf(DEG2RAD(yaw0)), cosf(DEG2RAD(yaw0)), 0.0f);
++	VectorMA(ps->origin, ETA_NARROW_SIDE, side, at);
++	narrow = ETA_NarrowDropAt(at, feet);
++	VectorMA(ps->origin, -ETA_NARROW_SIDE, side, at);
++	narrow = (qboolean)( narrow && ETA_NarrowDropAt(at, feet) );
++	if (!narrow)
++	{
++		eta_narrow.on = qfalse;
++		return qfalse;
++	}
++	if (!eta_narrow.on)
++	{
++		eta_narrow.on = qtrue;
++		ETA_HudNarrator_HoldPassive(cg.time);
++		ETA_Speech_Say("Narrow: kept straight along it");
++	}
++
++	/* The line along it: the heading nearest the walk's with floor
++	   under it ahead, near and further. */
++	for (d = 0; d <= (int)ETA_NARROW_MAXTURN; d += 3)
++	{
++		for (k = -1; k <= 1; k += 2)
++		{
++			float yaw = yaw0 + k * d;
++
++			VectorSet(dir, cosf(DEG2RAD(yaw)), sinf(DEG2RAD(yaw)), 0.0f);
++			VectorMA(ps->origin, 40.0f, dir, ahead);
++			if (!ETA_NarrowFloorAt(ahead, feet))
++			{
++				continue;
++			}
++			VectorMA(ps->origin, 80.0f, dir, ahead);
++			if (!ETA_NarrowFloorAt(ahead, feet))
++			{
++				continue;
++			}
++			best = yaw;
++			break;
++		}
++		if (best < 900.0f)
++		{
++			break;
++		}
++	}
++	if (best > 900.0f)
++	{
++		return qtrue;   /* its end ahead: the edge guard has that */
++	}
++	if (fabsf(AngleSubtract(best, ps->viewangles[YAW])) >= 1.0f && eta_aim.mode == ETA_AIM_NONE
++	    && ( cg.time - eta_narrow.fixAt > 250 || cg.time < eta_narrow.fixAt ))
++	{
++		etaAimTarget_t aim;
++
++		eta_narrow.fixAt = cg.time;
++		memset(&aim, 0, sizeof(aim));
++		aim.entityNum = -1;
++		VectorSet(dir, cosf(DEG2RAD(best)), sinf(DEG2RAD(best)), 0.0f);
++		VectorMA(ps->origin, 256.0f, dir, aim.point);
++		aim.point[2] = ps->origin[2] + ps->viewheight;
++		ETA_AimStartSnap(&aim, NULL);
++		eta_aim.precise = qtrue;
++	}
++	return qtrue;
++}
++
+ /* The way's own jump let go of, and its cues reset. */
+ static void ETA_WayCueFrameStop(void)
+ {
+@@ -6349,6 +6483,196 @@ static void ETA_WayCueFrameStop(void)
+ 	}
+ }
+ 
++static void ETA_WayTurnBegin(void);
++
++/*
++ * A jump on the way, taken as a sighted player takes it with a mouse:
++ * lined up exactly across it before the edge, the walk waiting for the
++ * turn; sprinted at when it is long or up; the view kept on where it
++ * lands while in the air, which carries the player that way; and how
++ * the landing went, said. The tester asked for the steering the beam's
++ * steps at Kugelstadt make, everywhere the way jumps.
++ */
++#define ETA_WAYJUMP_LINE_AT   112.0f   /* this near the edge: lined up across */
++#define ETA_WAYJUMP_SPRINT    96.0f    /* a gap this long, or a jump up: sprinted at */
++#define ETA_WAYJUMP_KEY_SPRINT "976"
++
++static struct
++{
++	vec3_t   edge, landing;   /* the jump lined up for */
++	qboolean lined;
++	qboolean sprint;          /* the sprint held for it */
++	qboolean jumped;          /* in the air from it */
++	qboolean airborne;
++	int      jumpedAt;
++} eta_wayJump;
++
++static void ETA_WayJumpSprint(qboolean down)
++{
++	if (down == eta_wayJump.sprint)
++	{
++		return;
++	}
++	trap_SendConsoleCommand(va("%ssprint " ETA_WAYJUMP_KEY_SPRINT "\n", down ? "+" : "-"));
++	eta_wayJump.sprint = down;
++}
++
++static void ETA_WayJumpReset(void)
++{
++	ETA_WayJumpSprint(qfalse);
++	memset(&eta_wayJump, 0, sizeof(eta_wayJump));
++}
++
++static void ETA_WayJumpFaceLanding(qboolean exact)
++{
++	const playerState_t *ps = &cg.predictedPlayerState;
++	etaAimTarget_t      aim;
++	vec3_t              across, dir;
++
++	VectorSubtract(eta_wayJump.landing, ps->origin, across);
++	across[2] = 0.0f;
++	if (VectorLength(across) < 8.0f)
++	{
++		return;
++	}
++	VectorNormalize2(across, dir);
++	memset(&aim, 0, sizeof(aim));
++	aim.entityNum = -1;
++	VectorMA(ps->origin, 256.0f, dir, aim.point);
++	aim.point[2] = ps->origin[2] + ps->viewheight;
++	ETA_AimStartSnap(&aim, NULL);
++	if (exact)
++	{
++		ETA_WayTurnBegin();
++	}
++	else
++	{
++		eta_aim.precise = qtrue;
++	}
++}
++
++/* Each frame W is held on the way: qtrue while a jump of it is under
++   way, the way's other cues then quiet. */
++static qboolean ETA_WayJumpFrame(void)
++{
++	const playerState_t *ps = &cg.predictedPlayerState;
++	qboolean            onGround = (qboolean)( ps->groundEntityNum != ENTITYNUM_NONE );
++	vec3_t              edge, landing, d;
++
++	/* In the air from it: the view kept on where it lands. */
++	if (eta_wayJump.jumped)
++	{
++		if (!onGround)
++		{
++			eta_wayJump.airborne = qtrue;
++			if (eta_aim.mode == ETA_AIM_NONE)
++			{
++				VectorSubtract(eta_wayJump.landing, ps->origin, d);
++				d[2] = 0.0f;
++				if (VectorLength(d) > 24.0f && fabsf(AngleSubtract(vectoyaw(d), ps->viewangles[YAW])) > 3.0f)
++				{
++					ETA_WayJumpFaceLanding(qfalse);
++				}
++			}
++			return qtrue;
++		}
++		if (!eta_wayJump.airborne)
++		{
++			if (cg.time - eta_wayJump.jumpedAt > 1200 || cg.time < eta_wayJump.jumpedAt)
++			{
++				eta_wayJump.jumped = qfalse;   /* never left the ground */
++			}
++			return qtrue;
++		}
++		/* Down: where. */
++		{
++			vec3_t toLanding, toEdge;
++
++			ETA_WayJumpSprint(qfalse);
++			VectorSubtract(eta_wayJump.landing, ps->origin, toLanding);
++			VectorSubtract(eta_wayJump.edge, ps->origin, toEdge);
++			ETA_HudNarrator_HoldPassive(cg.time);
++			if (fabsf(toLanding[2] + 24.0f) < 40.0f || ps->origin[2] - 24.0f > eta_wayJump.edge[2] + 8.0f)
++			{
++				ETA_Speech_Say("Landed");
++				ETA_WayJumpReset();
++			}
++			else if (fabsf(toEdge[2] + 24.0f) < 24.0f)
++			{
++				ETA_Speech_Say("Short: back where the jump was made. Walk on, and it is tried again");
++				ETA_WayJumpReset();
++			}
++			else
++			{
++				ETA_Speech_Say("The jump was missed, and you fell. O finds the way from here");
++				ETA_WayJumpReset();
++			}
++		}
++		return qfalse;
++	}
++
++	if (!CG_AccessibilityMarkerJumpInfo(edge, landing) || !onGround)
++	{
++		if (eta_wayJump.lined && !onGround)
++		{
++			return qfalse;
++		}
++		if (eta_wayJump.lined || eta_wayJump.sprint)
++		{
++			ETA_WayJumpReset();
++		}
++		return qfalse;
++	}
++	if (eta_wayJump.lined && Distance(edge, eta_wayJump.edge) > 8.0f)
++	{
++		ETA_WayJumpReset();   /* another jump now */
++	}
++	VectorSubtract(edge, ps->origin, d);
++	d[2] = 0.0f;
++	if (VectorLength(d) > ETA_WAYJUMP_LINE_AT)
++	{
++		if (eta_wayJump.sprint)
++		{
++			ETA_WayJumpSprint(qfalse);
++		}
++		return qfalse;
++	}
++	/* Near it: lined up across, once, exactly. */
++	if (!eta_wayJump.lined)
++	{
++		/* The way says the jump itself (ETA_RouteSayJump); "Turned"
++		   follows the turn. */
++		VectorCopy(edge, eta_wayJump.edge);
++		VectorCopy(landing, eta_wayJump.landing);
++		eta_wayJump.lined = qtrue;
++		ETA_WayJumpFaceLanding(qtrue);
++	}
++	/* Long, or up: sprinted at. */
++	{
++		vec3_t gap;
++		float  flat;
++
++		VectorSubtract(eta_wayJump.landing, eta_wayJump.edge, gap);
++		flat = sqrtf(gap[0] * gap[0] + gap[1] * gap[1]);
++		if (( flat >= ETA_WAYJUMP_SPRINT || gap[2] > 24.0f ) && eta_aim.mode == ETA_AIM_NONE)
++		{
++			ETA_WayJumpSprint(qtrue);
++		}
++	}
++	return qfalse;
++}
++
++/* The way's own jump pressed: in the air from it now. */
++static void ETA_WayJumpTaken(void)
++{
++	if (eta_wayJump.lined)
++	{
++		eta_wayJump.jumped   = qtrue;
++		eta_wayJump.airborne = qfalse;
++		eta_wayJump.jumpedAt = cg.time;
++	}
++}
++
+ static void ETA_WayCueFrame(void)
+ {
+ 	const playerState_t *ps = &cg.predictedPlayerState;
+@@ -6370,6 +6694,17 @@ static void ETA_WayCueFrame(void)
+ 		return;
+ 	}
+ 
++	/* A jump of the way under way: lined up, sprinted at, the view kept
++	   on its landing in the air. */
++	if (ETA_WayJumpFrame())
++	{
++		if (eta_guide.jumpHeld && ( cg.time - eta_guide.jumpAt > 200 || cg.time < eta_guide.jumpAt ))
++		{
++			ETA_GuideJump(qfalse);
++		}
++		return;
++	}
++
+ 	/* A jump on the way, walked at: taken for the player, a short press
+ 	   as the edge is reached facing across, as the walk guide does
+ 	   (ETA_GuideFrame). The tester, steering themselves, was told "Run
+@@ -6380,10 +6715,11 @@ static void ETA_WayCueFrame(void)
+ 	{
+ 		ETA_GuideJump(qfalse);
+ 	}
+-	else if (!eta_guide.jumpHeld && CG_AccessibilityMarkerJumpNow()
++	else if (!eta_guide.jumpHeld && CG_AccessibilityMarkerJumpNow() && eta_aim.mode == ETA_AIM_NONE
+ 	         && ( cg.time - eta_guide.jumpAt > 1000 || cg.time < eta_guide.jumpAt ))
+ 	{
+ 		ETA_GuideJump(qtrue);
++		ETA_WayJumpTaken();
+ 	}
+ 
+ 	VectorSubtract(target, ps->origin, delta);
+@@ -6539,6 +6875,67 @@ static void ETA_FaceTheWayUnreachable(void);
+ static qboolean ETA_ShutInByDoor(void);
+ static qboolean ETA_OpeningToward(float wanted, float *yaw);
+ 
++/*
++ * O's turn to the way, made exactly, with W held. The tester holds W all
++ * the way, and asked for the turns a sighted player makes with a mouse:
++ * landed on the heading, not two degrees off it - on Kugelstadt's beam a
++ * hand wide, two degrees walked the test player off its side - and not
++ * walked at a slant meanwhile. So the walk waits while the turn is made,
++ * the back key held against W for them, and goes on by itself once the
++ * turn is done: W is not let go of and pressed again.
++ */
++#define ETA_WAYTURN_KEY_BACK "975"
++#define ETA_WAYTURN_MS       2500
++
++static struct
++{
++	qboolean active;
++	qboolean held;    /* the back key held against W */
++	int      at;
++} eta_wayTurn;
++
++static void ETA_WayTurnBegin(void)
++{
++	eta_aim.precise   = qtrue;
++	eta_wayTurn.active = qtrue;
++	eta_wayTurn.at     = cg.time;
++}
++
++static void ETA_WayTurnEnd(void)
++{
++	if (eta_wayTurn.held)
++	{
++		trap_SendConsoleCommand("-back " ETA_WAYTURN_KEY_BACK "\n");
++		eta_wayTurn.held = qfalse;
++		/* The walk going on by itself: said, as the beam's steps say it. */
++		ETA_HudNarrator_HoldPassive(cg.time);
++		ETA_Speech_Say("Turned");
++	}
++	eta_wayTurn.active = qfalse;
++}
++
++static void ETA_WayTurnFrame(void)
++{
++	usercmd_t cmd;
++
++	if (!eta_wayTurn.active)
++	{
++		return;
++	}
++	if (eta_aim.mode != ETA_AIM_SNAP || cg.time - eta_wayTurn.at > ETA_WAYTURN_MS || cg.time < eta_wayTurn.at
++	    || !cg.snap || cg.predictedPlayerState.pm_type != PM_NORMAL)
++	{
++		ETA_WayTurnEnd();
++		return;
++	}
++	if (!eta_wayTurn.held && trap_GetUserCmd(trap_GetCurrentCmdNumber(), &cmd) && cmd.forwardmove > 0
++	    && cg.predictedPlayerState.groundEntityNum != ENTITYNUM_NONE)
++	{
++		trap_SendConsoleCommand("+back " ETA_WAYTURN_KEY_BACK "\n");
++		eta_wayTurn.held = qtrue;
++	}
++}
++
+ /*
+  * Turned at once, before the way is known. The tester, after the forest
+  * had them stand still to hear "Finding the way. A moment" and "The way
+@@ -6644,7 +7041,23 @@ void CG_AccessibilityAimPoint(const vec3_t point)
+ 	ETA_AimStartSnap(&aim, NULL);
+ }
+ 
++static void ETA_FaceTheWayOuter(void);
++
++/* Whatever turn O makes - to the way, to the opening nearest it while
++   the way is still looked for, to a jump - made exactly, the held walk
++   waiting for it. */
+ void CG_AccessibilityFaceTheWay(void)
++{
++	int serial = eta_snapSerial;
++
++	ETA_FaceTheWayOuter();
++	if (eta_snapSerial != serial && eta_aim.mode == ETA_AIM_SNAP)
++	{
++		ETA_WayTurnBegin();
++	}
++}
++
++static void ETA_FaceTheWayOuter(void)
+ {
+ 	char run[128];
+ 
+@@ -8433,7 +8846,20 @@ static void ETA_FaceTheWayUnreachable(void)
+ 	return;
+ }
+ 
++static void ETA_FaceTheWayNowInner(void);
++
+ static void ETA_FaceTheWayNow(void)
++{
++	int serial = eta_snapSerial;
++
++	ETA_FaceTheWayNowInner();
++	if (eta_snapSerial != serial && eta_aim.mode == ETA_AIM_SNAP)
++	{
++		ETA_WayTurnBegin();
++	}
++}
++
++static void ETA_FaceTheWayNowInner(void)
+ {
+ 	const playerState_t *ps = &cg.predictedPlayerState;
+ 	vec3_t              target, delta;
+@@ -8892,6 +9318,7 @@ void CG_AccessibilityAimFrame(void)
+ 		ETA_UseKey(qfalse);
+ 	}
+ 
++	ETA_WayTurnFrame();
+ 	ETA_EdgeGuardFrame();
+ 
+ 	/* The way up to a secret under way: its own turns only. Kugelstadt's
+@@ -8913,6 +9340,15 @@ void CG_AccessibilityAimFrame(void)
+ 		{
+ 			ETA_AutoLock();
+ 		}
++		/* On a narrow way: its line only, nothing else turning them. */
++		if (eta_aim.mode == ETA_AIM_NONE && ETA_NarrowFrame())
++		{
++			ETA_GuideRelease();
++			eta_stairKeep.active  = qfalse;
++			eta_stairKeep.turning = qfalse;
++			ETA_WayCueFrame();
++			return;
++		}
+ 		if (eta_aim.mode == ETA_AIM_NONE)
+ 		{
+ 			ETA_GuideFrame();
+diff --git a/SP/code/cgame/cg_accessibility_route.c b/SP/code/cgame/cg_accessibility_route.c
+index b4c30002..2697c99a 100644
+--- a/SP/code/cgame/cg_accessibility_route.c
++++ b/SP/code/cgame/cg_accessibility_route.c
+@@ -1929,7 +1929,9 @@ static void ETA_RouteSayJump(int special, int count, const vec3_t here)
+ 	ETA_Speech_BeginReport();
+ 	/* The jump itself is taken for the player as they walk at the edge
+ 	   (ETA_WayCueFrame, ETA_GuideFrame): only facing across is theirs. */
+-	ETA_Speech_Say(va("%s, %s. O faces you across; then hold %s, and the jump is taken for you at the edge",
++	/* Lined up across it, sprinted at and steered in the air for the
++	   player as they come to it, W held (ETA_WayJumpFrame). */
++	ETA_Speech_Say(va("%s, %s. Keep holding %s: you are turned across it, and the jump is made for you",
+ 	                  landing[2] > edge[2] + 8.0f ? "Jump up" : "Jump over",
+ 	                  ETA_HudNarrator_RelativeDirection(CG_AccessibilityLeftOfView(landing)),
+ 	                  ETA_RouteKeyName("+forward", "forward")));
+@@ -4421,6 +4423,18 @@ qboolean CG_AccessibilityMarkerUnreachable(void)
+  * @brief Whether the way needs a jump just ahead, for the walk guide to
+  * take: the player is at its edge, and the landing is ahead of them.
+  */
++/* The jump the way takes next: where from, and where it lands. */
++qboolean CG_AccessibilityMarkerJumpInfo(vec3_t edge, vec3_t landing)
++{
++	if (!eta_marker.active || !eta_route.jumpNext)
++	{
++		return qfalse;
++	}
++	VectorCopy(eta_route.jumpEdge, edge);
++	VectorCopy(eta_route.jumpLanding, landing);
++	return qtrue;
++}
++
+ qboolean CG_AccessibilityMarkerJumpNow(void)
+ {
+ 	const playerState_t *ps = &cg.predictedPlayerState;
+diff --git a/SP/code/cgame/cg_local.h b/SP/code/cgame/cg_local.h
+index 20932f3c..dbebfac8 100644
+--- a/SP/code/cgame/cg_local.h
++++ b/SP/code/cgame/cg_local.h
+@@ -2251,6 +2251,7 @@ qboolean CG_AccessibilityMarkerActive( void );
+ qboolean CG_AccessibilityMarkerSteerPoint( vec3_t out );
+ void CG_AccessibilityMarkerReplan( void );
+ qboolean CG_AccessibilityMarkerJumpNow( void );
++qboolean CG_AccessibilityMarkerJumpInfo( vec3_t edge, vec3_t landing );
+ qboolean CG_AccessibilityMarkerCrouchNow( void );
+ qboolean CG_AccessibilityMarkerLadderNext( void );
+ qboolean CG_AccessibilityMarkerInfo( vec3_t origin, const char **name );

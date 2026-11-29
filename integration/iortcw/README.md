@@ -5623,3 +5623,37 @@ asked for: up the beam, onto the rim ("You found a secret area"), onto
 the floor above, over the gap, round the edge, "7.92mm, 24" twice, and
 "Done: on the floor above the street". At the beam's top, T on the
 ammo and O went straight into the jumps.
+
+## 0320-exact-steering.patch
+
+After the jumps up to Kugelstadt's floor above (0319), the tester asked
+for the navigation assist to steer that way everywhere: as a sighted
+player does with the mouse, and as the normal behaviour, with no
+setting. They hold W the whole time they walk.
+
+- **O's turns are exact.** Any turn O makes - to the way, to the opening
+  nearest it while the way is looked for, across a jump - lands on the
+  heading to a quarter of a degree, not within two. With W held, the
+  walk waits while the turn is made (the back key is held against W for
+  the player), and goes on by itself once it is done, "Turned" said: W
+  is not let go of and pressed again.
+- **Jumps on the way.** Coming to one, the player is turned exactly
+  across it, the walk waiting; a long gap or a jump up is sprinted at;
+  the jump is made at the edge; in the air the view is kept on where it
+  lands, which carries the player that way; and the landing is said -
+  "Landed", or short and back at the edge (walking on tries again), or
+  missed and fallen. The way says it as "Jump up, ahead. Keep holding W:
+  you are turned across it, and the jump is made for you".
+- **Narrow ways.** On a beam, a plank or a rim - the floor falling away
+  on both sides within a step, not walls - "Narrow: kept straight along
+  it" is said, and the heading is held exactly along it, nothing else
+  turning the player meanwhile.
+
+Checked: walking with W held, O turned the test player, "Turned", and
+the walk went on; on Kugelstadt's street the way's jumps up onto the
+fallen beam were lined up, "Turned", made, and "Landed", one missed and
+said so, and the way reached the beam's top; walked up the beam six
+degrees off its line either way, the test player was kept on it to the
+top; the church's secret jump still found its secret; and walks behind
+O on the first prison level and the first village level ran without
+trouble from it.
