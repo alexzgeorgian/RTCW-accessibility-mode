@@ -5592,3 +5592,34 @@ Checked: from the street beside the beam, with the option on, T, O,
 O: "Near the foot of the fallen beam ... Turned. Now hold W"; W: "At
 the foot of the beam ... Turned. Now hold W"; W: "At the top of the
 beam, against a pillar ..."; Space: "You found a secret area".
+
+## 0319-kugelstadt-floor-above.patch
+
+Above Kugelstadt's street, on a broken floor inside its secret area, lie
+two boxes of 7.92 millimetre ammo and a health pack. The tester, at the
+top of the fallen beam, chose them on T and heard there was no way:
+there is none to walk. The guides say to climb the girder and "jump to
+the floor ledges beyond", and the tester asked for the jumps a sighted
+player makes, turning exactly as a mouse does.
+
+Found by trying them in the game: from the beam's top a jump onto the
+rim round the foot of the pillar it rests on; a sprint north along the
+rim and a jump at its end onto the floor above; a short hop east over a
+gap in that floor; and a walk round its edge, past a broken pillar, to
+the health pack and over the ammo.
+
+They follow the beam's walk (0318) as steps of their own, each as the
+church's: the mode turns the player exactly while they stand, says
+"Turned. Now hold W", and on W makes the sprint and the jump, or stops
+them at the end of a walk. A jump landed short says so and is tried
+again; a fall into the street ends the steps, and O leads back to the
+beam's foot. At the beam's top the secret is still Space; W goes on.
+The ammo or the health chosen on T leads up the beam the same way, or,
+at its top already, straight into the jumps. At the end the way down is
+said: a drop of 7 meters into the street from any edge, about 10 health.
+
+Checked: from the street beside the beam, T, O, and W each time it was
+asked for: up the beam, onto the rim ("You found a secret area"), onto
+the floor above, over the gap, round the edge, "7.92mm, 24" twice, and
+"Done: on the floor above the street". At the beam's top, T on the
+ammo and O went straight into the jumps.
