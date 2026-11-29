@@ -5679,3 +5679,35 @@ Gun' Project Book"; then "No way found to your next objective from here
 yet. On to the nearest place not explored", "1 of 5, ladder up, behind,
 3 meters. F climbs it", and "Marker reached, at the foot of the ladder
 up".
+
+## 0322-held-keys-let-go.patch
+
+After the exact steering (0320) the tester could not walk forward at
+all, wherever they were. While O turns a player holding W, the walk
+waits by the back key held against W, under a key number no real key
+has. Let go of only when the turn ends: had the level changed, or a
+save loaded, during the turn, nothing ever let it go, W and the back key
+cancelled out, and the player stood still in every level after; and a
+climb, which has the mode's keys to itself, kept it from being let go
+of until the climb ended.
+
+Now the keys the mode holds for the player - that back key and its
+sprint for the way's jumps - are let go of whenever a level starts and
+whenever a save is loaded; the turn's own release runs before anything
+else has the keys, a climb included; and a turn holds the walk at most
+two and a half seconds from the first press of O, however often O is
+pressed meanwhile. A cutscene or death, when none of the mode's key
+frames run, lets it go too.
+
+And the walk waits only for the most of a turn: within twenty degrees
+of the heading it goes on, "Turned" said, and the last of the turn is
+made walking - pressed often, O had held the tester still a second and
+more each time. Across a jump the walk still waits for the whole turn:
+reaching the edge half turned, the test player missed the jump.
+
+Checked: the back key held by hand before the factory loaded, W walked
+the test player forward from the start; with it held by hand during
+play, W did not move them, as the tester found. In the factory, W held
+and O pressed every two seconds: "Turned", the walk went on, and with W
+let go the player stayed still; and W held, O, then F at the ladder
+climbed it to the grate.
