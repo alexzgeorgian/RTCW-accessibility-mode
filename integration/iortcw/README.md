@@ -5779,3 +5779,43 @@ Checked: in the factory's office, O, W: "Marker reached, your next
 objective: Venom Tech Manual, in reach, on the table in front of you, 1
 meter up. Turned to it: F picks it up"; F: "Objective done: Obtain
 'Venom Gun' Project Book".
+
+## 0326-factory-book-way.patch
+
+From where the factory's last paratroopers fight - where the tester
+took the Panzerfaust - O did not bring them to the book: it went back
+to ways explored before, again and again. Three things were found.
+
+- **Three metres through a wall.** The way to a place counts as found
+  within three metres of it. From the north it ran along the roof
+  outside the book's office and ended there, three metres off through
+  the office's wall: O led there and no closer - "Not getting closer" -
+  then "No way found", and on to places not explored. The way to the
+  floor beside an objective's item up on furniture (0325) now goes to
+  that very spot: along the roof to its west end, through the corridor
+  and into the office.
+- **A run-up.** On the roofs the way jumps from one to the next.
+  Turned at the edge and standing, the jump was made from a standstill
+  and went straight up, three times. Now, at a jump's edge with no
+  speed, the player is stepped back a little for a run-up (W let go of,
+  the back key held, then W pressed again for them while it is still
+  held), and the jump is made only walking at it.
+- **The edge before a jump.** The edge guard stopped the player at the
+  jump's own edge - a drop below it - and W again walked them off it
+  with no jump, into the square below. Going at the way's jump, lined
+  up for it, the edge is its take-off now, and no longer stopped at;
+  never over a fall that kills.
+
+- **T, with nothing left here.** T lists the things of the area the
+  player is in; away from the book it said that all here was taken, and
+  the tester did not know how to get to it. With an objective's thing to
+  take elsewhere, T now adds it and that O leads there: "Everything found
+  has been taken or used. X finds the doors out. Your next objective,
+  Obtain 'Venom Gun' Project Book is 43 meters away: O leads there".
+
+Checked: from the paratroopers' area in the north, O and W, F at the
+ladder: two roof jumps landed, up the ladder, along the roof, through
+the corridor: "Marker reached, your next objective: Venom Tech Manual,
+in reach, on the table in front of you, 1 meter up"; F: "Objective
+done". In a second run a roof jump fell short into the square below,
+where the way finder has no way back up yet.

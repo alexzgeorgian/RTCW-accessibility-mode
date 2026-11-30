@@ -1,0 +1,238 @@
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index 6b1caa8a..93c19b18 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -5993,6 +5993,8 @@ static qboolean ETA_SecretJumpFrame(const usercmd_t *cmd)
+ 	return qtrue;
+ }
+ 
++static qboolean ETA_WayJumpCovers(float moveYaw);
++
+ static void ETA_EdgeGuardFrame(void)
+ {
+ 	const playerState_t *ps = &cg.predictedPlayerState;
+@@ -6112,6 +6114,17 @@ static void ETA_EdgeGuardFrame(void)
+ 		return;
+ 	}
+ 
++	/* The way's own jump, lined up across and walked at: made at the
++	   edge, not stopped before it - stopped there, W again walked the test
++	   player off the factory's roof with no jump, into the square below.
++	   Never over a fall that kills, as below. */
++	if (!( trace.fraction >= 1.0f
++	       || drop >= ETA_HudNarrator_FallHeightForDelta(ETA_FALL_DELTA_KILLS, (float)ps->gravity) )
++	    && ETA_WayJumpCovers(yaw))
++	{
++		return;
++	}
++
+ 	/* Stopped here a moment ago, and the key pressed again: over, on
+ 	   purpose - but never over a fall that kills. The tester pressed W
+ 	   again out of habit at the tram's gap and died, again and again;
+@@ -6497,6 +6510,10 @@ static void ETA_WayTurnFull(void);
+ #define ETA_WAYJUMP_LINE_AT   112.0f   /* this near the edge: lined up across */
+ #define ETA_WAYJUMP_SPRINT    96.0f    /* a gap this long, or a jump up: sprinted at */
+ #define ETA_WAYJUMP_KEY_SPRINT "976"
++#define ETA_WAYJUMP_KEY_BACK   "974"
++#define ETA_WAYJUMP_RUNUP      88.0f    /* stepped back this far from the edge for a run-up */
++
++static qboolean eta_wayTurn_active(void);
+ 
+ static struct
+ {
+@@ -6506,6 +6523,9 @@ static struct
+ 	qboolean jumped;          /* in the air from it */
+ 	qboolean airborne;
+ 	int      jumpedAt;
++	qboolean backing;         /* stepped back for a run-up: W let go of, the back key held */
++	int      backAt;
++	int      forwardKey;      /* the player's own W, pressed again after the run-up's step back */
+ } eta_wayJump;
+ 
+ static void ETA_WayJumpSprint(qboolean down)
+@@ -6520,6 +6540,10 @@ static void ETA_WayJumpSprint(qboolean down)
+ 
+ static void ETA_WayJumpReset(void)
+ {
++	if (eta_wayJump.backing)
++	{
++		trap_SendConsoleCommand("-back " ETA_WAYJUMP_KEY_BACK "\n");
++	}
+ 	ETA_WayJumpSprint(qfalse);
+ 	memset(&eta_wayJump, 0, sizeof(eta_wayJump));
+ }
+@@ -6661,9 +6685,67 @@ static qboolean ETA_WayJumpFrame(void)
+ 			ETA_WayJumpSprint(qtrue);
+ 		}
+ 	}
++	/* At the edge already and standing: a step back for a run-up, as a
++	   sighted player takes it. From a standstill the jump went straight
++	   up - three times over at the factory's roof - and the player stayed
++	   where they were. W is let go of for the step back, the back key
++	   held, then W pressed again for them if it is still held. */
++	{
++		float speed = sqrtf(ps->velocity[0] * ps->velocity[0] + ps->velocity[1] * ps->velocity[1]);
++		float far   = VectorLength(d);
++
++		if (eta_wayJump.backing)
++		{
++			if (far >= ETA_WAYJUMP_RUNUP || cg.time - eta_wayJump.backAt > 700 || cg.time < eta_wayJump.backAt)
++			{
++				trap_SendConsoleCommand("-back " ETA_WAYJUMP_KEY_BACK "\n");
++				eta_wayJump.backing = qfalse;
++				if (eta_wayJump.forwardKey >= 0 && trap_Key_IsDown(eta_wayJump.forwardKey))
++				{
++					trap_SendConsoleCommand(va("+forward %d\n", eta_wayJump.forwardKey));
++				}
++			}
++			return qtrue;
++		}
++		if (far < 48.0f && speed < 80.0f && eta_aim.mode == ETA_AIM_NONE && !eta_wayTurn_active())
++		{
++			eta_wayJump.forwardKey = trap_Key_GetKey("+forward");
++			trap_SendConsoleCommand("-forward\n+back " ETA_WAYJUMP_KEY_BACK "\n");
++			eta_wayJump.backing = qtrue;
++			eta_wayJump.backAt  = cg.time;
++			return qtrue;
++		}
++	}
+ 	return qfalse;
+ }
+ 
++/* Going at the way's jump, lined up for it: the edge before it is its
++   take-off, not a drop to stop at. */
++static qboolean ETA_WayJumpCovers(float moveYaw)
++{
++	const playerState_t *ps = &cg.predictedPlayerState;
++	vec3_t              toLanding, toEdge;
++
++	if (!eta_wayJump.lined || eta_wayJump.jumped)
++	{
++		return qfalse;
++	}
++	VectorSubtract(eta_wayJump.landing, ps->origin, toLanding);
++	VectorSubtract(eta_wayJump.edge, ps->origin, toEdge);
++	toLanding[2] = toEdge[2] = 0.0f;
++	return (qboolean)( VectorLength(toEdge) < ETA_WAYJUMP_LINE_AT + 16.0f
++	                   && fabsf(AngleSubtract(vectoyaw(toLanding), moveYaw)) < 35.0f );
++}
++
++/* Fast enough for the jump: walking at it, not standing at the edge. */
++static qboolean ETA_WayJumpRunning(void)
++{
++	const playerState_t *ps = &cg.predictedPlayerState;
++
++	return (qboolean)( !eta_wayJump.backing
++	                   && sqrtf(ps->velocity[0] * ps->velocity[0] + ps->velocity[1] * ps->velocity[1]) >= 150.0f );
++}
++
+ /* The way's own jump pressed: in the air from it now. */
+ static void ETA_WayJumpTaken(void)
+ {
+@@ -6718,7 +6800,7 @@ static void ETA_WayCueFrame(void)
+ 		ETA_GuideJump(qfalse);
+ 	}
+ 	else if (!eta_guide.jumpHeld && CG_AccessibilityMarkerJumpNow() && eta_aim.mode == ETA_AIM_NONE
+-	         && ( cg.time - eta_guide.jumpAt > 1000 || cg.time < eta_guide.jumpAt ))
++	         && ETA_WayJumpRunning() && ( cg.time - eta_guide.jumpAt > 1000 || cg.time < eta_guide.jumpAt ))
+ 	{
+ 		ETA_GuideJump(qtrue);
+ 		ETA_WayJumpTaken();
+@@ -6919,6 +7001,11 @@ static void ETA_WayTurnFull(void)
+ 	eta_wayTurn.full = qtrue;
+ }
+ 
++static qboolean eta_wayTurn_active(void)
++{
++	return eta_wayTurn.active;
++}
++
+ /* The walk let go of: it goes on by itself, and is said so once. */
+ static void ETA_WayTurnRelease(void)
+ {
+@@ -6961,7 +7048,7 @@ void CG_AccessibilityWayTurnStop(void)
+    forward anywhere. */
+ void CG_AccessibilityKeysRelease(void)
+ {
+-	trap_SendConsoleCommand("-back " ETA_WAYTURN_KEY_BACK "\n-sprint 976\n");
++	trap_SendConsoleCommand("-back " ETA_WAYTURN_KEY_BACK "\n-sprint 976\n-back 974\n");
+ 	memset(&eta_wayTurn, 0, sizeof(eta_wayTurn));
+ }
+ 
+diff --git a/SP/code/cgame/cg_accessibility_route.c b/SP/code/cgame/cg_accessibility_route.c
+index 2e5b78e0..9a680e63 100644
+--- a/SP/code/cgame/cg_accessibility_route.c
++++ b/SP/code/cgame/cg_accessibility_route.c
+@@ -1540,6 +1540,7 @@ static qboolean ETA_MarkerBreakableFace(float out[3]);
+ static qboolean ETA_MarkerSwitchFront(float out[3]);
+ static qboolean ETA_MarkerThrowCase(void);
+ static qboolean ETA_MarkerThrowSpot(vec3_t out);
++static qboolean ETA_MarkerItemBeside(vec3_t at, const char **name);
+ 
+ static void ETA_RoutePlanWith(qboolean jumps)
+ {
+@@ -1568,6 +1569,19 @@ static void ETA_RoutePlanWith(qboolean jumps)
+ 	{
+ 		ETA_PathFinder_Begin(start, goal, ETA_ROUTE_CELL, ETA_ROUTE_CELL, eta_marker.square);
+ 	}
++	/* The floor beside an objective's item up on furniture: the way to
++	   that very spot. Within three metres was "found" - the factory's book,
++	   from the roof outside its office, three metres off through the
++	   office wall - and O led there and no closer, then on elsewhere. */
++	else if (!Q_stricmp(eta_marker.name, "your next objective"))
++	{
++		vec3_t      itemAt;
++		const char *itemName;
++
++		ETA_PathFinder_Begin(start, goal, ETA_ROUTE_CELL,
++		                     ETA_MarkerItemBeside(itemAt, &itemName) ? ETA_ROUTE_CELL : ETA_MARKER_ARRIVE_METERS / ETA_QU_TO_METERS,
++		                     eta_marker.square);
++	}
+ 	else
+ 	{
+ 		ETA_PathFinder_Begin(start, goal, ETA_ROUTE_CELL,
+diff --git a/SP/code/cgame/cg_accessibility_things.c b/SP/code/cgame/cg_accessibility_things.c
+index b5be0558..d063574b 100644
+--- a/SP/code/cgame/cg_accessibility_things.c
++++ b/SP/code/cgame/cg_accessibility_things.c
+@@ -1333,11 +1333,27 @@ static void ETA_ThingsStep(int step)
+ 
+ 		if (!count)
+ 		{
++			/* An objective's thing to take, elsewhere: said, and that O
++			   leads to it. In the factory the tester heard only that all
++			   here was taken, and did not know how to get to the book. */
++			char   objective[160];
++			vec3_t place;
++			int    which = 0;
++
++			objective[0] = '\0';
++			if (CG_AccessibilityObjectivePickupPlace(ps->origin, place, &which))
++			{
++				int        meters = (int)( Distance(ps->origin, place) * ETA_QU_TO_METERS + 0.5f );
++				const char *words = CG_AccessibilityObjectiveText(which);
++
++				Com_sprintf(objective, sizeof(objective), ". Your next objective%s%s is %d %s away: O leads there",
++				            words[0] ? ", " : "", words, meters < 1 ? 1 : meters, meters == 1 ? "meter" : "meters");
++			}
+ 			eta_things.target = -1;
+ 			if (elsewhere)
+ 			{
+-				ETA_Speech_Say(va("Nothing left in this area. %d %s in other areas. X finds the doors out", elsewhere,
+-				                  elsewhere == 1 ? "thing" : "things"));
++				ETA_Speech_Say(va("Nothing left in this area. %d %s in other areas. X finds the doors out%s", elsewhere,
++				                  elsewhere == 1 ? "thing" : "things", objective));
+ 			}
+ 			else if (CG_AccessibilityLiftWaiting(liftAt))
+ 			{
+@@ -1354,8 +1370,8 @@ static void ETA_ThingsStep(int step)
+ 			{
+ 				ETA_Speech_Say(hidden ? va("Everything else has been taken or used. %d secret %s still to find", hidden,
+ 				                           hidden == 1 ? "area" : "areas")
+-				               : eta_things.count ? "Everything found has been taken or used. X finds the doors out"
+-				               : "Nothing found yet to take or use. X finds the doors out");
++				               : eta_things.count ? va("Everything found has been taken or used. X finds the doors out%s", objective)
++				               : va("Nothing found yet to take or use. X finds the doors out%s", objective));
+ 			}
+ 			return;
+ 		}
