@@ -5738,3 +5738,19 @@ Checked: at the chateau, a black guard near: "2 enemies, nearest
 Paratrooper, ahead, 3 meters", then "Paratroopers are SS men, the best
 of the German soldiers, tougher than the army men. Paratroopers here are
 in a black uniform crossed with straps, and a red armband".
+
+## 0324-door-middle.patch
+
+The tester, close to a door, could not tell where O turned them: "not
+to the door, for sure". With a closed door on the way just ahead, O
+said "Facing the way. A door: F opens it" and turned the player along
+the way's own line past it - which, a step to one side of the door,
+runs off its middle: by the factory's door at the stairs, from beside
+its frame, 26 degrees off, into the frame.
+
+Now O faces the middle of the door itself - where the doorway is once
+it opens - whenever it is within 70 degrees of the way.
+
+Checked: beside that door, a waypoint on its far side, O turned the
+test player to a heading of -128 degrees, the bearing of the door's
+middle; before, to -116, along the way's line into the frame.

@@ -1,0 +1,32 @@
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index ab242b68..6b1caa8a 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -9120,9 +9120,26 @@ static void ETA_FaceTheWayNowInner(void)
+ 				VectorNormalize2(delta, dir);
+ 				VectorMA(ps->origin, 256.0f, dir, way.point);
+ 				way.point[2] = ps->origin[2] + ps->viewheight;
++				VectorAdd(cg_entities[door].lerpOrigin, cgs.inlineModelMidpoints[model], doorAt);
++				/* Faced to the middle of the door, not along the way past
++				   it: a step to one side of the factory's door by the
++				   stairs, the way's own line ran 26 degrees off it, into
++				   the door frame, and the tester could not tell where O
++				   had turned them. */
++				{
++					vec3_t toDoor;
++
++					VectorSubtract(doorAt, ps->origin, toDoor);
++					toDoor[2] = 0.0f;
++					if (VectorLength(toDoor) >= 16.0f && fabsf(AngleSubtract(vectoyaw(toDoor), vectoyaw(delta))) < 70.0f)
++					{
++						VectorNormalize2(toDoor, dir);
++						VectorMA(ps->origin, 256.0f, dir, way.point);
++						way.point[2] = ps->origin[2] + ps->viewheight;
++					}
++				}
+ 				ETA_AimStartSnap(&way, NULL);
+ 				ETA_HudNarrator_HoldPassive(cg.time);
+-				VectorAdd(cg_entities[door].lerpOrigin, cgs.inlineModelMidpoints[model], doorAt);
+ 				/* Locked, its switch elsewhere: O leads to the switch next,
+ 				   and F presses it there. In the catacombs O said "A door,
+ 				   that opens with a switch" and no more, and a test walk
