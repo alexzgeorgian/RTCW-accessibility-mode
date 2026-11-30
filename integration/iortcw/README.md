@@ -5819,3 +5819,21 @@ the corridor: "Marker reached, your next objective: Venom Tech Manual,
 in reach, on the table in front of you, 1 meter up"; F: "Objective
 done". In a second run a roof jump fell short into the square below,
 where the way finder has no way back up yet.
+
+## 0327-objective-order.patch
+
+In the factory O led past the level's first objective, "Infiltrate the
+Kugelstadt weapons factory", straight to the second, the Venom Gun
+project book, over the roofs. The level's script brings the paratroopers
+in, and the Panzerfaust with them, once the factory is entered, so the
+tester could no longer find them.
+
+An objective that is an item to pick up came first whenever one was
+left, whatever its place in the notebook. Now it is led to only once
+every objective before it in the notebook is done; until then O leads to
+the earlier one, as for any other objective. T's "Your next objective"
+after "Everything found has been taken" names the same one O leads to.
+
+Tested from the north of the factory: O named "Infiltrate the Kugelstadt
+weapons factory", 9 metres, and led to its door; F at the door completed
+it, and O then named the book.

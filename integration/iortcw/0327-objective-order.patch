@@ -1,0 +1,37 @@
+diff --git a/SP/code/cgame/cg_accessibility_things.c b/SP/code/cgame/cg_accessibility_things.c
+index d063574b..c88068d5 100644
+--- a/SP/code/cgame/cg_accessibility_things.c
++++ b/SP/code/cgame/cg_accessibility_things.c
+@@ -1341,7 +1341,8 @@ static void ETA_ThingsStep(int step)
+ 			int    which = 0;
+ 
+ 			objective[0] = '\0';
+-			if (CG_AccessibilityObjectivePickupPlace(ps->origin, place, &which))
++			/* The next in the notebook's order, as O leads. */
++			if (CG_AccessibilityObjectiveInOrder(ps->origin, place, &which) || CG_AccessibilityObjectivePickupPlace(ps->origin, place, &which))
+ 			{
+ 				int        meters = (int)( Distance(ps->origin, place) * ETA_QU_TO_METERS + 0.5f );
+ 				const char *words = CG_AccessibilityObjectiveText(which);
+diff --git a/SP/code/cgame/cg_accessibility_world.c b/SP/code/cgame/cg_accessibility_world.c
+index f31a8d1e..cde88647 100644
+--- a/SP/code/cgame/cg_accessibility_world.c
++++ b/SP/code/cgame/cg_accessibility_world.c
+@@ -9004,7 +9004,17 @@ void CG_AccessibilityWayOut(void)
+ 		vec3_t place;
+ 		int    objective = 0;
+ 
+-		if (CG_AccessibilityObjectivePickupPlace(ps->origin, place, &objective))
++		vec3_t earlier;
++		int    earlierObjective = 0;
++
++		/* Only once the objectives before it in the notebook are met: the
++		   factory's book came before "Infiltrate the Kugelstadt weapons
++		   factory", and O led straight to it over the roofs, past where
++		   the script brings the paratroopers in and the Panzerfaust with
++		   them - the tester could no longer find them. */
++		if (CG_AccessibilityObjectivePickupPlace(ps->origin, place, &objective)
++		    && !( CG_AccessibilityObjectiveInOrder(ps->origin, earlier, &earlierObjective) && earlierObjective > 0
++		          && earlierObjective < objective ))
+ 		{
+ 			const char *words = CG_AccessibilityObjectiveText(objective);
+ 			vec3_t      via;
