@@ -5867,3 +5867,34 @@ Tested in the factory: from the yard, the soldiers' map gave the way to
 "Infiltrate the Kugelstadt weapons factory", seven steps to its door.
 From the yard it has no way to the book's office, so there O leads
 toward the book by the ways not yet tried.
+
+## 0329-factory-script-trail.patch
+
+The tester asked how they were to get the factory's book at all. The
+level's script, read from the map: at a trigger far to the east
+(action12) it brings in the paratroopers - two of them with the
+Panzerfaust - lowers a ladder by its lever five seconds later, and takes
+away the invisible walls on the floor above that shut the way south to
+the book's office. Up the ladder (action14 at its top) is the north
+yard and the door to "Infiltrate the Kugelstadt weapons factory"; from
+there the way goes south, where the walls were, into the office
+(action13 at its doorway) and to the book.
+
+- **The book by the level's trail.** An objective picked up, the book,
+  was led to straight, never along the level's trail as every other
+  objective is. Now the trail comes first for it too.
+- **The ladder.** It is moved into place by the script, so neither O's
+  way finder nor the soldiers' map knows it. O now leads to its foot
+  first - from the paratroopers' gallery it is down to the floor below
+  and round - where F climbs it; from the foot, on to its top.
+- **The office after the ladder.** The level numbers the office's
+  doorway 13 and the ladder's top 14, but they are walked the other way
+  round. By number, O led from the paratroopers straight at the office,
+  which has no way to it from there.
+- With no way to the ladder's foot, O does as for the way on: the
+  soldiers' map, or toward it - never off to the way out.
+
+Checked in the factory: from the paratroopers' trigger O led to the
+foot of the lowered ladder; at the foot, up to its top; there, on to
+Infiltrate. O's own way finder has each leg: down to the ladder's foot,
+from its top to the Infiltrate door, and from the door to the office.

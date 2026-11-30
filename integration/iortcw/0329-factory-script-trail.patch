@@ -1,0 +1,163 @@
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index ab33f8ae..78be6169 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -9129,7 +9129,10 @@ static void ETA_FaceTheWayUnreachable(void)
+ 	   factory, heard only "No way found" again and again: O no longer led
+ 	   on through new areas, as it had. The objective is still what O
+ 	   tries first, from wherever the player goes next. */
+-	if (!Q_stricmp(what, "your next objective") || !Q_stricmp(what, "the way on"))
++	/* The foot of a ladder the script lowers, led to before the step at
++	   its top: as the way on, never traded for the way out. */
++	if (!Q_stricmp(what, "your next objective") || !Q_stricmp(what, "the way on")
++	    || !Q_stricmp(what, "the foot of the lowered ladder"))
+ 	{
+ 		char   name[64], text[128];
+ 		vec3_t lead;
+diff --git a/SP/code/cgame/cg_accessibility_world.c b/SP/code/cgame/cg_accessibility_world.c
+index cde88647..3e8bc2c3 100644
+--- a/SP/code/cgame/cg_accessibility_world.c
++++ b/SP/code/cgame/cg_accessibility_world.c
+@@ -8564,10 +8564,35 @@ static void ETA_DynamiteFrame(void)
+ /* Its number, times 8, and a letter after it one more each: "action18",
+    "action18a", "action18b" - the rocket base's front door, then each end
+    of its hanging bridge - in that order. */
++/* Steps numbered out of the order they are walked in. The factory's
++   action13 is the doorway into the book's office, walked last, after
++   the north yard; action14 is the top of the ladder its lever lowers
++   once action12 has brought the paratroopers in. By number, O led from
++   action12 straight at the office, which has no way to it from there,
++   and the tester was turned toward it in a straight line again and
++   again. */
++static const struct
++{
++	const char *map, *event;
++	int        order;
++} eta_stepReorders[] =
++{
++	{ "factory", "action13", 14 * 8 + 4 },
++};
++
+ static int ETA_StepOrder(const char *event)
+ {
+ 	const char *c;
++	int        i;
+ 
++	for (i = 0; i < (int)ARRAY_LEN(eta_stepReorders); i++)
++	{
++		if (!Q_stricmp(event, eta_stepReorders[i].event)
++		    && !Q_stricmp(cgs.mapname, va("maps/%s.bsp", eta_stepReorders[i].map)))
++		{
++			return eta_stepReorders[i].order;
++		}
++	}
+ 	if (Q_stricmpn(event, "action", 6) || !isdigit((unsigned char)event[6]))
+ 	{
+ 		return -1;
+@@ -8778,6 +8803,51 @@ static qboolean ETA_StepNext(int objective, const vec3_t place, vec3_t out)
+ 	return (qboolean)( next >= 0 );
+ }
+ 
++/* A step reached only by something the script moves into place, which
++   no way finder knows: the factory's ladder, lowered by its lever once
++   action12 has brought the paratroopers in, up to action14 at its top.
++   O leads to the ladder's foot first - from the paratroopers' gallery
++   it is down to the floor below and round - and F climbs it there. */
++static const struct
++{
++	const char *map, *event;
++	float      near;    /* this near the foot, flat: on to the top itself */
++	float      foot[3];
++	const char *name;
++} eta_stepVias[] =
++{
++	{ "factory", "action14", 96.0f, { 1036.0f, -64.0f, 48.0f }, "the foot of the lowered ladder" },
++};
++
++static const char *ETA_StepVia(vec3_t step)
++{
++	int i, j;
++
++	for (i = 0; i < (int)ARRAY_LEN(eta_stepVias); i++)
++	{
++		vec3_t flat;
++
++		VectorSubtract(eta_stepVias[i].foot, cg.predictedPlayerState.origin, flat);
++		flat[2] = 0.0f;
++		/* At the foot, or on the way up: the top itself. */
++		if (Q_stricmp(cgs.mapname, va("maps/%s.bsp", eta_stepVias[i].map))
++		    || VectorLength(flat) < eta_stepVias[i].near)
++		{
++			continue;
++		}
++		for (j = 0; j < eta_playerTriggerCount; j++)
++		{
++			if (!Q_stricmp(eta_playerTriggers[j].event, eta_stepVias[i].event)
++			    && ETA_StepOrder(eta_playerTriggers[j].event) == eta_stepLed)
++			{
++				VectorCopy(eta_stepVias[i].foot, step);
++				return eta_stepVias[i].name;
++			}
++		}
++	}
++	return "the way on";
++}
++
+ /* No way to the step O led to, and it on another floor: the trail is let
+    go of, for the objective itself. Over the rocket base's hanging bridge,
+    which falls under the player into the train tunnel, the bridge's far
+@@ -9017,7 +9087,35 @@ void CG_AccessibilityWayOut(void)
+ 		          && earlierObjective < objective ))
+ 		{
+ 			const char *words = CG_AccessibilityObjectiveText(objective);
+-			vec3_t      via;
++			vec3_t      via, step;
++
++			/* By the level's trail first, as for any objective: the
++			   factory's book is reached only once the script has brought
++			   the paratroopers in, lowered the ladder by its lever and
++			   taken away the invisible walls on the floor above, at a
++			   trigger far to the east. O led straight at the book, and
++			   round and round below it. */
++			if (ETA_StepNext(objective, place, step)
++			    && ( Distance(place, ps->origin) > 640.0f || Distance(step, ps->origin) <= Distance(place, ps->origin) ))
++			{
++				const char *stepName = ETA_StepVia(step);
++
++				vec3_t toStep;
++				char   above[48];
++				int    stepMeters;
++
++				VectorSubtract(step, ps->origin, toStep);
++				stepMeters = (int)(VectorLength(toStep) * ETA_QU_TO_METERS + 0.5f);
++				ETA_HudNarrator_HeightText(toStep[2] * ETA_QU_TO_METERS, above, sizeof(above));
++				ETA_Speech_Say(va("Your next objective%s%s, %d meters. The way there goes on as the level leads: %d %s, "
++				                  "%s%s%s. O again turns you toward it",
++				                  words[0] ? ": " : "", words, (int)(Distance(place, ps->origin) * ETA_QU_TO_METERS + 0.5f),
++				                  stepMeters < 1 ? 1 : stepMeters, stepMeters == 1 ? "meter" : "meters",
++				                  ETA_HudNarrator_RelativeDirection(AngleNormalize180(vectoyaw(toStep) - ps->viewangles[YAW])),
++				                  above[0] ? ", " : "", above));
++				ETA_MarkerSetByO(step, stepName);
++				return;
++			}
+ 
+ 			/* By the tunnel, when there is one on the way: the tester
+ 			   remembered the forest's as the way on to the rifle - the
+@@ -9127,6 +9225,8 @@ void CG_AccessibilityWayOut(void)
+ 			if (ETA_StepNext(objective, place, step)
+ 			    && ( Distance(place, ps->origin) > 640.0f || Distance(step, ps->origin) <= Distance(place, ps->origin) ))
+ 			{
++				const char *stepName = ETA_StepVia(step);
++
+ 				VectorSubtract(step, ps->origin, delta);
+ 				meters = (int)(VectorLength(delta) * ETA_QU_TO_METERS + 0.5f);
+ 				ETA_HudNarrator_HeightText(delta[2] * ETA_QU_TO_METERS, height, sizeof(height));
+@@ -9136,7 +9236,7 @@ void CG_AccessibilityWayOut(void)
+ 				                  meters < 1 ? 1 : meters, meters == 1 ? "meter" : "meters",
+ 				                  ETA_HudNarrator_RelativeDirection(AngleNormalize180(vectoyaw(delta) - ps->viewangles[YAW])),
+ 				                  height[0] ? ", " : "", height));
+-				ETA_MarkerSetByO(step, "the way on");
++				ETA_MarkerSetByO(step, stepName);
+ 				return;
+ 			}
+ 
