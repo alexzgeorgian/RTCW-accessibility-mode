@@ -1,0 +1,226 @@
+diff --git a/SP/code/cgame/cg_accessibility_areas.c b/SP/code/cgame/cg_accessibility_areas.c
+index 2003e87a..975be198 100644
+--- a/SP/code/cgame/cg_accessibility_areas.c
++++ b/SP/code/cgame/cg_accessibility_areas.c
+@@ -454,6 +454,22 @@ void CG_AccessibilityAreasNoWay(const vec3_t point)
+ 	eta_areaNoWayCount++;
+ }
+ 
++/* For the ways not yet tried: one found to have no way to it is passed
++   over, not led to again and again. */
++qboolean CG_AccessibilityAreasNoWayNear(const vec3_t point)
++{
++	int i, n = eta_areaNoWayCount < ETA_AREA_NO_WAY_MAX ? eta_areaNoWayCount : ETA_AREA_NO_WAY_MAX;
++
++	for (i = 0; i < n; i++)
++	{
++		if (Distance(point, eta_areaNoWay[i]) < 96.0f)
++		{
++			return qtrue;
++		}
++	}
++	return qfalse;
++}
++
+ /* A door opened or shut somewhere: what had no way may have one now. */
+ void CG_AccessibilityAreasNoWayForget(void)
+ {
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index 78be6169..f7fe7896 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -3292,6 +3292,16 @@ void CG_AccessibilityActivateDown_f(void)
+ 			ETA_ClimbStart(&ladder);
+ 			return;
+ 		}
++		/* The ladder the way takes, where "Ladder here, the way goes down
++		   it: F climbs" was said - up to three and a half metres off: walked
++		   to its end and climbed. F only climbed one within two metres, and
++		   said "Nothing to use" there. */
++		if (other >= 0 && CG_AccessibilityMarkerLadderNext() && CG_AccessibilityLadderOnWay(140.0f, &ladder)
++		    && (other >= count || ladder.meters < list[other].meters))
++		{
++			ETA_ClimbStart(&ladder);
++			return;
++		}
+ 	}
+ 
+ 	if (hint || count <= 0)
+@@ -9115,7 +9125,12 @@ static void ETA_FaceTheWayUnreachable(void)
+ 			return;
+ 		}
+ 		ETA_Speech_Say(va("No way to %s from here yet. On to the next", what));
+-		CG_AccessibilityAreaExits();
++		/* A new way led to toward the objective: on to the next toward
++		   it, not X's nearest - back the way the player came. */
++		if (Q_stricmpn(what, "the new ", 8))
++		{
++			CG_AccessibilityAreaExits();
++		}
+ 		CG_AccessibilityWayOut();
+ 		return;
+ 	}
+@@ -9481,6 +9496,69 @@ static void ETA_FaceTheWayNowInner(void)
+ 			}
+ 			return;
+ 		}
++
++		/* No opening found that way - the way turning back, down a
++		   flight behind the player: turned along the way all the same,
++		   to its next point. Only the marker's report was said - "Turn
++		   left toward the marker, the way goes north-east, you are facing
++		   south-west" - and the player was never turned: walking on, they
++		   went round in circles, on every level. Standing on the way's
++		   point itself, at the head of a flight: toward where the way goes
++		   on past it. */
++		if (VectorLength(delta) < 16.0f)
++		{
++			vec3_t past;
++
++			if (CG_AccessibilityMarkerPastTurn(past) || CG_AccessibilityMarkerWayAhead(past))
++			{
++				VectorSubtract(past, ps->origin, delta);
++				delta[2] = 0.0f;
++			}
++		}
++		if (VectorLength(delta) < 16.0f)
++		{
++			vec3_t      past;
++			const char *unused;
++
++			/* Nothing of the way ahead either: toward the marker itself. */
++			if (CG_AccessibilityMarkerWayAhead(past) || CG_AccessibilityMarkerInfo(past, &unused))
++			{
++				VectorSubtract(past, ps->origin, delta);
++				delta[2] = 0.0f;
++			}
++		}
++		if (VectorLength(delta) >= 16.0f)
++		{
++			etaAimTarget_t way;
++			vec3_t         dir;
++			vec3_t         origin;
++			const char     *name;
++			int            meters;
++			qboolean       alongWay;
++
++			memset(&way, 0, sizeof(way));
++			way.entityNum = -1;
++			VectorNormalize2(delta, dir);
++			VectorMA(ps->origin, 256.0f, dir, way.point);
++			way.point[2] = ps->origin[2] + ps->viewheight;
++			ETA_AimStartSnap(&way, NULL);
++			ETA_HudNarrator_HoldPassive(cg.time);
++			if (CG_AccessibilityMarkerInfo(origin, &name) && name)
++			{
++				char what[48];
++
++				meters = CG_AccessibilityMarkerSaidMeters(&alongWay);
++				Q_strncpyz(what, name, sizeof(what));
++				what[0] = (char)toupper((unsigned char)what[0]);
++				ETA_Speech_Say(va("Facing the way.%s %s, %d meters%s", ETA_TurnAheadText(), what,
++				                  meters < 1 ? 1 : meters, alongWay ? " along the way" : ""));
++			}
++			else
++			{
++				ETA_Speech_Say("Facing the way");
++			}
++			return;
++		}
+ 	}
+ 
+ 	ETA_HudNarrator_HoldPassive(cg.time);
+diff --git a/SP/code/cgame/cg_accessibility_route.c b/SP/code/cgame/cg_accessibility_route.c
+index 11086ff8..fda529c9 100644
+--- a/SP/code/cgame/cg_accessibility_route.c
++++ b/SP/code/cgame/cg_accessibility_route.c
+@@ -4388,6 +4388,51 @@ qboolean CG_AccessibilityMarkerPastTurn(vec3_t out)
+ 	return qfalse;
+ }
+ 
++/* A point of the way some steps on from where the player stands on it:
++   the nearest of its points to them, then on along it to the first two
++   metres off. For O's turn where nothing nearer says which way. */
++qboolean CG_AccessibilityMarkerWayAhead(vec3_t out)
++{
++	const playerState_t *ps    = &cg.predictedPlayerState;
++	int                 count = ETA_PathFinder_PointCount(), i, nearest = -1;
++	float               best  = 0.0f;
++	vec3_t              point, d;
++
++	if (!eta_marker.active || !eta_route.done || count < 2)
++	{
++		return qfalse;
++	}
++	for (i = 0; i < count; i++)
++	{
++		float far;
++
++		ETA_PathFinder_Point(i, point);
++		VectorSubtract(point, ps->origin, d);
++		far = VectorLength(d);
++		if (nearest < 0 || far < best)
++		{
++			nearest = i;
++			best    = far;
++		}
++	}
++	if (best > 160.0f)
++	{
++		return qfalse;   /* not on the way */
++	}
++	for (i = nearest + 1; i < count; i++)
++	{
++		ETA_PathFinder_Point(i, point);
++		VectorSubtract(point, ps->origin, d);
++		d[2] = 0.0f;
++		if (VectorLength(d) >= 80.0f)
++		{
++			VectorCopy(point, out);
++			return qtrue;
++		}
++	}
++	return qfalse;
++}
++
+ qboolean CG_AccessibilityMarkerTurn(float *distance, int *side)
+ {
+ 	const playerState_t *ps    = &cg.predictedPlayerState;
+diff --git a/SP/code/cgame/cg_accessibility_ways.c b/SP/code/cgame/cg_accessibility_ways.c
+index 9213c1d2..e85f20be 100644
+--- a/SP/code/cgame/cg_accessibility_ways.c
++++ b/SP/code/cgame/cg_accessibility_ways.c
+@@ -1578,6 +1578,13 @@ static qboolean ETA_NewWayBest(const vec3_t goal, vec3_t lead, char *name, size_
+ 		{
+ 			continue;   /* one of the ways on from here: said with them */
+ 		}
++		/* Toward the objective: one found to have no way to it is passed
++		   over. The tester was led to "the new doorway", could not reach
++		   it, and was led to it again. */
++		if (goal && ( CG_AccessibilityAreasNoWayNear(way->lead) || CG_AccessibilityAreasNoWayNear(way->feature) ))
++		{
++			continue;
++		}
+ 		far = ETA_FrontierFar(ps->origin, way->feature);
+ 		if (goal)
+ 		{
+diff --git a/SP/code/cgame/cg_local.h b/SP/code/cgame/cg_local.h
+index a2210b69..d5c59d20 100644
+--- a/SP/code/cgame/cg_local.h
++++ b/SP/code/cgame/cg_local.h
+@@ -2281,6 +2281,7 @@ void CG_AccessibilityExplore( void );
+ void CG_AccessibilityExploreProgress( char *out, size_t size );
+ void CG_AccessibilityWaysSummaryText( char *out, size_t size );
+ qboolean CG_AccessibilityNewWayNearest( vec3_t lead, char *name, size_t nameSize, char *text, size_t textSize );
++qboolean CG_AccessibilityAreasNoWayNear( const vec3_t point );
+ qboolean CG_AccessibilityNewWayToward( const vec3_t goal, vec3_t lead, char *name, size_t nameSize, char *text, size_t textSize );
+ int CG_AccessibilityPlaceAt( const vec3_t at );
+ int CG_AccessibilityNewWayCount( void );
+@@ -2302,6 +2303,7 @@ void CG_AccessibilityThingsRestart( void );
+ void CG_AccessibilityKeysRelease( void );
+ void CG_AccessibilityWayTurnStop( void );
+ void CG_AccessibilityAasWayFrame( void );
++qboolean CG_AccessibilityMarkerWayAhead( vec3_t out );
+ void CG_AccessibilityAasWayAnswer( void );
+ void CG_AccessibilityAasWayArrived( void );
+ void CG_AccessibilityMarkerWalkOnto( qboolean walkOnto );

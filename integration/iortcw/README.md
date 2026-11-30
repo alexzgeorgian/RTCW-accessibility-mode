@@ -5898,3 +5898,32 @@ Checked in the factory: from the paratroopers' trigger O led to the
 foot of the lowered ladder; at the foot, up to its top; there, on to
 Infiltrate. O's own way finder has each leg: down to the ladder's foot,
 from its top to the Infiltrate door, and from the door to the office.
+
+## 0330-o-always-turns.patch
+
+The tester, in the factory and before it on every level since the
+turning was made exact (0320), went round in circles, and could not
+reach "the new doorway" O led to, nor the weapons the paratroopers
+dropped. A walk of the factory behind O, W held throughout, found why.
+
+- **O did not turn.** Pressed on the way, O turns the player toward an
+  opening in the way's direction. Where it found none - the way doubling
+  back down a flight of stairs behind the player, or the player standing
+  on the way's own point at the head of it - O turned nobody and only
+  read the marker's report: "Turn left toward the marker, the way goes
+  north-east, you are facing south-west". With W held the player walked
+  on the wrong way, and heard "You were here a minute ago". O now turns
+  the player along the way all the same: to its next point, or to the
+  first of its points two metres on from where they stand, or, with
+  nothing of the way left, toward the marker itself. In the walk after,
+  the report was not heard again.
+- **A new way with no way to it.** Exploring toward the objective
+  (0328), a way not yet tried that turned out to have no way to it was
+  chosen again and again, and on "no way" O sent the player to X's
+  nearest place - back the way they came. It is now passed over, and O
+  goes on to the next toward the objective.
+- **The way's ladder from where it is said.** "Ladder here, the way
+  goes down it: F climbs" is said up to three and a half metres off,
+  but F only climbed a ladder within two, and said "Nothing to use
+  within 15 meters". F now walks to the ladder the way takes and climbs
+  it from where it is said.
