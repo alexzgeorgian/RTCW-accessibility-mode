@@ -1,0 +1,44 @@
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index f7fe7896..68806490 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -6995,6 +6995,24 @@ static struct
+ static void ETA_WayTurnBegin(void)
+ {
+ 	eta_aim.precise = qtrue;
++	/* Turned to a direction, not a spot, as the Enemy Territory mode's N
++	   turns: the point carried far out along it, so walking on while the
++	   view turns does not swing it round. */
++	if (eta_aim.entityNum < 0)
++	{
++		const playerState_t *ps = &cg.predictedPlayerState;
++		vec3_t              dir;
++
++		VectorSubtract(eta_aim.point, ps->origin, dir);
++		dir[2] = 0.0f;
++		if (VectorNormalize(dir) > 1.0f)
++		{
++			float z = eta_aim.point[2];
++
++			VectorMA(ps->origin, 8192.0f, dir, eta_aim.point);
++			eta_aim.point[2] = z;
++		}
++	}
+ 	/* O pressed again during the turn: still at most ETA_WAYTURN_MS from
+ 	   the first, so the walk can never stay held. */
+ 	if (!eta_wayTurn.active)
+@@ -7095,6 +7113,14 @@ static void ETA_WayTurnFrame(void)
+ 			return;
+ 		}
+ 	}
++	/* The walk goes on while the view turns, as in the Enemy Territory
++	   mode: held back only to line up a jump. Holding it back for every
++	   turn of O's stopped the tester again and again, and, the turn
++	   chasing a point a few steps on, set them walking the wrong way. */
++	if (!eta_wayTurn.full)
++	{
++		return;
++	}
+ 	if (!eta_wayTurn.held && trap_GetUserCmd(trap_GetCurrentCmdNumber(), &cmd) && cmd.forwardmove > 0
+ 	    && cg.predictedPlayerState.groundEntityNum != ENTITYNUM_NONE)
+ 	{

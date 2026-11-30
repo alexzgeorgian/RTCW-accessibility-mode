@@ -388,7 +388,12 @@ static float gPathWeight = ETA_PATH_HEURISTIC_WEIGHT;
    metres is worth it, as it is to a sighted player: at Kugelstadt the
    tester, who once jumped over things when they could see, had the time
    to save the tank; led the long way round, not. */
-#define ETA_PATH_JUMP_UP_SQUARES 10.0f
+/* Back to two dozen, as in the Enemy Territory mode's way: a jump saving
+   ten metres was taken every time, and each one missed - short, or off
+   to a side - put the tester back down where they started, round and
+   round. A jump is taken where it saves twenty metres or there is no
+   other way. */
+#define ETA_PATH_JUMP_UP_SQUARES 24.0f
 #define ETA_PATH_DROP_SQUARES 8.0f
 #define ETA_PATH_DROP_DEEP    40.0f
 /* Deeper than a storey: walked off only when there is no other way, as a

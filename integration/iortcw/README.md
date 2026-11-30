@@ -5927,3 +5927,30 @@ dropped. A walk of the factory behind O, W held throughout, found why.
   but F only climbed a ladder within two, and said "Nothing to use
   within 15 meters". F now walks to the ladder the way takes and climbs
   it from where it is said.
+
+## 0331-turns-as-in-enemy-territory.patch
+
+The tester asked for the navigation assist to work as it does in the
+Enemy Territory mode, which shares its way finding: there N turns the
+player toward the way while they run on, and jumps are theirs.
+
+- **The walk is not held back.** Since 0320 every turn of O's held the
+  back key against W until the turn was all but done. Now the player
+  walks on while the view turns, as with the Enemy Territory mode's N;
+  the walk is held back only to line up a jump.
+- **A direction, not a spot.** O turned the view toward a point a few
+  steps on; walking while it turned, the player reached it and the
+  direction swung round. The point is now carried far out along the
+  direction it was in when O was pressed, as N's is (the Enemy
+  Territory mode's 0130).
+- **Fewer jumps.** A jump up now weighs in the way finder as two dozen
+  squares of walking, some twenty metres, as it did before 0314 and as
+  every other jump does (src/accessibility/navigation). At ten, the way
+  took a jump wherever it saved ten metres; each one missed put the
+  tester back down where they started. A jump on the way is still made
+  for the player at its edge.
+
+Checked: in the factory, from past the first grate, a walk behind O with
+W held heard no "Turned" stop, never the marker's report in place of a
+turn, and followed the level's trail down into the sewer toward its next
+step, getting closer.
