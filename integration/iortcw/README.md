@@ -5837,3 +5837,33 @@ after "Everything found has been taken" names the same one O leads to.
 Tested from the north of the factory: O named "Infiltrate the Kugelstadt
 weapons factory", 9 metres, and led to its door; F at the door completed
 it, and O then named the book.
+
+## 0328-soldiers-way.patch
+
+On every level, O took the tester round in circles: back the way they
+had come, on to another place, and back again, with the objective ahead
+all along. Where O's own way finder found no way to the objective - a
+shut door it takes for a wall, a jump it cannot see - O sent the player
+to the nearest place not explored, wherever that was; reached, O tried
+the objective again, found no way again, and sent them to the next
+nearest place, often back behind them.
+
+- **The level's own map.** Every level carries the map its soldiers find
+  their way by. The game is now asked for the way along it
+  (`eta_aasway`, answered by the game module from a new bot library
+  call, `AAS_RouteWaypoints`), and O leads along it twelve metres or so
+  at a time, to "the way there", or to the foot of a ladder or a jump on
+  it, where O's own finder takes over. Reached, O goes on by itself: its
+  own way where it now finds one, else the next stretch.
+- **Toward it, not just nearest.** Where the soldiers' map has no way
+  either - in the factory it is cut at doors - O leads to the way not
+  yet tried on the shortest way round to the objective: from here to
+  the way, and on from it to the objective. Only with none of those
+  left does it go to the nearest place not explored, as before.
+- A stretch of the soldiers' way that O's own finder has no way to: O
+  turns straight toward it, a door or a jump may be between.
+
+Tested in the factory: from the yard, the soldiers' map gave the way to
+"Infiltrate the Kugelstadt weapons factory", seven steps to its door.
+From the yard it has no way to the book's office, so there O leads
+toward the book by the ways not yet tried.

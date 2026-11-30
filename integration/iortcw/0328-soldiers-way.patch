@@ -1,0 +1,549 @@
+diff --git a/SP/code/botlib/be_aas_route.c b/SP/code/botlib/be_aas_route.c
+index 028dd61a..8800cc4f 100644
+--- a/SP/code/botlib/be_aas_route.c
++++ b/SP/code/botlib/be_aas_route.c
+@@ -2609,6 +2609,48 @@ int AAS_FindAttackSpotWithinRange( int srcnum, int rangenum, int enemynum, float
+ // Returns:				-
+ // Changes Globals:		-
+ //===========================================================================
++// [Accessibility]: the way from srcpos to destpos as the level's own
++// map for its soldiers has it - through its doors, up its ladders - as
++// points, four floats each: where each step starts, x y z, and how it is
++// travelled (TRAVEL_*), destpos last with 0. The number of points, or -1
++// with no way.
++int AAS_RouteWaypoints( vec3_t srcpos, vec3_t destpos, int travelflags, float *points, int maxpoints ) {
++	int srcarea, destarea, travarea, n = 0, loops = 0;
++	int traveltime, reachnum, lasttraveltime = -1;
++	vec3_t travpos;
++	aas_reachability_t reach;
++
++	if ( !aasworld || !( *aasworld ).loaded || maxpoints < 2 ) {
++		return -1;
++	}
++	srcarea = BotFuzzyPointReachabilityArea( srcpos );
++	destarea = BotFuzzyPointReachabilityArea( destpos );
++	if ( !srcarea || !destarea ) {
++		return -1;
++	}
++	travarea = srcarea;
++	VectorCopy( srcpos, travpos );
++	while ( travarea != destarea && n < maxpoints - 1 && loops++ < 1024
++			&& AAS_AreaRouteToGoalArea( travarea, travpos, destarea, travelflags, &traveltime, &reachnum ) ) {
++		if ( lasttraveltime >= 0 && traveltime >= lasttraveltime ) {
++			return -1;  // going round
++		}
++		lasttraveltime = traveltime;
++		AAS_ReachabilityFromNum( reachnum, &reach );
++		VectorCopy( reach.start, &points[n * 4] );
++		points[n * 4 + 3] = (float)( reach.traveltype & TRAVELTYPE_MASK );
++		n++;
++		travarea = reach.areanum;
++		VectorCopy( reach.end, travpos );
++	}
++	if ( travarea != destarea ) {
++		return -1;
++	}
++	VectorCopy( destpos, &points[n * 4] );
++	points[n * 4 + 3] = 0.0f;
++	return n + 1;
++}
++
+ qboolean AAS_GetRouteFirstVisPos( vec3_t srcpos, vec3_t destpos, int travelflags, vec3_t retpos ) {
+ 	int srcarea, destarea, travarea;
+ 	vec3_t travpos;
+diff --git a/SP/code/botlib/be_interface.c b/SP/code/botlib/be_interface.c
+index 9172df19..49547cef 100644
+--- a/SP/code/botlib/be_interface.c
++++ b/SP/code/botlib/be_interface.c
+@@ -356,6 +356,7 @@ int AAS_NearestHideArea( int srcnum, vec3_t origin, int areanum, int enemynum, v
+ int AAS_FindAttackSpotWithinRange( int srcnum, int rangenum, int enemynum, float rangedist, int travelflags, float *outpos );
+ 
+ qboolean AAS_GetRouteFirstVisPos( vec3_t srcpos, vec3_t destpos, int travelflags, vec3_t retpos );
++int AAS_RouteWaypoints( vec3_t srcpos, vec3_t destpos, int travelflags, float *points, int maxpoints );
+ 
+ void AAS_SetAASBlockingEntity( vec3_t absmin, vec3_t absmax, qboolean blocking );
+ 
+@@ -749,6 +750,7 @@ static void Init_AAS_Export( aas_export_t *aas ) {
+ 	aas->AAS_RT_GetHidePos = AAS_RT_GetHidePos;
+ 	aas->AAS_FindAttackSpotWithinRange = AAS_FindAttackSpotWithinRange;
+ 	aas->AAS_GetRouteFirstVisPos = AAS_GetRouteFirstVisPos;
++	aas->AAS_RouteWaypoints = AAS_RouteWaypoints;
+ 	aas->AAS_SetAASBlockingEntity = AAS_SetAASBlockingEntity;
+ 	// done.
+ 
+diff --git a/SP/code/botlib/botlib.h b/SP/code/botlib/botlib.h
+index fdbabcf5..8125acb0 100644
+--- a/SP/code/botlib/botlib.h
++++ b/SP/code/botlib/botlib.h
+@@ -283,6 +283,7 @@ typedef struct aas_export_s
+ 	qboolean ( *AAS_RT_GetHidePos )( vec3_t srcpos, int srcnum, int srcarea, vec3_t destpos, int destnum, int destarea, vec3_t returnPos );
+ 	int ( *AAS_FindAttackSpotWithinRange )( int srcnum, int rangenum, int enemynum, float rangedist, int travelflags, float *outpos );
+ 	qboolean ( *AAS_GetRouteFirstVisPos )( vec3_t srcpos, vec3_t destpos, int travelflags, vec3_t retpos );
++	int ( *AAS_RouteWaypoints )( vec3_t srcpos, vec3_t destpos, int travelflags, float *points, int maxpoints );
+ 	void ( *AAS_SetAASBlockingEntity )( vec3_t absmin, vec3_t absmax, qboolean blocking );
+ 	// done.
+ 
+diff --git a/SP/code/cgame/cg_accessibility.c b/SP/code/cgame/cg_accessibility.c
+index e9bfd6c7..0d46c490 100644
+--- a/SP/code/cgame/cg_accessibility.c
++++ b/SP/code/cgame/cg_accessibility.c
+@@ -1730,6 +1730,7 @@ void CG_AccessibilityFrame( void ) {
+ 		CG_AccessibilityWorldFrame( qfalse );
+ 	}
+ 	CG_AccessibilityAimFrame();
++	CG_AccessibilityAasWayFrame();
+ 	CG_AccessibilityTurnFrame();
+ }
+ 
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index 93c19b18..ab33f8ae 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -8572,6 +8572,167 @@ qboolean CG_AccessibilityEnemyCountedAt(const vec3_t origin)
+ 	return qfalse;
+ }
+ 
++/* The level's own map for its soldiers - the way they walk it, through
++   its doors and up its ladders - asked of the game where O's own way
++   finder, which takes a shut door for a wall and a jump it cannot see
++   for the end of the floor, finds no way to the objective. O led off
++   to the nearest place not explored instead: on every level the tester
++   was taken back the way they had come, then on to another place not
++   explored, then back, while the objective was ahead all the time.
++   Now O leads along the soldiers' way, twelve metres or so at a time,
++   to "the way there"; reached, O goes on by itself - its own way first,
++   where it now finds one, else the next stretch. */
++#define ETA_AASWAY_MAX     40
++#define ETA_AASWAY_STRETCH 470.0f   /* about twelve metres */
++#define ETA_AASWAY_WAIT_MS 1500
++
++static struct
++{
++	qboolean asked;
++	int      askedAt;
++	vec3_t   goal;
++	char     what[48];
++} eta_aasWay;
++
++static void ETA_ExploreOn(const char *what);
++
++/* Asked for the way to goal; qtrue: the answer leads on. */
++static qboolean ETA_AasWayAsk(const vec3_t goal, const char *what)
++{
++	VectorCopy(goal, eta_aasWay.goal);
++	Q_strncpyz(eta_aasWay.what, what, sizeof(eta_aasWay.what));
++	eta_aasWay.asked   = qtrue;
++	eta_aasWay.askedAt = cg.time;
++	trap_SendClientCommand(va("eta_aasway %i %i %i", (int)goal[0], (int)goal[1], (int)goal[2]));
++	return qtrue;
++}
++
++/* "The way there" reached: on by itself. Far from the objective still,
++   the next stretch at once - O's own search across a big level can take
++   half a minute to find it has no way; near, or the objective changed,
++   O as if pressed. */
++void CG_AccessibilityAasWayArrived(void)
++{
++	const playerState_t *ps = &cg.predictedPlayerState;
++	vec3_t               place;
++	int                  objective = 0;
++
++	if (!Q_stricmp(eta_aasWay.what, "your next objective")
++	    && Distance(ps->origin, eta_aasWay.goal) > 1000.0f
++	    && CG_AccessibilityObjectiveInOrder(ps->origin, place, &objective)
++	    && Distance(place, eta_aasWay.goal) < 64.0f)
++	{
++		ETA_AasWayAsk(eta_aasWay.goal, eta_aasWay.what);
++		return;
++	}
++	CG_AccessibilityWayOut();
++}
++
++/* No answer in time - an old game module, or none: on as before. */
++void CG_AccessibilityAasWayFrame(void)
++{
++	if (eta_aasWay.asked && ( cg.time < eta_aasWay.askedAt || cg.time - eta_aasWay.askedAt > ETA_AASWAY_WAIT_MS ))
++	{
++		eta_aasWay.asked = qfalse;
++		ETA_ExploreOn(eta_aasWay.what);
++	}
++}
++
++/* The game's answer: "eta_aasway <count> <x> <y> <z> <how> ...". */
++void CG_AccessibilityAasWayAnswer(void)
++{
++	const playerState_t *ps = &cg.predictedPlayerState;
++	vec3_t               at[ETA_AASWAY_MAX], stone, flat;
++	int                  how[ETA_AASWAY_MAX];
++	int                  count, i, pick, meters;
++	float                along = 0.0f;
++
++	if (!eta_aasWay.asked)
++	{
++		return;
++	}
++	eta_aasWay.asked = qfalse;
++	count = atoi(CG_Argv(1));
++	if (count > ETA_AASWAY_MAX)
++	{
++		count = ETA_AASWAY_MAX;
++	}
++	for (i = 0; i < count; i++)
++	{
++		at[i][0] = atof(CG_Argv(2 + i * 4));
++		at[i][1] = atof(CG_Argv(3 + i * 4));
++		at[i][2] = atof(CG_Argv(4 + i * 4));
++		how[i]   = atoi(CG_Argv(5 + i * 4));
++	}
++	if (count < 2)
++	{
++		ETA_ExploreOn(eta_aasWay.what);
++		return;
++	}
++	/* The stretch: about twelve metres along, or the foot of the first
++	   ladder, jump or drop on it, where O's own way finder takes over -
++	   it climbs and jumps, and says so. Not the objective itself: there
++	   is no way to it that O knows. */
++	pick = 1;
++	for (i = 1; i < count - 1; i++)
++	{
++		along += Distance(i == 1 ? ps->origin : at[i - 1], at[i]);
++		pick   = i;
++		if (along >= ETA_AASWAY_STRETCH || ( how[i] != 2 && how[i] != 3 ))
++		{
++			break;
++		}
++	}
++	VectorCopy(at[pick], stone);
++	stone[2] += 24.0f;   /* the step's start is at the feet; the marker at the body's middle */
++	VectorSubtract(stone, ps->origin, flat);
++	flat[2] = 0.0f;
++	if (VectorLength(flat) < 48.0f && pick + 1 < count - 1)
++	{
++		VectorCopy(at[pick + 1], stone);
++		stone[2] += 24.0f;
++	}
++	meters = (int)( Distance(ps->origin, stone) * ETA_QU_TO_METERS + 0.5f );
++	CG_AccessibilityChoose(stone, "the way there");
++	CG_AccessibilityWayOut();
++	ETA_HudNarrator_HoldPassive(cg.time);
++	ETA_Speech_Say(va("The way to %s goes on as the level's soldiers walk it: %d %s, %s. "
++	                  "O goes on by itself once there",
++	                  eta_aasWay.what, meters < 1 ? 1 : meters, meters == 1 ? "meter" : "meters",
++	                  ETA_HudNarrator_RelativeDirection(CG_AccessibilityLeftOfView(stone))));
++}
++
++static void ETA_ExploreOn(const char *what)
++{
++	char   name[64], text[128];
++	vec3_t lead;
++
++	ETA_HudNarrator_HoldPassive(cg.time);
++	/* Toward it: the way not yet tried on the shortest way round to it. */
++	if (CG_AccessibilityNewWayToward(eta_aasWay.goal, lead, name, sizeof(name), text, sizeof(text)))
++	{
++		CG_AccessibilityChoose(lead, name);
++		CG_AccessibilityWayOut();
++		ETA_Speech_Say(va("No way found to %s from here yet. %s. O leads there", what, text));
++		return;
++	}
++	if (CG_AccessibilityAreasSomethingNew())
++	{
++		ETA_Speech_Say(va("No way found to %s from here yet. On to the nearest place not explored", what));
++		CG_AccessibilityAreaExits();
++		CG_AccessibilityWayOut();
++		return;
++	}
++	if (CG_AccessibilityNewWayNearest(lead, name, sizeof(name), text, sizeof(text)))
++	{
++		CG_AccessibilityChoose(lead, name);
++		ETA_Speech_Say(va("No way found to %s from here yet. %s. O again leads there", what, text));
++		return;
++	}
++	ETA_Speech_Say(va("No way found to %s from here yet, and nothing is left to explore. X lists the ways out "
++	                  "of here, and T what is left to do; O tries again from wherever you go", what));
++}
++
+ static void ETA_FaceTheWayUnreachable(void)
+ {
+ 	vec3_t      origin;
+@@ -8974,21 +9135,17 @@ static void ETA_FaceTheWayUnreachable(void)
+ 		vec3_t lead;
+ 
+ 		ETA_HudNarrator_HoldPassive(cg.time);
+-		if (CG_AccessibilityAreasSomethingNew())
+-		{
+-			ETA_Speech_Say(va("No way found to %s from here yet. On to the nearest place not explored", what));
+-			CG_AccessibilityAreaExits();
+-			CG_AccessibilityWayOut();
+-			return;
+-		}
+-		if (CG_AccessibilityNewWayNearest(lead, name, sizeof(name), text, sizeof(text)))
+-		{
+-			CG_AccessibilityChoose(lead, name);
+-			ETA_Speech_Say(va("No way found to %s from here yet. %s. O again leads there", what, text));
+-			return;
+-		}
+-		ETA_Speech_Say(va("No way found to %s from here yet, and nothing is left to explore. X lists the ways out "
+-		                  "of here, and T what is left to do; O tries again from wherever you go", what));
++		(void)lead; (void)name; (void)text;
++		ETA_AasWayAsk(origin, what);
++		return;
++	}
++	/* A stretch of the soldiers' way O's own finder finds no way along -
++	   a door, a jump it cannot see: straight toward it. */
++	if (!Q_stricmp(what, "the way there"))
++	{
++		ETA_HudNarrator_HoldPassive(cg.time);
++		ETA_AimSayThen("The way there: turned straight toward it", origin,
++		               "a door or a jump may be between: F opens a door");
+ 		return;
+ 	}
+ 	CG_AccessibilityThingsNoWay(origin);   /* T lists it last, saying so */
+diff --git a/SP/code/cgame/cg_accessibility_route.c b/SP/code/cgame/cg_accessibility_route.c
+index 9a680e63..11086ff8 100644
+--- a/SP/code/cgame/cg_accessibility_route.c
++++ b/SP/code/cgame/cg_accessibility_route.c
+@@ -3818,6 +3818,7 @@ static void ETA_MarkerProgressFrame(void)
+ void CG_AccessibilityMarkerFrame(void)
+ {
+ 	qboolean arrived;
++	qboolean aasStretch = qfalse;
+ 	int      distance;
+ 
+ 
+@@ -4084,6 +4085,10 @@ void CG_AccessibilityMarkerFrame(void)
+ 		{
+ 			ETA_Speech_Say("Marker reached, the way on. O leads on");
+ 		}
++		else if (!Q_stricmp(eta_marker.name, "the way there"))
++		{
++			aasStretch = qtrue;   /* said by what comes next */
++		}
+ 		else if (!Q_stricmp(eta_marker.name, "the lift's call button"))
+ 		{
+ 			ETA_Speech_Say("Marker reached, the lift's call button. F calls the lift; once it is here, step in, "
+@@ -4189,6 +4194,10 @@ void CG_AccessibilityMarkerFrame(void)
+ 
+ 		eta_marker.active = qfalse;
+ 		ETA_RouteForget();
++		if (aasStretch)
++		{
++			CG_AccessibilityAasWayArrived();
++		}
+ 		return;
+ 	}
+ 
+diff --git a/SP/code/cgame/cg_accessibility_ways.c b/SP/code/cgame/cg_accessibility_ways.c
+index 4361f341..9213c1d2 100644
+--- a/SP/code/cgame/cg_accessibility_ways.c
++++ b/SP/code/cgame/cg_accessibility_ways.c
+@@ -1534,7 +1534,24 @@ static float ETA_FrontierFar(const vec3_t from, const vec3_t to);
+  * the level and never tried, as V led to before the keys were made few -
+  * one not among the ways on from here. qfalse with none.
+  */
++static qboolean ETA_NewWayBest(const vec3_t goal, vec3_t lead, char *name, size_t nameSize, char *text, size_t textSize);
++
+ qboolean CG_AccessibilityNewWayNearest(vec3_t lead, char *name, size_t nameSize, char *text, size_t textSize)
++{
++	return ETA_NewWayBest(NULL, lead, name, nameSize, text, textSize);
++}
++
++/* The same, toward a place with no way known to it: the way not yet
++   tried that is the shortest way round by it - from here to it, and on
++   from it to there. The nearest, wherever it went, took the tester back
++   the way they had come, then on to the next nearest and back again,
++   with the objective ahead all along: round and round, on every level. */
++qboolean CG_AccessibilityNewWayToward(const vec3_t goal, vec3_t lead, char *name, size_t nameSize, char *text, size_t textSize)
++{
++	return ETA_NewWayBest(goal, lead, name, nameSize, text, textSize);
++}
++
++static qboolean ETA_NewWayBest(const vec3_t goal, vec3_t lead, char *name, size_t nameSize, char *text, size_t textSize)
+ {
+ 	const playerState_t *ps = &cg.predictedPlayerState;
+ 	int                 i, j, best = -1, meters;
+@@ -1562,6 +1579,10 @@ qboolean CG_AccessibilityNewWayNearest(vec3_t lead, char *name, size_t nameSize,
+ 			continue;   /* one of the ways on from here: said with them */
+ 		}
+ 		far = ETA_FrontierFar(ps->origin, way->feature);
++		if (goal)
++		{
++			far += Distance(way->feature, goal);
++		}
+ 		if (best < 0 || far < bestFar)
+ 		{
+ 			best    = i;
+@@ -1582,7 +1603,8 @@ qboolean CG_AccessibilityNewWayNearest(vec3_t lead, char *name, size_t nameSize,
+ 	VectorSubtract(eta_frontier.ways[best].feature, ps->origin, delta);
+ 	meters = (int)(VectorLength(delta) * ETA_QU_TO_METERS + 0.5f);
+ 	meters = meters < 1 ? 1 : meters;
+-	Com_sprintf(text, textSize, "Nearest way not yet tried: %s, %s, %d %s", eta_wayWords[eta_frontier.ways[best].kind],
++	Com_sprintf(text, textSize, goal ? "The way not yet tried toward it: %s, %s, %d %s" : "Nearest way not yet tried: %s, %s, %d %s",
++	            eta_wayWords[eta_frontier.ways[best].kind],
+ 	            ETA_HudNarrator_RelativeDirection(CG_AccessibilityLeftOfView(eta_frontier.ways[best].feature)), meters,
+ 	            meters == 1 ? "meter" : "meters");
+ 	return qtrue;
+diff --git a/SP/code/cgame/cg_local.h b/SP/code/cgame/cg_local.h
+index b739c22d..a2210b69 100644
+--- a/SP/code/cgame/cg_local.h
++++ b/SP/code/cgame/cg_local.h
+@@ -2281,6 +2281,7 @@ void CG_AccessibilityExplore( void );
+ void CG_AccessibilityExploreProgress( char *out, size_t size );
+ void CG_AccessibilityWaysSummaryText( char *out, size_t size );
+ qboolean CG_AccessibilityNewWayNearest( vec3_t lead, char *name, size_t nameSize, char *text, size_t textSize );
++qboolean CG_AccessibilityNewWayToward( const vec3_t goal, vec3_t lead, char *name, size_t nameSize, char *text, size_t textSize );
+ int CG_AccessibilityPlaceAt( const vec3_t at );
+ int CG_AccessibilityNewWayCount( void );
+ qboolean CG_AccessibilityFrontierGet( int index, vec3_t feature, vec3_t lead, int *kind, qboolean *tried );
+@@ -2300,6 +2301,9 @@ void CG_AccessibilityChosenWalkOnto( void );
+ void CG_AccessibilityThingsRestart( void );
+ void CG_AccessibilityKeysRelease( void );
+ void CG_AccessibilityWayTurnStop( void );
++void CG_AccessibilityAasWayFrame( void );
++void CG_AccessibilityAasWayAnswer( void );
++void CG_AccessibilityAasWayArrived( void );
+ void CG_AccessibilityMarkerWalkOnto( qboolean walkOnto );
+ qboolean CG_AccessibilityThingChoice( vec3_t out, char *name, size_t nameSize, qboolean *pending );
+ int CG_AccessibilityAlarmBoxAt( const vec3_t near, vec3_t center, qboolean *inSight );
+diff --git a/SP/code/cgame/cg_servercmds.c b/SP/code/cgame/cg_servercmds.c
+index f84748e7..ba2a9405 100644
+--- a/SP/code/cgame/cg_servercmds.c
++++ b/SP/code/cgame/cg_servercmds.c
+@@ -849,6 +849,13 @@ static void CG_ServerCommand( void ) {
+ 		return;
+ 	}
+ 
++#ifdef FEATURE_ACCESSIBILITY
++	if ( !strcmp( cmd, "eta_aasway" ) ) {
++		CG_AccessibilityAasWayAnswer();
++		return;
++	}
++#endif
++
+ 	if ( !strcmp( cmd, "print" ) ) {
+ 		CG_Printf( "%s", CG_Argv( 1 ) );
+ #ifdef MISSIONPACK
+diff --git a/SP/code/game/ai_cast.c b/SP/code/game/ai_cast.c
+index e0fc48a8..10d53ac3 100644
+--- a/SP/code/game/ai_cast.c
++++ b/SP/code/game/ai_cast.c
+@@ -989,3 +989,46 @@ void AICast_RegisterPain( int entnum ) {
+ 		cs->lastPain = level.time;
+ 	}
+ }
++
++#ifdef FEATURE_ACCESSIBILITY
++/*
++============
++AICast_AccessibilityWay_f
++
++[Accessibility]: "eta_aasway x y z" - the way from the player to there
++as the level's own map for its soldiers has it, through its doors and up
++its ladders, sent back as "eta_aasway <count> <x> <y> <z> <how> ...": the
++first steps of it, as many as one command carries. Count -1: none. O
++leads by it where its own way finder, which takes a shut door for a
++wall, finds none - rather than off to places not explored, round and
++round.
++============
++*/
++#define ETA_AASWAY_MAX 40
++void AICast_AccessibilityWay_f( gentity_t *ent ) {
++	float points[ETA_AASWAY_MAX * 4];
++	char buf[8], line[1000];
++	vec3_t from, to;
++	int n, i;
++
++	if ( !ent || !ent->client || trap_Argc() < 4 ) {
++		return;
++	}
++	for ( i = 0; i < 3; i++ ) {
++		trap_Argv( i + 1, buf, sizeof( buf ) );
++		to[i] = atof( buf );
++	}
++	VectorCopy( ent->client->ps.origin, from );
++	n = -1;
++	if ( trap_AAS_Initialized() ) {
++		trap_AAS_SetCurrentWorld( 0 );   // the player's size
++		n = trap_AAS_RouteWaypoints( from, to, AICAST_TFL_DEFAULT, points, ETA_AASWAY_MAX );
++	}
++	Q_strncpyz( line, va( "eta_aasway %d", n ), sizeof( line ) );
++	for ( i = 0; i < n; i++ ) {
++		Q_strcat( line, sizeof( line ), va( " %d %d %d %d", (int)points[i * 4], (int)points[i * 4 + 1],
++											(int)points[i * 4 + 2], (int)points[i * 4 + 3] ) );
++	}
++	trap_SendServerCommand( ent - g_entities, line );
++}
++#endif
+diff --git a/SP/code/game/g_cmds.c b/SP/code/game/g_cmds.c
+index 5048abca..494a65ba 100644
+--- a/SP/code/game/g_cmds.c
++++ b/SP/code/game/g_cmds.c
+@@ -2167,6 +2167,14 @@ void ClientCommand( int clientNum ) {
+ 	}
+ 	// done.
+ 
++#ifdef FEATURE_ACCESSIBILITY
++	if ( Q_stricmp( cmd, "eta_aasway" ) == 0 ) {
++		extern void AICast_AccessibilityWay_f( gentity_t *ent );
++		AICast_AccessibilityWay_f( ent );
++		return;
++	}
++#endif
++
+ 	// RF, client damage commands
+ 	if ( Q_stricmp( cmd, "cld" ) == 0 ) {
+ 		Cmd_ClientDamage_f( ent );
+diff --git a/SP/code/game/g_local.h b/SP/code/game/g_local.h
+index 6ab283aa..e7ad6f0d 100644
+--- a/SP/code/game/g_local.h
++++ b/SP/code/game/g_local.h
+@@ -1249,6 +1249,7 @@ void        trap_AAS_RT_ShowRoute( vec3_t srcpos, int srcnum, int destnum );
+ qboolean    trap_AAS_RT_GetHidePos( vec3_t srcpos, int srcnum, int srcarea, vec3_t destpos, int destnum, int destarea, vec3_t returnPos );
+ int         trap_AAS_FindAttackSpotWithinRange( int srcnum, int rangenum, int enemynum, float rangedist, int travelflags, float *outpos );
+ qboolean    trap_AAS_GetRouteFirstVisPos( vec3_t srcpos, vec3_t destpos, int travelflags, vec3_t retpos );
++int         trap_AAS_RouteWaypoints( vec3_t srcpos, vec3_t destpos, int travelflags, float *points, int maxpoints );
+ void        trap_AAS_SetAASBlockingEntity( vec3_t absmin, vec3_t absmax, qboolean blocking );
+ // done.
+ 
+diff --git a/SP/code/game/g_public.h b/SP/code/game/g_public.h
+index f6d29157..e3ea0c5f 100644
+--- a/SP/code/game/g_public.h
++++ b/SP/code/game/g_public.h
+@@ -299,6 +299,7 @@ typedef enum {
+ 	BOTLIB_AAS_FINDATTACKSPOTWITHINRANGE,
+ 	BOTLIB_AAS_GETROUTEFIRSTVISPOS,
+ 	BOTLIB_AAS_SETAASBLOCKINGENTITY,
++	BOTLIB_AAS_ROUTEWAYPOINTS,      // [Accessibility]: the soldiers' map's way, for O
+ 	// done.
+ 
+ 	BOTLIB_EA_SAY = 400,
+diff --git a/SP/code/game/g_syscalls.c b/SP/code/game/g_syscalls.c
+index e61ec8f6..b1317802 100644
+--- a/SP/code/game/g_syscalls.c
++++ b/SP/code/game/g_syscalls.c
+@@ -388,6 +388,10 @@ qboolean trap_AAS_GetRouteFirstVisPos( vec3_t srcpos, vec3_t destpos, int travel
+ 	return syscall( BOTLIB_AAS_GETROUTEFIRSTVISPOS, srcpos, destpos, travelflags, retpos );
+ }
+ 
++int trap_AAS_RouteWaypoints( vec3_t srcpos, vec3_t destpos, int travelflags, float *points, int maxpoints ) {
++	return syscall( BOTLIB_AAS_ROUTEWAYPOINTS, srcpos, destpos, travelflags, points, maxpoints );
++}
++
+ void trap_AAS_SetAASBlockingEntity( vec3_t absmin, vec3_t absmax, qboolean blocking ) {
+ 	syscall( BOTLIB_AAS_SETAASBLOCKINGENTITY, absmin, absmax, blocking );
+ }
+diff --git a/SP/code/server/sv_game.c b/SP/code/server/sv_game.c
+index b54578bb..990457c5 100644
+--- a/SP/code/server/sv_game.c
++++ b/SP/code/server/sv_game.c
+@@ -552,6 +552,9 @@ intptr_t SV_GameSystemCalls( intptr_t *args ) {
+ 	case BOTLIB_AAS_GETROUTEFIRSTVISPOS:
+ 		return botlib_export->aas.AAS_GetRouteFirstVisPos( VMA( 1 ), VMA( 2 ), args[3], VMA( 4 ) );
+ 
++	case BOTLIB_AAS_ROUTEWAYPOINTS:
++		return botlib_export->aas.AAS_RouteWaypoints( VMA( 1 ), VMA( 2 ), args[3], VMA( 4 ), args[5] );
++
+ 	case BOTLIB_AAS_SETAASBLOCKINGENTITY:
+ 		botlib_export->aas.AAS_SetAASBlockingEntity( VMA( 1 ), VMA( 2 ), args[3] );
+ 		return 0;
