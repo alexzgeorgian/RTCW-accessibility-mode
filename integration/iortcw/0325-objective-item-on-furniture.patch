@@ -1,0 +1,264 @@
+diff --git a/SP/code/cgame/cg_accessibility_route.c b/SP/code/cgame/cg_accessibility_route.c
+index 2697c99a..2e5b78e0 100644
+--- a/SP/code/cgame/cg_accessibility_route.c
++++ b/SP/code/cgame/cg_accessibility_route.c
+@@ -2813,6 +2813,41 @@ static void ETA_MarkerTarget(vec3_t out)
+ /* Whether the marker is a place to stand - ground just under it, as
+    under a waypoint or a thing lying somewhere - rather than a switch on a
+    wall, which F reaches from the floor below. */
++/* An item lying up on something within F's reach of the marker - an
++   objective's, led to the floor beside it (CG_AccessibilityItemStand):
++   where, and its name. */
++static qboolean ETA_MarkerItemBeside(vec3_t at, const char **name)
++{
++	int i;
++
++	for (i = 0; i < MAX_GENTITIES; i++)
++	{
++		const centity_t *cent = &cg_entities[i];
++		vec3_t          flat;
++
++		if (!cent->currentValid || cent->currentState.eType != ET_ITEM
++		    || cent->currentState.modelindex <= 0 || cent->currentState.modelindex >= bg_numItems)
++		{
++			continue;
++		}
++		VectorSubtract(cent->lerpOrigin, eta_marker.origin, flat);
++		if (flat[2] < 8.0f)
++		{
++			continue;   /* on the floor: walked onto, as ever */
++		}
++		flat[2] = 0.0f;
++		if (VectorLength(flat) > 64.0f)
++		{
++			continue;
++		}
++		VectorCopy(cent->lerpOrigin, at);
++		at[2] += 8.0f;
++		*name = bg_itemlist[cent->currentState.modelindex].pickup_name;
++		return qtrue;
++	}
++	return qfalse;
++}
++
+ /* The marker on something to break that the game still has whole -
+    an objective met by breaking it, like the radar base's radar control,
+    set in a wall: its middle is in the wall, never stood on. */
+@@ -4001,7 +4036,9 @@ void CG_AccessibilityMarkerFrame(void)
+ 
+ 	if (arrived)
+ 	{
+-		char name[32];
++		char       name[32];
++		vec3_t     itemAt;
++		const char *itemName = NULL;
+ 
+ 		ETA_Speech_BeginReport();
+ 
+@@ -4053,6 +4090,19 @@ void CG_AccessibilityMarkerFrame(void)
+ 				CG_AccessibilityFacePoint(inside);
+ 			}
+ 		}
++		else if (!Q_stricmp(eta_marker.name, "your next objective") && ETA_MarkerItemBeside(itemAt, &itemName))
++		{
++			/* Beside something to pick up, up on furniture: turned to it,
++			   and F takes it. */
++			const char *on = CG_AccessibilityItemRestsOn(itemAt);
++			int        up  = (int)( ( itemAt[2] - ( cg.predictedPlayerState.origin[2] - 24.0f ) ) * ETA_QU_TO_METERS + 0.5f );
++
++			CG_AccessibilityAimPoint(itemAt);
++			/* Where exactly: what it lies on, and how high. */
++			ETA_Speech_Say(va("Marker reached, your next objective: %s, in reach, on %s in front of you, %d %s up. Turned to "
++			                  "it: F picks it up", itemName, on ? on : "top of something", up < 1 ? 1 : up,
++			                  up > 1 ? "meters" : "meter"));
++		}
+ 		else if (!Q_stricmp(eta_marker.name, "your next objective") && ETA_MarkerOnBreakable())
+ 		{
+ 			eta_breakArrivedAt = cg.time ? cg.time : 1;
+diff --git a/SP/code/cgame/cg_accessibility_world.c b/SP/code/cgame/cg_accessibility_world.c
+index 741b6a92..f31a8d1e 100644
+--- a/SP/code/cgame/cg_accessibility_world.c
++++ b/SP/code/cgame/cg_accessibility_world.c
+@@ -2021,6 +2021,85 @@ static const char *ETA_PropNearName(const vec3_t at, float reach)
+ 	return best;
+ }
+ 
++/*
++ * What an item lies on, in words for after "on": "the desk", "the table",
++ * or NULL when the map names nothing there. The tester asked to be told
++ * where an objective's item is exactly, not "on top of something". The
++ * factory's desks are a top on two chests of drawers, and the map names
++ * only the drawers: lying between two of them, it is on a desk.
++ */
++const char *CG_AccessibilityItemRestsOn(const vec3_t at)
++{
++	static char said[64];
++	const char  *best = NULL;
++	float       bestDistance = 40.0f;
++	int         i, drawers = 0;
++
++	for (i = 0; i < eta_mapPropCount; i++)
++	{
++		const ETA_BspProp *prop = &eta_mapProps[i];
++		float              distance;
++
++		if (fabsf(prop->maxs[2] - at[2]) > 24.0f)
++		{
++			continue;   /* not what it lies on */
++		}
++		distance = ETA_PropFlatDistance(prop, at);
++		if (!Q_stricmp(prop->name, "Chest of drawers") && distance <= 64.0f)
++		{
++			drawers++;
++		}
++		if (distance <= bestDistance)
++		{
++			bestDistance = distance;
++			best         = prop->name;
++		}
++	}
++	if (drawers >= 2)
++	{
++		return "the desk";
++	}
++	/* Named by nothing in the map - the factory's desk is plain wood to
++	   it: by its shape. A flat top at a table's height, the floor a step
++	   lower a little way off on two sides or more, is a table. */
++	if (!best)
++	{
++		static const float dirs[4][2] = { { 1.0f, 0.0f }, { -1.0f, 0.0f }, { 0.0f, 1.0f }, { 0.0f, -1.0f } };
++		trace_t            tr;
++		vec3_t             from, to;
++		float              top, floorZ = 1.0e9f;
++		int                lower = 0, k;
++
++		VectorSet(from, at[0], at[1], at[2] + 8.0f);
++		VectorSet(to, at[0], at[1], at[2] - 48.0f);
++		CG_Trace(&tr, from, NULL, NULL, to, cg.predictedPlayerState.clientNum, MASK_PLAYERSOLID);
++		if (tr.startsolid || tr.fraction >= 1.0f || tr.plane.normal[2] < 0.7f)
++		{
++			return NULL;
++		}
++		top = tr.endpos[2];
++		for (k = 0; k < 4; k++)
++		{
++			VectorSet(from, at[0] + dirs[k][0] * 72.0f, at[1] + dirs[k][1] * 72.0f, top + 8.0f);
++			VectorSet(to, from[0], from[1], top - 120.0f);
++			CG_Trace(&tr, from, NULL, NULL, to, cg.predictedPlayerState.clientNum, MASK_PLAYERSOLID);
++			if (!tr.startsolid && tr.fraction < 1.0f && tr.endpos[2] < top - 20.0f)
++			{
++				lower++;
++				floorZ = MIN(floorZ, tr.endpos[2]);
++			}
++		}
++		if (lower >= 2 && top - floorZ >= 20.0f && top - floorZ <= 56.0f)
++		{
++			return "the table";
++		}
++		return NULL;
++	}
++	Com_sprintf(said, sizeof(said), "the %s", best);
++	said[4] = (char)tolower((unsigned char)said[4]);
++	return said;
++}
++
+ static void ETA_NarrateFurniture(void)
+ {
+ 	static int          lastTime;
+@@ -8978,6 +9057,15 @@ void CG_AccessibilityWayOut(void)
+ 			                  ETA_HudNarrator_RelativeDirection(AngleNormalize180(vectoyaw(delta) - ps->viewangles[YAW])),
+ 			                  ETA_HudNarrator_FacingName(ETA_HudNarrator_FacingFromYaw(vectoyaw(delta))),
+ 			                  height[0] ? ", " : "", height));
++			/* Up on furniture: led to the floor beside it, in F's reach. */
++			{
++				vec3_t stand;
++
++				if (CG_AccessibilityItemStand(place, stand))
++				{
++					VectorCopy(stand, place);
++				}
++			}
+ 			ETA_MarkerSetByO(place, "your next objective");
+ 			return;
+ 		}
+@@ -14225,6 +14313,67 @@ qboolean CG_AccessibilityDoorOpener(int model, const vec3_t doorAt, vec3_t out)
+ 	return (qboolean)(Distance(out, doorAt) > 64.0f);
+ }
+ 
++/*
++ * Where to stand to pick up something lying on furniture - the factory's
++ * Venom book, on a desk: on the floor beside it, in F's reach, not on
++ * the desk. O led to the book itself, up on the desk where no one
++ * stands, said "Not getting closer", and never "Marker reached"; the
++ * tester could not tell whether the book could be had. A point a step
++ * out from it, each of eight ways, a player fits at, on a floor a body's
++ * height or so below it - not the furniture's own top - with nothing
++ * between the eyes there and it; the one with the highest such floor.
++ */
++qboolean CG_AccessibilityItemStand(const vec3_t at, vec3_t out)
++{
++	static vec3_t pmins = { -18.0f, -18.0f, -24.0f }, pmaxs = { 18.0f, 18.0f, 48.0f };
++	float         bestFloor = -1.0e9f;
++	qboolean      found = qfalse;
++	int           k;
++
++	for (k = 0; k < 8; k++)
++	{
++		float   yaw = k * 45.0f;
++		vec3_t  c, down, stand, eye;
++		trace_t trace;
++
++		VectorSet(c, at[0] + cosf(DEG2RAD(yaw)) * 44.0f, at[1] + sinf(DEG2RAD(yaw)) * 44.0f, at[2] + 8.0f);
++		if (trap_CM_PointContents(c, 0) & MASK_PLAYERSOLID)
++		{
++			continue;
++		}
++		VectorCopy(c, down);
++		down[2] -= 112.0f;
++		trap_CM_BoxTrace(&trace, c, down, NULL, NULL, 0, MASK_PLAYERSOLID);
++		if (trace.startsolid || trace.fraction >= 1.0f || trace.plane.normal[2] < 0.7f)
++		{
++			continue;
++		}
++		/* Not the top it lies on, nor another as high. */
++		if (at[2] - trace.endpos[2] < 24.0f || trace.endpos[2] <= bestFloor)
++		{
++			continue;
++		}
++		VectorCopy(trace.endpos, stand);
++		stand[2] += 24.0f + 1.0f;
++		CG_Trace(&trace, stand, pmins, pmaxs, stand, cg.predictedPlayerState.clientNum, MASK_PLAYERSOLID);
++		if (trace.startsolid || trace.allsolid)
++		{
++			continue;
++		}
++		VectorCopy(stand, eye);
++		eye[2] += 40.0f;
++		CG_Trace(&trace, eye, NULL, NULL, at, cg.predictedPlayerState.clientNum, MASK_SOLID);
++		if (trace.fraction < 0.95f)
++		{
++			continue;
++		}
++		bestFloor = stand[2] - 25.0f;
++		VectorCopy(stand, out);
++		found = qtrue;
++	}
++	return found;
++}
++
+ /*
+  * Where to stand to press a switch set in a wall: on the side it can be
+  * pressed from. The switch that opens the first catacomb level's way out
+diff --git a/SP/code/cgame/cg_local.h b/SP/code/cgame/cg_local.h
+index 7d048005..b739c22d 100644
+--- a/SP/code/cgame/cg_local.h
++++ b/SP/code/cgame/cg_local.h
+@@ -2513,6 +2513,8 @@ qboolean CG_AccessibilitySwitchStand( const vec3_t at, vec3_t out );
+ extern int eta_useKeyAt;
+ qboolean CG_AccessibilitySecretByJump( const vec3_t at );
+ const char *CG_AccessibilitySecretJumpName( const vec3_t at );
++qboolean CG_AccessibilityItemStand( const vec3_t at, vec3_t out );
++const char *CG_AccessibilityItemRestsOn( const vec3_t at );
+ void CG_AccessibilitySecretJumpTest_f( void );
+ qboolean CG_AccessibilitySecretJumpActive( void );
+ qboolean CG_AccessibilitySecretJumpSayStep( void );

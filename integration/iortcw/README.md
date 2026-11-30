@@ -5754,3 +5754,28 @@ it opens - whenever it is within 70 degrees of the way.
 Checked: beside that door, a waypoint on its far side, O turned the
 test player to a heading of -128 degrees, the bearing of the door's
 middle; before, to -116, along the way's line into the frame.
+
+## 0325-objective-item-on-furniture.patch
+
+In the factory the tester could not tell whether the Venom project book
+could be had at all. It lies on a desk, a little in from its edge: too
+high to walk onto, too far in to take by walking up to the desk. O led
+to the book itself, up on the desk where no one stands, said "Not
+getting closer", and never "Marker reached".
+
+An objective's item lying up on something is now led to from the floor
+beside it: a point a step out from it, of eight ways round, a player
+fits at, on a floor a body's height or so below it (not the top it lies
+on), with nothing between the eyes there and the item. There the player
+is turned to it, and told exactly where it is - what it lies on and how
+high, as the tester asked: not "on top of something", which suits a
+secret area's hidden things, but "on the table in front of you, 1 meter
+up". What it lies on is the map's own name for it where it has one; a
+top between two chests of drawers is a desk; and a flat top at a table's
+height, the floor a step lower on two sides, is a table - the factory's
+desk is plain wood to the map.
+
+Checked: in the factory's office, O, W: "Marker reached, your next
+objective: Venom Tech Manual, in reach, on the table in front of you, 1
+meter up. Turned to it: F picks it up"; F: "Objective done: Obtain
+'Venom Gun' Project Book".
