@@ -6156,3 +6156,32 @@ boxes, T said each was below, and F took the first ("7.92mm, 24"); led
 to each box from the room's doorway, F on arrival took both. From the
 floor, the grenades were said as before, "Walk onto it".
 
+## 0338-multiplayer-objectives-and-things-lists.patch
+
+The tester asked for the multiplayer mode to have what the Enemy
+Territory mode has: a list of the objectives, and a list of things to
+pick up, each turned to when chosen. On the same keys as there:
+
+- **Backslash: the objective places.** Read from the map as it loads:
+  the places the game itself names when you near them (trigger_
+  objective_info - "the Sea Wall door", "the transmitter"), the
+  documents, the flag to capture, and each side's spawn. Each press says
+  the next - "1 of 7, the Sea Wall door, north-west, 36 meters, 15
+  meters down" - and turns you to face it. Bound only where backslash
+  was still the game's mouse look.
+- **] and [: what lies about to pick up.** The packs, ammo and weapons
+  dropped in the match, nearest first: "1 of 1, MP40, west, 6 meters.
+  Walk onto it", and turned to. Bound only where the brackets were still
+  the game's weapon steps; the number keys and the wheel change weapons.
+- **Turned as a player turns:** the game's own turn keys held on made-up
+  key numbers until the view is on it, as the campaign mode turns.
+- **F7 in a match: the objectives** for your team, and which side holds
+  each, from the game's own objective list.
+- **J names where you are**, by the named places the team chat uses:
+  "Near Upper Bunker".
+
+Checked in a hosted game on Beach Invasion: backslash three times, the
+Sea Wall door, the breach and the transmitter, N then "Facing
+north-west"; an MP40 dropped and ] on it, "Facing south" toward it; F7
+read the four objectives; J said "Near Upper Bunker".
+

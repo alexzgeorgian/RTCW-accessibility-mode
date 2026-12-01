@@ -1,0 +1,412 @@
+diff --git a/MP/code/cgame/cg_accessibility.c b/MP/code/cgame/cg_accessibility.c
+index 0be93c2e..f16dc389 100644
+--- a/MP/code/cgame/cg_accessibility.c
++++ b/MP/code/cgame/cg_accessibility.c
+@@ -29,6 +29,8 @@ static struct {
+ 	int lastCenterTime;
+ } eta;
+ 
++static const char *CG_AccessibilityLocationHere( void );
++
+ static void CG_AccessibilitySay( const char *text ) {
+ 	if ( text && text[0] ) {
+ 		ETA_Speech_Say( text );
+@@ -187,6 +189,9 @@ static void CG_AccessibilityStatus_f( void ) {
+ 			Q_strcat( text, sizeof( text ), va( ". %i minutes %i seconds left", left / 60000, ( left / 1000 ) % 60 ) );
+ 		}
+ 	}
++	if ( CG_AccessibilityLocationHere() ) {
++		Q_strcat( text, sizeof( text ), va( ". Near %s", CG_AccessibilityLocationHere() ) );
++	}
+ 	Q_strcat( text, sizeof( text ), va( ". Facing %s", CG_AccessibilityCompass( cg.predictedPlayerState.viewangles[YAW] ) ) );
+ 	CG_AccessibilitySay( text );
+ }
+@@ -220,6 +225,281 @@ void CG_AccessibilityChat( const char *text ) {
+ 	CG_AccessibilitySay( CG_AccessibilityClean( text ) );
+ }
+ 
++/*
++ * The map's places, read from its entities as the level loads: the
++ * objectives (trigger_objective_info, named by the game's own words for
++ * them, "the Sea Wall door"; the documents; the flag to take), the two
++ * sides' spawn areas, and the named locations the team chat uses.
++ */
++#define ETA_MAX_PLACES    32
++#define ETA_MAX_LOCATIONS 128
++
++typedef struct {
++	char name[64];
++	vec3_t origin;
++	int model;              /* an inline model whose middle it is, or 0 */
++} etaPlace_t;
++
++static etaPlace_t etaPlaces[ETA_MAX_PLACES];
++static int etaPlaceCount;
++static etaPlace_t etaLocations[ETA_MAX_LOCATIONS];
++static int etaLocationCount;
++static int etaPlaceAt = -1;     /* the objective place O last chose */
++
++static void CG_AccessibilityAddPlace( etaPlace_t *list, int *count, int max, const char *name, const vec3_t origin, int model ) {
++	if ( *count >= max || !name || !name[0] ) {
++		return;
++	}
++	Q_strncpyz( list[*count].name, name, sizeof( list[*count].name ) );
++	VectorCopy( origin, list[*count].origin );
++	list[*count].model = model;
++	( *count )++;
++}
++
++void CG_AccessibilityPlacesReset( void ) {
++	etaPlaceCount = etaLocationCount = 0;
++	etaPlaceAt = -1;
++}
++
++/* Called for each of the map's entities as the level loads. */
++void CG_AccessibilitySpawnVars( void ) {
++	char *classname, *text, *model;
++	vec3_t origin;
++
++	if ( !CG_SpawnString( "classname", "", &classname ) ) {
++		return;
++	}
++	CG_SpawnVector( "origin", "0 0 0", origin );
++	CG_SpawnString( "model", "", &model );
++
++	if ( !Q_stricmp( classname, "trigger_objective_info" ) && CG_SpawnString( "track", "", &text ) ) {
++		CG_AccessibilityAddPlace( etaPlaces, &etaPlaceCount, ETA_MAX_PLACES, text, origin,
++								  model[0] == '*' ? atoi( model + 1 ) : 0 );
++	} else if ( !Q_stricmp( classname, "team_CTF_redflag" ) || !Q_stricmp( classname, "team_CTF_blueflag" ) ) {
++		CG_AccessibilityAddPlace( etaPlaces, &etaPlaceCount, ETA_MAX_PLACES, "the documents", origin, 0 );
++	} else if ( !Q_stricmp( classname, "team_WOLF_checkpoint" ) ) {
++		CG_AccessibilityAddPlace( etaPlaces, &etaPlaceCount, ETA_MAX_PLACES, "the flag to capture", origin, 0 );
++	} else if ( !Q_stricmp( classname, "team_WOLF_objective" ) && CG_SpawnString( "description", "", &text ) ) {
++		CG_AccessibilityAddPlace( etaPlaces, &etaPlaceCount, ETA_MAX_PLACES, va( "spawn, %s", text ), origin, 0 );
++	} else if ( !Q_stricmp( classname, "target_location" ) && CG_SpawnString( "message", "", &text ) ) {
++		CG_AccessibilityAddPlace( etaLocations, &etaLocationCount, ETA_MAX_LOCATIONS, CG_AccessibilityClean( text ), origin, 0 );
++	}
++}
++
++static void CG_AccessibilityPlaceOrigin( const etaPlace_t *place, vec3_t out ) {
++	if ( place->model > 0 && place->model < MAX_MODELS ) {
++		VectorCopy( cgs.inlineModelMidpoints[place->model], out );
++	} else {
++		VectorCopy( place->origin, out );
++	}
++}
++
++/* The named location nearest the player, as the team chat names it. */
++static const char *CG_AccessibilityLocationHere( void ) {
++	int i, best = -1;
++	float bestDist = 0;
++
++	for ( i = 0; i < etaLocationCount; i++ ) {
++		float d = Distance( etaLocations[i].origin, cg.predictedPlayerState.origin );
++
++		if ( best < 0 || d < bestDist ) {
++			best = i;
++			bestDist = d;
++		}
++	}
++	return best >= 0 ? etaLocations[best].name : NULL;
++}
++
++/*
++ * Turned to a point, as the arrows turn: the game's own turn keys held
++ * on made-up key numbers until the view is on it. The view is the
++ * client's, which the cgame cannot set; the keys turn it as a player's
++ * would. Within three degrees it lets go.
++ */
++#define ETA_TURN_LEFT_KEY  "989"
++#define ETA_TURN_RIGHT_KEY "988"
++
++static struct {
++	qboolean active;
++	float yaw;
++	int until;
++	int held;               /* -1 left, 1 right, 0 none */
++} etaTurn;
++
++static void CG_AccessibilityTurnHold( int way ) {
++	if ( way == etaTurn.held ) {
++		return;
++	}
++	if ( etaTurn.held < 0 ) {
++		trap_SendConsoleCommand( "-left " ETA_TURN_LEFT_KEY "\n" );
++	} else if ( etaTurn.held > 0 ) {
++		trap_SendConsoleCommand( "-right " ETA_TURN_RIGHT_KEY "\n" );
++	}
++	if ( way < 0 ) {
++		trap_SendConsoleCommand( "+left " ETA_TURN_LEFT_KEY "\n" );
++	} else if ( way > 0 ) {
++		trap_SendConsoleCommand( "+right " ETA_TURN_RIGHT_KEY "\n" );
++	}
++	etaTurn.held = way;
++}
++
++static void CG_AccessibilityTurnTo( const vec3_t point ) {
++	vec3_t dir, angles;
++
++	VectorSubtract( point, cg.predictedPlayerState.origin, dir );
++	vectoangles( dir, angles );
++	etaTurn.active = qtrue;
++	etaTurn.yaw = angles[YAW];
++	etaTurn.until = cg.time + 4000;
++}
++
++static void CG_AccessibilityTurnFrame( void ) {
++	float diff;
++
++	if ( !etaTurn.active ) {
++		return;
++	}
++	diff = AngleNormalize180( etaTurn.yaw - cg.predictedPlayerState.viewangles[YAW] );
++	if ( fabs( diff ) < 3.0f || cg.time > etaTurn.until || cg.predictedPlayerState.stats[STAT_HEALTH] <= 0 ) {
++		CG_AccessibilityTurnHold( 0 );
++		etaTurn.active = qfalse;
++		return;
++	}
++	CG_AccessibilityTurnHold( diff > 0 ? -1 : 1 );
++}
++
++/* Where a point is from the player: "north-east, 40 meters, 3 meters up". */
++static const char *CG_AccessibilityWhere( const vec3_t point ) {
++	static char text[128];
++	vec3_t dir, angles;
++	float rise = point[2] - cg.predictedPlayerState.origin[2];
++	int meters;
++
++	VectorSubtract( point, cg.predictedPlayerState.origin, dir );
++	dir[2] = 0;
++	meters = (int)( VectorLength( dir ) * 0.0254f + 0.5f );
++	vectoangles( dir, angles );
++	Com_sprintf( text, sizeof( text ), "%s, %d %s", CG_AccessibilityCompass( angles[YAW] ), meters,
++				 meters == 1 ? "meter" : "meters" );
++	if ( fabs( rise ) > 48.0f ) {
++		int m = (int)( fabs( rise ) * 0.0254f + 0.5f );
++
++		Q_strcat( text, sizeof( text ), va( ", %d %s %s", m < 1 ? 1 : m, m == 1 ? "meter" : "meters", rise > 0 ? "up" : "down" ) );
++	}
++	return text;
++}
++
++/* Backslash: the next objective place, said and turned to. */
++static void CG_AccessibilityObjectiveNext_f( void ) {
++	vec3_t at;
++
++	if ( !etaPlaceCount ) {
++		CG_AccessibilitySay( "This map names no objective places" );
++		return;
++	}
++	etaPlaceAt = ( etaPlaceAt + 1 ) % etaPlaceCount;
++	CG_AccessibilityPlaceOrigin( &etaPlaces[etaPlaceAt], at );
++	CG_AccessibilitySay( va( "%d of %d, %s, %s", etaPlaceAt + 1, etaPlaceCount, etaPlaces[etaPlaceAt].name,
++							 CG_AccessibilityWhere( at ) ) );
++	CG_AccessibilityTurnTo( at );
++}
++
++/* What lies about to pick up: dropped packs, ammo, weapons. */
++#define ETA_MAX_ITEMS 32
++static int etaItems[ETA_MAX_ITEMS];
++static int etaItemCount;
++static int etaItemAt = -1;
++static int etaItemListTime;
++
++static void CG_AccessibilityItemsList( void ) {
++	int i, j;
++
++	etaItemCount = 0;
++	for ( i = 0; i < cg.snap->numEntities && etaItemCount < ETA_MAX_ITEMS; i++ ) {
++		entityState_t *es = &cg.snap->entities[i];
++
++		if ( es->eType != ET_ITEM || es->modelindex <= 0 || es->modelindex >= bg_numItems ) {
++			continue;
++		}
++		etaItems[etaItemCount++] = es->number;
++	}
++	/* Nearest first. */
++	for ( i = 1; i < etaItemCount; i++ ) {
++		for ( j = i; j > 0; j-- ) {
++			float a = Distance( cg_entities[etaItems[j - 1]].lerpOrigin, cg.predictedPlayerState.origin );
++			float b = Distance( cg_entities[etaItems[j]].lerpOrigin, cg.predictedPlayerState.origin );
++			int t;
++
++			if ( a <= b ) {
++				break;
++			}
++			t = etaItems[j - 1];
++			etaItems[j - 1] = etaItems[j];
++			etaItems[j] = t;
++		}
++	}
++	etaItemListTime = cg.time;
++}
++
++/* ] and [: the next and the previous thing to pick up, nearest first,
++   said and turned to. Walk onto it to take it. */
++static void CG_AccessibilityItemStep( int step ) {
++	centity_t *cent;
++	gitem_t *item;
++
++	/* The list made afresh after a pause: things are taken and dropped. */
++	if ( cg.time - etaItemListTime > 5000 ) {
++		CG_AccessibilityItemsList();
++		etaItemAt = step > 0 ? -1 : 0;
++	}
++	if ( !etaItemCount ) {
++		CG_AccessibilitySay( "Nothing to pick up in sight" );
++		return;
++	}
++	etaItemAt = ( etaItemAt + step + etaItemCount ) % etaItemCount;
++	cent = &cg_entities[etaItems[etaItemAt]];
++	item = &bg_itemlist[cent->currentState.modelindex];
++	CG_AccessibilitySay( va( "%d of %d, %s, %s. Walk onto it", etaItemAt + 1, etaItemCount,
++							 item->pickup_name && item->pickup_name[0] ? item->pickup_name : "something",
++							 CG_AccessibilityWhere( cent->lerpOrigin ) ) );
++	CG_AccessibilityTurnTo( cent->lerpOrigin );
++	etaItemListTime = cg.time;
++}
++
++/* F7 in a match: the objectives, for the player's team, and who holds each. */
++static void CG_AccessibilityObjectives_f( void ) {
++	char text[2048], line[512];
++	int team = cg.snap->ps.persistant[PERS_TEAM];
++	const char *key = team == TEAM_BLUE ? "allied_desc" : "axis_desc";
++	int i, count = 0;
++
++	text[0] = '\0';
++	for ( i = 0; i < 6; i++ ) {
++		const char *cs = CG_ConfigString( CS_MULTI_OBJECTIVE1 + i );
++		const char *what = Info_ValueForKey( cs, key );
++		int status;
++
++		if ( !what[0] ) {
++			continue;
++		}
++		status = atoi( Info_ValueForKey( CG_ConfigString( CS_MULTI_OBJ1_STATUS + i ), "status" ) );
++		{
++			/* "Primary Objective:**Hold off ...": the stars a break on screen. */
++			char *star;
++
++			Q_strncpyz( line, CG_AccessibilityClean( what ), sizeof( line ) );
++			while ( ( star = strstr( line, "**" ) ) != NULL ) {
++				star[0] = ' ';
++				memmove( star + 1, star + 2, strlen( star + 2 ) + 1 );
++			}
++		}
++		Q_strcat( text, sizeof( text ), va( "%s%d: %s%s", count ? ". " : "", count + 1, line,
++											status == 0 ? ", held by Axis" : status == 1 ? ", held by Allies" : "" ) );
++		count++;
++	}
++	CG_AccessibilitySay( count ? va( "Objectives. %s", text ) : "No objectives given for this map" );
++}
++
+ static void CG_AccessibilityHudFrame( playerState_t *ps ) {
+ 	int health = ps->stats[STAT_HEALTH];
+ 	int team = ps->persistant[PERS_TEAM];
+@@ -322,6 +602,7 @@ void CG_AccessibilityFrame( void ) {
+ 		return;
+ 	}
+ 	CG_AccessibilityHudFrame( &cg.snap->ps );
++	CG_AccessibilityTurnFrame();
+ }
+ 
+ void CG_AccessibilityInit( void ) {
+@@ -333,6 +614,10 @@ void CG_AccessibilityInit( void ) {
+ 	trap_AddCommand( "accessibilityFacing" );
+ 	trap_AddCommand( "accessibilityRepeat" );
+ 	trap_AddCommand( "accessibilityStopSpeech" );
++	trap_AddCommand( "accessibilityReadScreen" );
++	trap_AddCommand( "accessibilityMarkerObjective" );
++	trap_AddCommand( "accessibilityUseNext" );
++	trap_AddCommand( "accessibilityUsePrev" );
+ }
+ 
+ void CG_AccessibilityShutdown( void ) {
+@@ -355,6 +640,14 @@ qboolean CG_AccessibilityCommand( const char *cmd ) {
+ 		ETA_Speech_RepeatLast();
+ 	} else if ( !Q_stricmp( cmd, "accessibilityStopSpeech" ) ) {
+ 		ETA_Speech_Stop();
++	} else if ( !Q_stricmp( cmd, "accessibilityReadScreen" ) ) {
++		CG_AccessibilityObjectives_f();
++	} else if ( !Q_stricmp( cmd, "accessibilityMarkerObjective" ) ) {
++		CG_AccessibilityObjectiveNext_f();
++	} else if ( !Q_stricmp( cmd, "accessibilityUseNext" ) ) {
++		CG_AccessibilityItemStep( 1 );
++	} else if ( !Q_stricmp( cmd, "accessibilityUsePrev" ) ) {
++		CG_AccessibilityItemStep( -1 );
+ 	} else {
+ 		return qfalse;
+ 	}
+diff --git a/MP/code/cgame/cg_local.h b/MP/code/cgame/cg_local.h
+index 6585b5e9..da12066c 100644
+--- a/MP/code/cgame/cg_local.h
++++ b/MP/code/cgame/cg_local.h
+@@ -2482,5 +2482,7 @@ qboolean CG_AccessibilityCommand( const char *cmd );
+ void CG_AccessibilityCenterPrint( const char *str );
+ void CG_AccessibilityObituary( int target, int attacker, const char *line );
+ void CG_AccessibilityChat( const char *text );
++void CG_AccessibilitySpawnVars( void );
++void CG_AccessibilityPlacesReset( void );
+ #endif
+ 
+diff --git a/MP/code/cgame/cg_spawn.c b/MP/code/cgame/cg_spawn.c
+index b9f0e490..114077d2 100644
+--- a/MP/code/cgame/cg_spawn.c
++++ b/MP/code/cgame/cg_spawn.c
+@@ -119,6 +119,9 @@ void CG_ParseEntityFromSpawnVars( void ) {
+ 		return;
+ 	}
+ 
++#ifdef FEATURE_ACCESSIBILITY
++	CG_AccessibilitySpawnVars();
++#endif
+ 	if ( CG_SpawnString( "classname", "", &classname ) ) {
+ 		for ( i = 0; i < NUMSPAWNS; i++ ) {
+ 			if ( !Q_stricmp( spawns[i].name, classname ) ) {
+@@ -252,6 +255,9 @@ void CG_ParseEntitiesFromString( void ) {
+ 	// allow calls to CG_Spawn*()
+ 	cg.spawning = qtrue;
+ 	cg.numSpawnVars = 0;
++#ifdef FEATURE_ACCESSIBILITY
++	CG_AccessibilityPlacesReset();
++#endif
+ 
+ 	// the worldspawn is not an actual entity, but it still
+ 	// has a "spawn" function to perform any global setup
+diff --git a/MP/code/ui/ui_main.c b/MP/code/ui/ui_main.c
+index 9cb0a390..9025f568 100644
+--- a/MP/code/ui/ui_main.c
++++ b/MP/code/ui/ui_main.c
+@@ -8336,6 +8336,7 @@ void UI_AccessibilityInstallBinds( void ) {
+ 		int key;
+ 		const char  *command;
+ 		int generation;
++		const char  *replaces;  /* the game's own bind it stands in for, or NULL */
+ 	} binds[] = {
+ 		{ K_F6, "accessibilityRepeat",     1 },
+ 		{ K_F7, "accessibilityReadScreen", 1 },
+@@ -8348,6 +8349,15 @@ void UI_AccessibilityInstallBinds( void ) {
+ 		{ 'h',  "accessibilityHealth",     2 },
+ 		{ 'i',  "accessibilityAmmo",       2 },
+ 		{ 'n',  "accessibilityFacing",     2 },
++		/* As the Enemy Territory mode has them: backslash the objective
++		   places, the brackets what lies about to pick up. Taken over
++		   only from the game's own mouse look and weapon steps; the
++		   number keys and the wheel still change weapons. */
++		{ '\\', "accessibilityMarkerObjective", 3, "+mlook" },
++		{ ']',  "accessibilityUseNext",    3, "weapnext" },
++		{ ']',  "accessibilityUseNext",    3, "weapprev" },
++		{ '[',  "accessibilityUsePrev",    3, "weapprev" },
++		{ '[',  "accessibilityUsePrev",    3, "weapnext" },
+ 	};
+ 	vmCvar_t installed;
+ 	int i, newest = 0;
+@@ -8364,7 +8374,7 @@ void UI_AccessibilityInstallBinds( void ) {
+ 		}
+ 		current[0] = '\0';
+ 		trap_Key_GetBindingBuf( binds[i].key, current, sizeof( current ) );
+-		if ( !current[0] ) {
++		if ( !current[0] || ( binds[i].replaces && !Q_stricmp( current, binds[i].replaces ) ) ) {
+ 			trap_Key_SetBinding( binds[i].key, binds[i].command );
+ 		}
+ 	}

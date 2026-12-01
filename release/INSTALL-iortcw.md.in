@@ -422,12 +422,20 @@ killed you, the time to the next reinforcements, and the chat. Keys to
 ask:
 
 - **J**: where you are and how the match stands - the map, your team
-  and class, health and weapon, the time left, the way you face.
+  and class, health and weapon, the time left, the place you are near,
+  the way you face.
 - **H**: health. **I**: the weapon and its ammo. **N**: the way you
   face.
+- **Backslash**: the objective places, one at a time - the doors and
+  walls to blow, the documents, the flag, each side's spawn - with which
+  way and how far, and you are turned to face it.
+- **] and [**: what lies about to pick up - packs, ammo, weapons
+  dropped - nearest first, and you are turned to it. Walk onto it to
+  take it. The number keys and the mouse wheel still change weapons.
+- **F7**: your team's objectives, and which side holds each.
 
-Finding your way around a multiplayer map, and hearing where the
-enemies are, are not there yet: they come next.
+Being led along the way to a place, and hearing where the enemies are,
+are not there yet: they come next.
 
 ## The source
 
