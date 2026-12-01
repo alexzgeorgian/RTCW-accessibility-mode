@@ -6192,3 +6192,9 @@ classic Mac OS, which today's SDK takes too (it defines TARGET_OS_MAC),
 redefined fdopen and broke stdio.h. As the campaign's zlib has had it,
 the branch is kept to classic Mac OS.
 
+## 0340-multiplayer-freetype-builds-on-the-mac.patch
+
+The same for FreeType's own copy of zlib in the multiplayer game, as in
+the campaign's: its classic Mac OS branches, taken by today's SDK, left
+the type Byte undefined.
+
