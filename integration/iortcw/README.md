@@ -6227,3 +6227,22 @@ made, T listed the button and the glass, not the secret areas rooms
 away; in the square the helmet, taken, left T; in the store room the
 grenades and both packs of 7.92mm were taken and left T, which then had
 the one health pack left.
+
+## 0342: a switch pressed with F is no longer where O leads
+
+At the end of the train yard the tester found the lift's button, chose
+it with T and pressed it with F; the last objective was met. Asked the
+way on, O turned them back to the button - "Facing toward Button for a
+door", then "Marker reached, button for a door" - again and again, and
+they went round in circles. A thing chosen with T stays chosen until O
+takes it, and F had pressed the button without O ever being asked.
+
+Now a switch pressed lets go of T's choice of it, of what O last led to
+there, and of a marker on it (CG_AccessibilityChosenUsedAt). O then
+leads on as if nothing were chosen: here, to the way out.
+
+Checked with the tester's own save in the train yard: T, F on the lift's
+button, then O said "Way out, 6 meters, ahead, south, 6 meters below
+you", and O again "Facing the way. 4 meters, then right: north, 21
+meters". Followed with O at each stretch's end, the walk went round and
+down to the lift in four stretches, and the mission ended.

@@ -1,0 +1,66 @@
+diff --git a/SP/code/cgame/cg_accessibility_things.c b/SP/code/cgame/cg_accessibility_things.c
+index 3cd88496..af032434 100644
+--- a/SP/code/cgame/cg_accessibility_things.c
++++ b/SP/code/cgame/cg_accessibility_things.c
+@@ -1079,7 +1079,20 @@ void CG_AccessibilityThingUsed(int entityNum, const vec3_t point)
+ 		    && Q_stricmpn(thing->name, "Spot ", 5)
+ 		    && ( ( entityNum >= 0 && thing->entityNum == entityNum ) || ETA_ThingNear(thing->point, point, 64.0f) ))
+ 		{
++			vec3_t     markAt;
++			const char *markName;
++
+ 			thing->pressed = qtrue;
++			/* The marker on it, and T's choice of it, go with the press:
++			   in the train yard the tester pressed the lift's button, and
++			   O, asked the way on, turned them back to the button they had
++			   just pressed - "Marker reached, button for a door" - again
++			   and again, rather than to the way out it had opened. */
++			if (CG_AccessibilityMarkerInfo(markAt, &markName) && ETA_ThingNear(markAt, thing->point, 96.0f))
++			{
++				CG_AccessibilityMarkerForget();
++			}
++			CG_AccessibilityChosenUsedAt(thing->point);
+ 		}
+ 	}
+ }
+diff --git a/SP/code/cgame/cg_accessibility_world.c b/SP/code/cgame/cg_accessibility_world.c
+index 331d26e4..b1f8978f 100644
+--- a/SP/code/cgame/cg_accessibility_world.c
++++ b/SP/code/cgame/cg_accessibility_world.c
+@@ -8476,6 +8476,24 @@ void CG_AccessibilityLedClear(void)
+ 	eta_ledSet = qfalse;
+ }
+ 
++/* A thing used where it stands - a switch pressed with F: chosen with T
++   and not yet gone to with O, the choice goes with it, as does what O
++   led to there. In the train yard the tester chose the lift's button
++   with T, pressed it with F, and O, asked the way on, led back to the
++   button - again and again - rather than to the way out it opened. */
++void CG_AccessibilityChosenUsedAt(const vec3_t at)
++{
++	if (eta_chosenSet && eta_chosenThing
++	    && ( Distance(eta_chosenPoint, at) < 128.0f || Distance(eta_chosenAim, at) < 128.0f ))
++	{
++		eta_chosenSet = qfalse;
++	}
++	if (eta_ledSet && eta_ledThing && ( Distance(eta_ledPoint, at) < 128.0f || Distance(eta_ledAim, at) < 128.0f ))
++	{
++		eta_ledSet = qfalse;
++	}
++}
++
+ /* Backspace: the choice let go of, with the marker. */
+ void CG_AccessibilityChosenClear(void)
+ {
+diff --git a/SP/code/cgame/cg_local.h b/SP/code/cgame/cg_local.h
+index 8b942120..4512d1e9 100644
+--- a/SP/code/cgame/cg_local.h
++++ b/SP/code/cgame/cg_local.h
+@@ -2255,6 +2255,7 @@ qboolean CG_AccessibilityMarkerJumpInfo( vec3_t edge, vec3_t landing );
+ qboolean CG_AccessibilityMarkerCrouchNow( void );
+ qboolean CG_AccessibilityMarkerLadderNext( void );
+ qboolean CG_AccessibilityMarkerInfo( vec3_t origin, const char **name );
++void CG_AccessibilityChosenUsedAt( const vec3_t at );
+ qboolean CG_AccessibilityLadderReached( vec3_t foot );
+ void CG_AccessibilityFaceTheWay( void );
+ qboolean CG_AccessibilityMarkerWayKnown( void );
