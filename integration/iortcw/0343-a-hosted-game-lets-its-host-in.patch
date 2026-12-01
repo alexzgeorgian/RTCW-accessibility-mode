@@ -1,0 +1,25 @@
+diff --git a/MP/code/server/sv_init.c b/MP/code/server/sv_init.c
+index 43f7da1c..e2c0bfd9 100644
+--- a/MP/code/server/sv_init.c
++++ b/MP/code/server/sv_init.c
+@@ -503,6 +503,20 @@ void SV_SpawnServer( char *server, qboolean killBots ) {
+ 	char systemInfo[16384];
+ 	const char  *p;
+ 
++#ifdef FEATURE_ACCESSIBILITY
++	/* A game hosted from the accessibility mode's own client is never pure.
++	   Its cgame and ui are the mode's, loaded from beside the pk3s rather
++	   than from mp_bin.pk3, so a pure server turned its own host away -
++	   "Unpure client detected. Invalid .PK3 files referenced!" - and the
++	   tester could join only with Pure Server switched off. ET: Legacy
++	   carries its cgame inside its own pk3, which the pure check counts,
++	   so it never had this. A dedicated server is left as it is set. */
++	if ( !com_dedicated->integer && sv_pure->integer ) {
++		Com_Printf( "Pure Server is off for a game hosted here: the accessibility mode's own game code is not in the pk3s.\n" );
++		Cvar_Set( "sv_pure", "0" );
++	}
++#endif
++
+ 	// shut down the existing game if it is running
+ 	SV_ShutdownGameProgs();
+ 

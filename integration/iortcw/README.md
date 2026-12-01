@@ -6246,3 +6246,21 @@ button, then O said "Way out, 6 meters, ahead, south, 6 meters below
 you", and O again "Facing the way. 4 meters, then right: north, 21
 meters". Followed with O at each stretch's end, the walk went round and
 down to the lift in four stretches, and the mission ended.
+
+## 0343: a game hosted here lets its host in
+
+Hosting from Create Server with Pure Server on, the tester's own game
+was turned away: "Unpure client detected. Invalid .PK3 files
+referenced!" A pure server accepts only the cgame and ui of mp_bin.pk3,
+and the mode's are its own, loaded from beside the pk3s. ET: Legacy
+packs its cgame into its own pk3, which the pure check counts, so it
+never had this.
+
+A server started by the mode's own client, not a dedicated one, now
+sets sv_pure to 0 as it starts, and says so in the console. A pure
+server elsewhere still turns the mode away, as it must; the guide says
+to join one with Pure Server off.
+
+Checked: hosting mp_beach with sv_pure 1, the console said "Pure Server
+is off for a game hosted here", and the host came to "Choose your team,
+class and weapon" rather than being disconnected.

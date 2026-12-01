@@ -411,10 +411,11 @@ multiplayer game opens, with its own menus spoken in the same way.
   Lieutenant. A weapon, for a Soldier or Lieutenant: Left and Right go
   through them by name. CLOSE joins the fight.
 
-Hosting: turn **Pure Server** off on Create Server. A pure server only
-lets in players with the game's own unchanged files, and this mode
-changes them, so it turns away this game too - and a pure server on the
-internet will turn you away the same way.
+Hosting: a game you host from here always runs with Pure Server off,
+whatever Create Server says, so you can join it. A pure server only lets
+in players with the game's own unchanged files, and this mode changes
+them - so a pure server on the internet will still turn you away; join
+one with Pure Server off.
 
 In a match, what happens is said: the team you join, spawning with your
 class, weapon and ammo, your health as it falls and comes back, each
