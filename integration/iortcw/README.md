@@ -6185,3 +6185,10 @@ Sea Wall door, the breach and the transmitter, N then "Facing
 north-west"; an MP40 dropped and ] on it, "Facing south" toward it; F7
 read the four objectives; J said "Near Upper Bunker".
 
+## 0339-multiplayer-builds-on-the-mac.patch
+
+The multiplayer game did not build for the Mac: zlib's branch for
+classic Mac OS, which today's SDK takes too (it defines TARGET_OS_MAC),
+redefined fdopen and broke stdio.h. As the campaign's zlib has had it,
+the branch is kept to classic Mac OS.
+
