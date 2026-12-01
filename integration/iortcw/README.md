@@ -6009,3 +6009,40 @@ Checked in the factory after action12: the way from the ladder's foot
 goes up it; F there said "Climbing up, 8 meters" and "Top of the
 ladder"; and from the top, following O, "Objective done: Infiltrate the
 Kugelstadt weapons factory".
+
+## 0334-factory-walked-to-infiltrate.patch
+
+The tester asked how they were to succeed if the way from the factory's
+paratroopers to Infiltrate had not been walked. It was then walked, from
+the paratroopers' gallery after action12, again and again, and each
+place it went wrong was fixed, until a walk led by the way reached
+"Objective done: Infiltrate the Kugelstadt weapons factory" with no
+"No way found" and no going round.
+
+- **On foot, before any jump.** From the store room the way on foot
+  through its two low passages was missed from some standing places,
+  and a leap over a gap with a four metre drop beside it was led to
+  instead. With no way on foot, the search is now made on foot once more
+  with its squares half a square over (0333), and only then with jumps.
+- **The pass and the ledge past the ladder, as links.** From the top of
+  the lowered ladder the way goes through a narrow pass between a pillar
+  and a drop and up onto a ledge: found from one standing place in
+  sixteen. Both are now links from the level (eta_levelLinks), found
+  from any square near them; from six places at the ladder's top the way
+  to Infiltrate was then found every time.
+- **The way's own ladder.** At the ladder's top the short ladder the way
+  goes down stands a metre from the long one just come up; the nearest
+  was taken, and the walk climbed back down. F and the walk guide now
+  take the ladder the way goes by.
+- **The ladder just climbed.** It was said at once - "Ladder down,
+  behind, 1 meter. F climbs" - and F there went back down it. For twenty
+  seconds after a climb that ladder is not said, and F does not climb
+  it unless the way goes back down it.
+- **No narrow holding.** The heading held along a narrow way (0320) took
+  a walk at the ladder's top along a rim onto the rooftops, off the way.
+  It is off, as in the Enemy Territory mode.
+
+Checked in the factory after action12, from the paratroopers' gallery,
+led by the way: the store room, both low passages, the machine gun room,
+the foot of the lowered ladder, up it, the balcony, and "Objective done:
+Infiltrate the Kugelstadt weapons factory".
