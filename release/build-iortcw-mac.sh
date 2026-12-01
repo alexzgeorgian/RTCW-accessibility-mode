@@ -57,7 +57,7 @@ test -d "$app" || { echo "no iowolfsp.app was built" >&2; exit 1; }
     for arch in arm64 x86_64; do
         if [ "$arch" = arm64 ]; then min=11.0; else min=10.13; fi
         ARCH="$arch" MACOSX_VERSION_MIN="$min" make -j"$ncpu" release \
-            BUILD_SERVER=0 FEATURE_ACCESSIBILITY=1 \
+            BUILD_SERVER=0 BUILD_GAME_QVM=0 FEATURE_ACCESSIBILITY=1 \
             ETA_SOURCE_DIR="$repo_root" ETA_RELEASE_VERSION="$version"
     done
     ./make-macosx-app.sh release

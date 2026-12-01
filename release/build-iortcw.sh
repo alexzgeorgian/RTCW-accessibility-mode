@@ -82,7 +82,7 @@ built="$src/SP/build/release-mingw32-x86_64"
 # campaign's menu starts it from the same folder.
 echo "==> building multiplayer for 64-bit Windows"
 (cd "$src/MP" && ./cross-make-mingw64.sh -j"$(nproc)" release \
-    BUILD_SERVER=0 FEATURE_ACCESSIBILITY=1 \
+    BUILD_SERVER=0 BUILD_GAME_QVM=0 FEATURE_ACCESSIBILITY=1 \
     ETA_SOURCE_DIR="$repo_root" ETA_RELEASE_VERSION="$version" >"$workdir/mingw-mp.log" 2>&1) || {
     tail -40 "$workdir/mingw-mp.log" >&2
     exit 1
