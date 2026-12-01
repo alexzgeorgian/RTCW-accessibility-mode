@@ -1,0 +1,220 @@
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index 68806490..a50aa027 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -6262,6 +6262,19 @@ static void ETA_WayCueSwitch(void)
+ 
+ /* " 6 meters, then left.": the way's next turn, for O facing the way,
+    or nothing when it goes on straight or is not known. */
++/* No turn near: the stretch ahead by name - "Ahead: north, going down,
++   9 meters." */
++static const char *ETA_LegAheadText(void)
++{
++	char leg[160];
++
++	if (!CG_AccessibilityMarkerLegAhead(leg, sizeof(leg)))
++	{
++		return "";
++	}
++	return va(" Ahead: %s.", leg);
++}
++
+ static const char *ETA_TurnAheadText(void)
+ {
+ 	float distance;
+@@ -6269,13 +6282,24 @@ static const char *ETA_TurnAheadText(void)
+ 
+ 	if (!CG_AccessibilityMarkerTurn(&distance, &side))
+ 	{
+-		return "";
++		return ETA_LegAheadText();
+ 	}
+ 	meters = (int)(distance * ETA_QU_TO_METERS + 0.5f);
+-	/* A step away, O faced on round the turn already: nothing to say. */
++	/* A step away, O faced on round the turn already: what is ahead now. */
+ 	if (distance < 56.0f)
+ 	{
+-		return "";
++		return ETA_LegAheadText();
++	}
++	{
++		char leg[160];
++
++		/* And where it turns onto, by name: "5 meters, then left: west,
++		   going down, through a low passage: crouch, 12 meters". */
++		if (CG_AccessibilityMarkerTurnLeg(leg, sizeof(leg)))
++		{
++			return va(" %d %s, then %s: %s.", meters, meters == 1 ? "meter" : "meters",
++			          side == 2 ? "back" : side < 0 ? "left" : "right", leg);
++		}
+ 	}
+ 	return va(" %d %s, then %s.", meters, meters == 1 ? "meter" : "meters",
+ 	          side == 2 ? "back" : side < 0 ? "left" : "right");
+diff --git a/SP/code/cgame/cg_accessibility_route.c b/SP/code/cgame/cg_accessibility_route.c
+index fda529c9..6ee7677c 100644
+--- a/SP/code/cgame/cg_accessibility_route.c
++++ b/SP/code/cgame/cg_accessibility_route.c
+@@ -4433,6 +4433,150 @@ qboolean CG_AccessibilityMarkerWayAhead(vec3_t out)
+ 	return qfalse;
+ }
+ 
++/* The stretch of the way from its point "from" on, in words: which way
++   it heads, up or down, a low passage to crouch through, a ladder or a
++   jump on it, and how far it runs before it turns again - "west, going
++   down, 12 meters". The tester, after the factory's paratroopers, was
++   told "5 meters, then left" and no more, and lost the way among its
++   ramps and crawl spaces, round and round between the storage room and
++   the machine gun room. */
++static void ETA_RouteLegText(int from, char *out, size_t size)
++{
++	int      count = ETA_PathFinder_PointCount(), i, crouch = 0, ladder = 0, jump = 0, meters;
++	vec3_t   start, point, prev, step;
++	float    headYaw = 0.0f, run = 0.0f, rise;
++	qboolean headSet = qfalse;
++	char     words[160];
++
++	out[0] = '\0';
++	if (from < 0 || from >= count - 1)
++	{
++		return;
++	}
++	ETA_PathFinder_Point(from, start);
++	VectorCopy(start, prev);
++	for (i = from + 1; i < count; i++)
++	{
++		ETA_PathKind kind = ETA_PathFinder_PointKind(i);
++
++		ETA_PathFinder_Point(i, point);
++		VectorSubtract(point, prev, step);
++		step[2] = 0.0f;
++		if (!headSet)
++		{
++			vec3_t flat;
++
++			VectorSubtract(point, start, flat);
++			flat[2] = 0.0f;
++			if (VectorLength(flat) >= 64.0f)
++			{
++				headYaw = vectoyaw(flat);
++				headSet = qtrue;
++			}
++		}
++		else if (VectorLength(step) > 1.0f && fabsf(AngleNormalize180(vectoyaw(step) - headYaw)) > 50.0f)
++		{
++			break;   /* the next turn: the stretch ends there */
++		}
++		if (kind == ETA_PATH_CROUCH)
++		{
++			crouch = 1;
++		}
++		else if (kind == ETA_PATH_LADDER_UP || kind == ETA_PATH_LADDER_DOWN)
++		{
++			ladder = kind == ETA_PATH_LADDER_UP ? 1 : -1;
++		}
++		else if (kind == ETA_PATH_JUMP)
++		{
++			jump = 1;
++		}
++		run += VectorLength(step);
++		VectorCopy(point, prev);
++		if (ladder || run > 800.0f)
++		{
++			break;
++		}
++	}
++	if (!headSet)
++	{
++		return;
++	}
++	rise   = prev[2] - start[2];
++	meters = (int)(run * ETA_QU_TO_METERS + 0.5f);
++	Q_strncpyz(words, ETA_HudNarrator_FacingName(ETA_HudNarrator_FacingFromYaw(headYaw)), sizeof(words));
++	if (rise >= 48.0f)
++	{
++		Q_strcat(words, sizeof(words), ", going up");
++	}
++	else if (rise <= -48.0f)
++	{
++		Q_strcat(words, sizeof(words), ", going down");
++	}
++	if (crouch)
++	{
++		Q_strcat(words, sizeof(words), ", through a low passage: crouch");
++	}
++	if (jump)
++	{
++		Q_strcat(words, sizeof(words), ", with a jump");
++	}
++	if (ladder)
++	{
++		Q_strcat(words, sizeof(words), ladder > 0 ? ", to a ladder up" : ", to a ladder down");
++	}
++	if (meters >= 2)
++	{
++		Q_strcat(words, sizeof(words), va(", %d meters", meters));
++	}
++	Q_strncpyz(out, words, size);
++}
++
++/* After the next turn of the way: the stretch it turns onto. */
++qboolean CG_AccessibilityMarkerTurnLeg(char *out, size_t size)
++{
++	out[0] = '\0';
++	if (!eta_marker.active || !eta_route.done || !eta_route.steering || eta_route.steerIndex <= 0)
++	{
++		return qfalse;
++	}
++	ETA_RouteLegText(eta_route.steerIndex, out, size);
++	return (qboolean)( out[0] != '\0' );
++}
++
++/* No turn near: the stretch the player is on, from the point of the way
++   nearest them. */
++qboolean CG_AccessibilityMarkerLegAhead(char *out, size_t size)
++{
++	const playerState_t *ps    = &cg.predictedPlayerState;
++	int                 count = ETA_PathFinder_PointCount(), i, nearest = -1;
++	float               best  = 0.0f;
++	vec3_t              point;
++
++	out[0] = '\0';
++	if (!eta_marker.active || !eta_route.done || count < 2)
++	{
++		return qfalse;
++	}
++	for (i = 0; i < count; i++)
++	{
++		float far;
++
++		ETA_PathFinder_Point(i, point);
++		far = Distance(point, ps->origin);
++		if (nearest < 0 || far < best)
++		{
++			nearest = i;
++			best    = far;
++		}
++	}
++	if (best > 160.0f)
++	{
++		return qfalse;
++	}
++	ETA_RouteLegText(nearest, out, size);
++	return (qboolean)( out[0] != '\0' );
++}
++
+ qboolean CG_AccessibilityMarkerTurn(float *distance, int *side)
+ {
+ 	const playerState_t *ps    = &cg.predictedPlayerState;
+diff --git a/SP/code/cgame/cg_local.h b/SP/code/cgame/cg_local.h
+index d5c59d20..e2136bb5 100644
+--- a/SP/code/cgame/cg_local.h
++++ b/SP/code/cgame/cg_local.h
+@@ -2304,6 +2304,8 @@ void CG_AccessibilityKeysRelease( void );
+ void CG_AccessibilityWayTurnStop( void );
+ void CG_AccessibilityAasWayFrame( void );
+ qboolean CG_AccessibilityMarkerWayAhead( vec3_t out );
++qboolean CG_AccessibilityMarkerTurnLeg( char *out, size_t size );
++qboolean CG_AccessibilityMarkerLegAhead( char *out, size_t size );
+ void CG_AccessibilityAasWayAnswer( void );
+ void CG_AccessibilityAasWayArrived( void );
+ void CG_AccessibilityMarkerWalkOnto( qboolean walkOnto );

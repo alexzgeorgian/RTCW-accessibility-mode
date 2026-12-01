@@ -5954,3 +5954,23 @@ Checked: in the factory, from past the first grate, a walk behind O with
 W held heard no "Turned" stop, never the marker's report in place of a
 turn, and followed the level's trail down into the sewer toward its next
 step, getting closer.
+
+## 0332-o-names-the-next-stretch.patch
+
+After the factory's paratroopers, the way to the lowered ladder runs
+some ninety metres: south-east, down through two low passages, back
+north, down a ramp past the machine gun room, and west. O said
+"5 meters, then left" and no more, and the tester, after taking the
+Panzerfaust, went round and round between the storage room and the
+machine gun room.
+
+O now says where the next turn leads, by name: "Facing the way. 4
+meters, then left: south-east, going down, 5 meters", and with no turn
+near, the stretch the player is on - "Ahead: east, 6 meters". The
+stretch is told by its compass heading, whether it goes up or down, a
+low passage to crouch through, a jump on it, a ladder it ends at, and
+how far it runs before the way turns again.
+
+Checked in the factory, from the paratroopers' gallery: O said the
+stretch ahead, and at each turn on the way down the heading and
+"going down" after it.
