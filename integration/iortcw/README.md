@@ -6095,3 +6095,38 @@ browser with its source changed both ways, Host a Game read through to
 ACCEPT, a hosted game on Beach Invasion, and the team screen - Axis,
 Soldier, the MP 40, Thompson and Sten by name. From the campaign,
 MULTIPLAYER started the multiplayer program and closed itself.
+
+## 0336-multiplayer-match-spoken.patch
+
+The second stage of the multiplayer mode: the match itself said, from
+the multiplayer cgame's own part of the mode (MP/code/cgame/
+cg_accessibility.c), through the same speech library as the menus.
+
+- **Joining and spawning.** The team you are put on - "On the Axis
+  team" - and, on spawning, the class, weapon and ammo: "Spawned.
+  Soldier, MP40, 32, 64 more".
+- **Dying.** "You are down. A medic can revive you. Reinforcements in
+  N seconds", and the reinforcements counted down at ten and at three
+  while you wait.
+- **Health** said as it falls past each quarter, and as it comes back
+  up by ten or more: a medic's pack, or being revived.
+- **The weapon in hand** said on each change, with its ammo, and "Out
+  of ammo" at its last round.
+- **What the centre of the screen prints** - the objectives taken and
+  lost, "You killed", the warmup - and **who killed you**, and the
+  **chat**.
+- **Keys that ask**, offered once on keys free in the stock
+  multiplayer config: J where you are and how the match stands (the
+  map, your team and class, health and weapon or the time to the
+  reinforcements, the time left, the way you face), H health, I the
+  weapon and ammo, N the way you face. V stays the quick messages and
+  F1 the yes vote.
+- **The team screen's page arrows**, pictures alone, are named by the
+  page they turn to: "Next: classes", "Next: weapons", "Back to the
+  teams".
+
+Checked in a hosted game on Beach Invasion: Axis, Soldier with the
+MP 40, CLOSE, "Spawned. Soldier, MP40, 32, 64 more"; J, H, I and N;
+the pistol taken; /kill, "WolfPlayer killed himself", the team screen,
+"Reinforcements in 3", and spawned again.
+

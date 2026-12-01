@@ -1,0 +1,607 @@
+diff --git a/MP/Makefile b/MP/Makefile
+index e05e70ea..ef45fc16 100644
+--- a/MP/Makefile
++++ b/MP/Makefile
+@@ -2608,6 +2608,7 @@ Q3CGOBJ_ = \
+   $(B)/$(BASEGAME)/cgame/cg_trails.o \
+   $(B)/$(BASEGAME)/cgame/cg_view.o \
+   $(B)/$(BASEGAME)/cgame/cg_weapons.o \
++  $(B)/$(BASEGAME)/cgame/cg_accessibility.o \
+   $(B)/$(BASEGAME)/ui/ui_shared.o \
+   \
+   $(B)/$(BASEGAME)/qcommon/q_math.o \
+diff --git a/MP/code/cgame/cg_accessibility.c b/MP/code/cgame/cg_accessibility.c
+new file mode 100644
+index 00000000..0be93c2e
+--- /dev/null
++++ b/MP/code/cgame/cg_accessibility.c
+@@ -0,0 +1,364 @@
++/*
++ * [Accessibility]: the multiplayer match, said.
++ *
++ * The multiplayer cgame's own part of the mode: what the screen shows
++ * of the match, put into words through the mode's speech library -
++ * spawning and dying, the time to the next reinforcements, health,
++ * the weapon and its ammo, what the centre of the screen prints (the
++ * objectives taken and lost, "You killed"), who killed you, and the
++ * chat. And the keys that ask: J or F1 where you are and how the match
++ * stands, H health, I weapon and ammo, V the way you face.
++ */
++
++#include "cg_local.h"
++
++#ifdef FEATURE_ACCESSIBILITY
++
++#include "core/accessibility_runtime.h"
++#include "speech/speech_manager.h"
++
++static struct {
++	qboolean read;          /* a first frame seen: what follows is a change */
++	int health;
++	int weapon;
++	int ammo;
++	int team;
++	qboolean dead;
++	int reinforceSaid;      /* the seconds to the next reinforcements last said */
++	char lastCenter[256];
++	int lastCenterTime;
++} eta;
++
++static void CG_AccessibilitySay( const char *text ) {
++	if ( text && text[0] ) {
++		ETA_Speech_Say( text );
++	}
++}
++
++/* Text as said: without colour codes, and a line break a pause. */
++static const char *CG_AccessibilityClean( const char *in ) {
++	static char out[512];
++	int o = 0;
++
++	while ( in && *in && o < (int)sizeof( out ) - 3 ) {
++		if ( Q_IsColorString( in ) ) {
++			in += 2;
++			continue;
++		}
++		if ( *in == '\n' ) {
++			if ( o > 0 && out[o - 1] != ' ' ) {
++				out[o++] = '.';
++				out[o++] = ' ';
++			}
++			in++;
++			continue;
++		}
++		if ( *in == '[' && !Q_stricmpn( in, "[cgnotify]", 10 ) ) {
++			in += 10;
++			continue;
++		}
++		out[o++] = *in++;
++	}
++	out[o] = '\0';
++	while ( o > 0 && ( out[o - 1] == ' ' || out[o - 1] == '.' ) ) {
++		out[--o] = '\0';
++	}
++	return out;
++}
++
++static const char *CG_AccessibilityTeamName( int team ) {
++	switch ( team ) {
++	case TEAM_RED:  return "Axis";
++	case TEAM_BLUE: return "Allies";
++	default:        return "Spectator";
++	}
++}
++
++static const char *CG_AccessibilityClassName( int cls ) {
++	switch ( cls ) {
++	case PC_SOLDIER:    return "Soldier";
++	case PC_MEDIC:      return "Medic";
++	case PC_ENGINEER:   return "Engineer";
++	case PC_LT:         return "Lieutenant";
++	default:            return "Soldier";
++	}
++}
++
++static const char *CG_AccessibilityWeaponName( int weapon ) {
++	gitem_t *item;
++
++	if ( weapon <= WP_NONE || weapon >= WP_NUM_WEAPONS ) {
++		return "no weapon";
++	}
++	item = BG_FindItemForWeapon( weapon );
++	return item && item->pickup_name && item->pickup_name[0] ? item->pickup_name : "weapon";
++}
++
++/* In the clip and in reserve, as the screen counts them. */
++static const char *CG_AccessibilityAmmoText( playerState_t *ps, int weapon ) {
++	int clip, reserve;
++
++	if ( weapon <= WP_NONE || weapon >= WP_NUM_WEAPONS || weapon == WP_KNIFE || weapon == WP_KNIFE2 ) {
++		return "";
++	}
++	clip = ps->ammoclip[BG_FindClipForWeapon( weapon )];
++	reserve = ps->ammo[BG_FindAmmoForWeapon( weapon )];
++	if ( weapon == WP_GRENADE_LAUNCHER || weapon == WP_GRENADE_PINEAPPLE || weapon == WP_DYNAMITE
++		 || weapon == WP_DYNAMITE2 || weapon == WP_SMOKE_GRENADE ) {
++		return va( "%i", clip + reserve );
++	}
++	return va( "%i, %i more", clip, reserve );
++}
++
++static int CG_AccessibilityAmmoCount( playerState_t *ps, int weapon ) {
++	if ( weapon <= WP_NONE || weapon >= WP_NUM_WEAPONS ) {
++		return -1;
++	}
++	return ps->ammoclip[BG_FindClipForWeapon( weapon )] + ps->ammo[BG_FindAmmoForWeapon( weapon )];
++}
++
++/* The way faced, by the compass: the map's north is its +Y. */
++static const char *CG_AccessibilityCompass( float yaw ) {
++	static const char *names[8] = {
++		"east", "north-east", "north", "north-west", "west", "south-west", "south", "south-east"
++	};
++	int i = (int)floor( AngleNormalize360( yaw ) / 45.0f + 0.5f ) & 7;
++
++	return names[i];
++}
++
++/* Seconds to the next reinforcements for the player's team. */
++static int CG_AccessibilityReinforceSeconds( int team ) {
++	int limbo = team == TEAM_RED ? cg_redlimbotime.integer : cg_bluelimbotime.integer;
++
++	if ( limbo <= 0 ) {
++		return 0;
++	}
++	return (int)( 1 + (float)( limbo - ( cg.time % limbo ) ) * 0.001f );
++}
++
++void CG_AccessibilityHealth_f( void ) {
++	playerState_t *ps = &cg.snap->ps;
++
++	if ( ps->stats[STAT_HEALTH] <= 0 ) {
++		CG_AccessibilitySay( "Dead" );
++		return;
++	}
++	CG_AccessibilitySay( va( "Health %i", ps->stats[STAT_HEALTH] ) );
++}
++
++void CG_AccessibilityAmmo_f( void ) {
++	playerState_t *ps = &cg.snap->ps;
++	const char *ammo = CG_AccessibilityAmmoText( ps, ps->weapon );
++
++	CG_AccessibilitySay( ammo[0] ? va( "%s, %s", CG_AccessibilityWeaponName( ps->weapon ), ammo )
++						 : CG_AccessibilityWeaponName( ps->weapon ) );
++}
++
++static void CG_AccessibilityFacing_f( void ) {
++	CG_AccessibilitySay( va( "Facing %s", CG_AccessibilityCompass( cg.predictedPlayerState.viewangles[YAW] ) ) );
++}
++
++/* J or F1: the map, the team, class and weapon, health, and the match. */
++static void CG_AccessibilityStatus_f( void ) {
++	playerState_t *ps = &cg.snap->ps;
++	char text[1024];
++	const char *info = CG_ConfigString( CS_SERVERINFO );
++	int team = ps->persistant[PERS_TEAM];
++
++	Com_sprintf( text, sizeof( text ), "%s", Info_ValueForKey( info, "mapname" ) );
++	if ( team == TEAM_RED || team == TEAM_BLUE ) {
++		Q_strcat( text, sizeof( text ), va( ". %s, %s", CG_AccessibilityTeamName( team ),
++											CG_AccessibilityClassName( ps->stats[STAT_PLAYER_CLASS] ) ) );
++		if ( ps->stats[STAT_HEALTH] > 0 && !( ps->pm_flags & PMF_LIMBO ) ) {
++			Q_strcat( text, sizeof( text ), va( ". Health %i. %s", ps->stats[STAT_HEALTH],
++												CG_AccessibilityWeaponName( ps->weapon ) ) );
++		} else {
++			Q_strcat( text, sizeof( text ), va( ". Dead. Reinforcements in %i seconds",
++												CG_AccessibilityReinforceSeconds( team ) ) );
++		}
++	} else {
++		Q_strcat( text, sizeof( text ), ". Spectator. Escape, then the team screen, to join a team" );
++	}
++	if ( cgs.timelimit > 0 ) {
++		int left = (int)( cgs.timelimit * 60000.0f ) - ( cg.time - cgs.levelStartTime );
++
++		if ( left > 0 ) {
++			Q_strcat( text, sizeof( text ), va( ". %i minutes %i seconds left", left / 60000, ( left / 1000 ) % 60 ) );
++		}
++	}
++	Q_strcat( text, sizeof( text ), va( ". Facing %s", CG_AccessibilityCompass( cg.predictedPlayerState.viewangles[YAW] ) ) );
++	CG_AccessibilitySay( text );
++}
++
++/* What the centre of the screen prints: the objectives taken and lost,
++   "You killed", the warmup. The same line again within a few seconds,
++   as the game repeats some, is said once. */
++void CG_AccessibilityCenterPrint( const char *str ) {
++	const char *text = CG_AccessibilityClean( str );
++
++	if ( !text[0] ) {
++		return;
++	}
++	if ( !Q_stricmp( text, eta.lastCenter ) && cg.time - eta.lastCenterTime < 3000 ) {
++		return;
++	}
++	Q_strncpyz( eta.lastCenter, text, sizeof( eta.lastCenter ) );
++	eta.lastCenterTime = cg.time;
++	CG_AccessibilitySay( text );
++}
++
++/* Who killed the player, and how: the line the game prints for it. */
++void CG_AccessibilityObituary( int target, int attacker, const char *line ) {
++	if ( !cg.snap || target != cg.snap->ps.clientNum ) {
++		return;
++	}
++	CG_AccessibilitySay( CG_AccessibilityClean( line ) );
++}
++
++void CG_AccessibilityChat( const char *text ) {
++	CG_AccessibilitySay( CG_AccessibilityClean( text ) );
++}
++
++static void CG_AccessibilityHudFrame( playerState_t *ps ) {
++	int health = ps->stats[STAT_HEALTH];
++	int team = ps->persistant[PERS_TEAM];
++	qboolean playing = (qboolean)( ( team == TEAM_RED || team == TEAM_BLUE ) && !( ps->pm_flags & PMF_LIMBO ) );
++	qboolean dead = (qboolean)( playing && health <= 0 );
++
++	if ( !eta.read ) {
++		eta.read = qtrue;
++		eta.health = health;
++		eta.weapon = ps->weapon;
++		eta.team = team;
++		eta.dead = dead || !playing;
++		eta.ammo = CG_AccessibilityAmmoCount( ps, ps->weapon );
++		return;
++	}
++
++	if ( team != eta.team ) {
++		eta.team = team;
++		CG_AccessibilitySay( va( "On the %s team", CG_AccessibilityTeamName( team ) ) );
++	}
++
++	/* Spawned: alive and playing after dead, in limbo or watching. */
++	if ( playing && health > 0 && eta.dead ) {
++		const char *ammo = CG_AccessibilityAmmoText( ps, ps->weapon );
++
++		CG_AccessibilitySay( va( "Spawned. %s, %s%s%s", CG_AccessibilityClassName( ps->stats[STAT_PLAYER_CLASS] ),
++								 CG_AccessibilityWeaponName( ps->weapon ), ammo[0] ? ", " : "", ammo ) );
++		eta.dead = qfalse;
++		eta.health = health;
++		eta.weapon = ps->weapon;
++		eta.ammo = CG_AccessibilityAmmoCount( ps, ps->weapon );
++		eta.reinforceSaid = 0;
++		return;
++	}
++
++	if ( dead && !eta.dead ) {
++		CG_AccessibilitySay( va( "You are down. A medic can revive you. Reinforcements in %i seconds",
++								 CG_AccessibilityReinforceSeconds( team ) ) );
++		eta.dead = qtrue;
++		eta.reinforceSaid = CG_AccessibilityReinforceSeconds( team );
++	}
++	if ( !playing ) {
++		eta.dead = qtrue;
++	}
++
++	/* Dead or in limbo, waiting: the reinforcements counted down, at ten
++	   seconds and at three. */
++	if ( eta.dead && ( team == TEAM_RED || team == TEAM_BLUE ) ) {
++		int left = CG_AccessibilityReinforceSeconds( team );
++
++		if ( ( left == 10 || left == 3 ) && left != eta.reinforceSaid ) {
++			CG_AccessibilitySay( va( "Reinforcements in %i", left ) );
++		}
++		eta.reinforceSaid = left;
++		return;
++	}
++	if ( !playing ) {
++		return;
++	}
++
++	/* Hurt: health said as it falls past each quarter, and as it comes
++	   back up - a medic's pack, or being revived. */
++	if ( health > 0 && health != eta.health ) {
++		int before = eta.health / 25, now = health / 25;
++
++		if ( health < eta.health && now < before ) {
++			CG_AccessibilitySay( va( "Health %i", health ) );
++		} else if ( health >= eta.health + 10 ) {
++			CG_AccessibilitySay( va( "Health up, %i", health ) );
++		}
++		eta.health = health;
++	}
++
++	/* Another weapon in hand. */
++	if ( ps->weapon != eta.weapon ) {
++		const char *ammo = CG_AccessibilityAmmoText( ps, ps->weapon );
++
++		eta.weapon = ps->weapon;
++		if ( ps->weapon > WP_NONE ) {
++			CG_AccessibilitySay( ammo[0] ? va( "%s, %s", CG_AccessibilityWeaponName( ps->weapon ), ammo )
++								 : CG_AccessibilityWeaponName( ps->weapon ) );
++		}
++		eta.ammo = CG_AccessibilityAmmoCount( ps, ps->weapon );
++		return;
++	}
++
++	/* The last round of the weapon in hand. */
++	{
++		int ammo = CG_AccessibilityAmmoCount( ps, ps->weapon );
++
++		if ( ps->weapon != WP_KNIFE && ps->weapon != WP_KNIFE2 && eta.ammo > 0 && ammo == 0 ) {
++			CG_AccessibilitySay( "Out of ammo" );
++		}
++		eta.ammo = ammo;
++	}
++}
++
++void CG_AccessibilityFrame( void ) {
++	if ( !cg.snap || cg.snap->ps.pm_type == PM_INTERMISSION ) {
++		return;
++	}
++	CG_AccessibilityHudFrame( &cg.snap->ps );
++}
++
++void CG_AccessibilityInit( void ) {
++	ETA_AccessibilityRuntime_Init();
++	memset( &eta, 0, sizeof( eta ) );
++	trap_AddCommand( "accessibilityStatus" );
++	trap_AddCommand( "accessibilityHealth" );
++	trap_AddCommand( "accessibilityAmmo" );
++	trap_AddCommand( "accessibilityFacing" );
++	trap_AddCommand( "accessibilityRepeat" );
++	trap_AddCommand( "accessibilityStopSpeech" );
++}
++
++void CG_AccessibilityShutdown( void ) {
++	ETA_AccessibilityRuntime_Shutdown();
++}
++
++qboolean CG_AccessibilityCommand( const char *cmd ) {
++	if ( !cg.snap ) {
++		return qfalse;
++	}
++	if ( !Q_stricmp( cmd, "accessibilityStatus" ) ) {
++		CG_AccessibilityStatus_f();
++	} else if ( !Q_stricmp( cmd, "accessibilityHealth" ) ) {
++		CG_AccessibilityHealth_f();
++	} else if ( !Q_stricmp( cmd, "accessibilityAmmo" ) ) {
++		CG_AccessibilityAmmo_f();
++	} else if ( !Q_stricmp( cmd, "accessibilityFacing" ) ) {
++		CG_AccessibilityFacing_f();
++	} else if ( !Q_stricmp( cmd, "accessibilityRepeat" ) ) {
++		ETA_Speech_RepeatLast();
++	} else if ( !Q_stricmp( cmd, "accessibilityStopSpeech" ) ) {
++		ETA_Speech_Stop();
++	} else {
++		return qfalse;
++	}
++	return qtrue;
++}
++
++#endif
+diff --git a/MP/code/cgame/cg_consolecmds.c b/MP/code/cgame/cg_consolecmds.c
+index 896f4a01..88d80eaa 100644
+--- a/MP/code/cgame/cg_consolecmds.c
++++ b/MP/code/cgame/cg_consolecmds.c
+@@ -592,6 +592,12 @@ qboolean CG_ConsoleCommand( void ) {
+ 
+ 	cmd = CG_Argv( 0 );
+ 
++#ifdef FEATURE_ACCESSIBILITY
++	if ( CG_AccessibilityCommand( cmd ) ) {
++		return qtrue;
++	}
++#endif
++
+ 	for ( i = 0 ; i < ARRAY_LEN( commands ) ; i++ ) {
+ 		if ( !Q_stricmp( cmd, commands[i].cmd ) ) {
+ 			commands[i].function();
+diff --git a/MP/code/cgame/cg_draw.c b/MP/code/cgame/cg_draw.c
+index 7d5acc98..5902a5c0 100644
+--- a/MP/code/cgame/cg_draw.c
++++ b/MP/code/cgame/cg_draw.c
+@@ -1342,6 +1342,10 @@ void CG_CenterPrint( const char *str, int y, int charWidth ) {
+ 	qboolean neednewline = qfalse;      // NERVE - SMF
+ 	int priority = 0;
+ 
++#ifdef FEATURE_ACCESSIBILITY
++	CG_AccessibilityCenterPrint( str );
++#endif
++
+ 	// NERVE - SMF - don't draw if this print message is less important
+ 	if ( cg.centerPrintTime && priority < cg.centerPrintPriority ) {
+ 		return;
+@@ -1398,6 +1402,9 @@ void CG_PriorityCenterPrint( const char *str, int y, int charWidth, int priority
+ 	if ( cg.centerPrintTime && priority < cg.centerPrintPriority ) {
+ 		return;
+ 	}
++#ifdef FEATURE_ACCESSIBILITY
++	CG_AccessibilityCenterPrint( str );
++#endif
+ 
+ 	Q_strncpyz( cg.centerPrint, str, sizeof( cg.centerPrint ) );
+ 	cg.centerPrintPriority = priority;  // NERVE - SMF
+diff --git a/MP/code/cgame/cg_event.c b/MP/code/cgame/cg_event.c
+index 684c19cf..a7b3ac67 100644
+--- a/MP/code/cgame/cg_event.c
++++ b/MP/code/cgame/cg_event.c
+@@ -224,6 +224,9 @@ static void CG_Obituary( entityState_t *ent ) {
+ 	if ( message ) {
+ 		message = CG_TranslateString( message );
+ 		CG_Printf( "[cgnotify]%s %s.\n", targetName, message );
++#ifdef FEATURE_ACCESSIBILITY
++		CG_AccessibilityObituary( target, attacker, va( "[cgnotify]%s %s.\n", targetName, message ) );
++#endif
+ 		return;
+ 	}
+ 
+@@ -373,6 +376,9 @@ static void CG_Obituary( entityState_t *ent ) {
+ 				message2 = CG_TranslateString( message2 );
+ 			}
+ 			CG_Printf( "[cgnotify]%s %s %s%s\n", targetName, message, attackerName, message2 );
++#ifdef FEATURE_ACCESSIBILITY
++			CG_AccessibilityObituary( target, attacker, va( "[cgnotify]%s %s %s%s\n", targetName, message, attackerName, message2 ) );
++#endif
+ 			return;
+ 		}
+ 	}
+@@ -382,9 +388,15 @@ static void CG_Obituary( entityState_t *ent ) {
+ 	switch ( mod ) {
+ 	case MOD_MACHINEGUN:
+ 		CG_Printf( "[cgnotify]%s was riddled by machinegun fire\n",targetName );
++#ifdef FEATURE_ACCESSIBILITY
++		CG_AccessibilityObituary( target, attacker, va( "[cgnotify]%s was riddled by machinegun fire\n",targetName ) );
++#endif
+ 		break;
+ 	default:
+ 		CG_Printf( "[cgnotify]%s died.\n", targetName );
++#ifdef FEATURE_ACCESSIBILITY
++		CG_AccessibilityObituary( target, attacker, va( "[cgnotify]%s died.\n", targetName ) );
++#endif
+ 		break;
+ 	}
+ // jpw
+diff --git a/MP/code/cgame/cg_local.h b/MP/code/cgame/cg_local.h
+index 7b4f75b1..6585b5e9 100644
+--- a/MP/code/cgame/cg_local.h
++++ b/MP/code/cgame/cg_local.h
+@@ -2472,3 +2472,15 @@ void        CG_StartCamera( const char *name, qboolean startBlack );
+ int         CG_LoadCamera( const char *name );
+ void        CG_FreeCamera( int camNum );
+ //----(SA)	end
++
++#ifdef FEATURE_ACCESSIBILITY
++// [Accessibility]: the multiplayer match, said (cg_accessibility.c)
++void CG_AccessibilityInit( void );
++void CG_AccessibilityShutdown( void );
++void CG_AccessibilityFrame( void );
++qboolean CG_AccessibilityCommand( const char *cmd );
++void CG_AccessibilityCenterPrint( const char *str );
++void CG_AccessibilityObituary( int target, int attacker, const char *line );
++void CG_AccessibilityChat( const char *text );
++#endif
++
+diff --git a/MP/code/cgame/cg_main.c b/MP/code/cgame/cg_main.c
+index 5728e16e..925c3b42 100644
+--- a/MP/code/cgame/cg_main.c
++++ b/MP/code/cgame/cg_main.c
+@@ -2362,6 +2362,10 @@ void CG_Init( int serverMessageNum, int serverCommandSequence, int clientNum ) {
+ 	}
+ 	// jpw
+ 	// -NERVE - SMF
++
++#ifdef FEATURE_ACCESSIBILITY
++	CG_AccessibilityInit();
++#endif
+ }
+ 
+ /*
+@@ -2374,6 +2378,9 @@ Called before every level change or subsystem restart
+ void CG_Shutdown( void ) {
+ 	// some mods may need to do cleanup work here,
+ 	// like closing files or archiving session data
++#ifdef FEATURE_ACCESSIBILITY
++	CG_AccessibilityShutdown();
++#endif
+ }
+ 
+ void CG_S_AddLoopingSound( int entityNum, const vec3_t origin, const vec3_t velocity, sfxHandle_t sfx, int volume ) {
+diff --git a/MP/code/cgame/cg_servercmds.c b/MP/code/cgame/cg_servercmds.c
+index 920b5171..c5347dba 100644
+--- a/MP/code/cgame/cg_servercmds.c
++++ b/MP/code/cgame/cg_servercmds.c
+@@ -1502,6 +1502,9 @@ static void CG_ServerCommand( void ) {
+ 		CG_RemoveChatEscapeChar( text );
+ 		CG_AddToTeamChat( text ); // JPW NERVE
+ 		CG_Printf( "[skipnotify]%s\n", text ); // JPW NERVE
++#ifdef FEATURE_ACCESSIBILITY
++		CG_AccessibilityChat( text );
++#endif
+ 
+ 		// NERVE - SMF - we also want this to display in limbo chat
+ 		if ( cgs.gametype >= GT_WOLF ) {
+@@ -1525,6 +1528,9 @@ static void CG_ServerCommand( void ) {
+ 		CG_RemoveChatEscapeChar( text );
+ 		CG_AddToTeamChat( text );
+ 		CG_Printf( "[skipnotify]%s\n", text ); // JPW NERVE
++#ifdef FEATURE_ACCESSIBILITY
++		CG_AccessibilityChat( text );
++#endif
+ 
+ 		// NERVE - SMF - we also want this to display in limbo chat
+ 		if ( cgs.gametype >= GT_WOLF ) {
+diff --git a/MP/code/cgame/cg_view.c b/MP/code/cgame/cg_view.c
+index a2bf5c27..f52bf096 100644
+--- a/MP/code/cgame/cg_view.c
++++ b/MP/code/cgame/cg_view.c
+@@ -1642,6 +1642,10 @@ void CG_DrawActiveFrame( int serverTime, stereoFrame_t stereoView, qboolean demo
+ 	// this counter will be bumped for every valid scene we generate
+ 	cg.clientFrame++;
+ 
++#ifdef FEATURE_ACCESSIBILITY
++	CG_AccessibilityFrame();
++#endif
++
+ 	// update cg.predictedPlayerState
+ 	CG_PredictPlayerState();
+ 
+diff --git a/MP/code/ui/ui_main.c b/MP/code/ui/ui_main.c
+index 4a8db671..9cb0a390 100644
+--- a/MP/code/ui/ui_main.c
++++ b/MP/code/ui/ui_main.c
+@@ -8340,6 +8340,14 @@ void UI_AccessibilityInstallBinds( void ) {
+ 		{ K_F6, "accessibilityRepeat",     1 },
+ 		{ K_F7, "accessibilityReadScreen", 1 },
+ 		{ K_F8, "accessibilityStopSpeech", 1 },
++		/* In a match: where you are and how it stands, health, weapon
++		   and ammo, and the way you face. All four free in the stock
++		   multiplayer config, where V is the quick messages and F1 a
++		   yes vote. */
++		{ 'j',  "accessibilityStatus",     2 },
++		{ 'h',  "accessibilityHealth",     2 },
++		{ 'i',  "accessibilityAmmo",       2 },
++		{ 'n',  "accessibilityFacing",     2 },
+ 	};
+ 	vmCvar_t installed;
+ 	int i, newest = 0;
+diff --git a/MP/code/ui/ui_shared.c b/MP/code/ui/ui_shared.c
+index a4db9dd8..607ffa5c 100644
+--- a/MP/code/ui/ui_shared.c
++++ b/MP/code/ui/ui_shared.c
+@@ -2011,6 +2011,35 @@ const char *ETA_MenuItem_Label( itemDef_t *item ) {
+ 			}
+ 		}
+ 	}
++	/* The team screen's page arrows, a picture each: named by the page
++	   they turn to. */
++	if ( item->action && item->window.rect.w < 40.0f ) {
++		static const struct {
++			const char *after;
++			const char *label;
++		} pages[] = {
++			{ "ui_limboOptions", NULL },
++			{ "setLimboOptionMenu", NULL },
++		};
++		int i;
++
++		for ( i = 0; i < (int)ARRAY_LEN( pages ); i++ ) {
++			const char *at = Q_stristr( item->action, pages[i].after );
++
++			if ( at ) {
++				at += strlen( pages[i].after );
++				while ( *at == '"' || *at == ' ' ) {
++					at++;
++				}
++				switch ( *at ) {
++				case '0': return "Back to the teams";
++				case '1': return i == 0 || item->window.rect.x > 100.0f ? "Next: classes" : "Back to the classes";
++				case '2': return "Next: weapons";
++				default: break;
++				}
++			}
++		}
++	}
+ 	if ( item->type == ITEM_TYPE_LISTBOX ) {
+ 		switch ( (int)item->special ) {
+ 		case FEEDER_SAVEGAMES:

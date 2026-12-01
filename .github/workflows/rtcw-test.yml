@@ -200,7 +200,7 @@ jobs:
 
           You need your own Return to Castle Wolfenstein: its pak0.pk3 and sp_pak1.pk3 to sp_pak4.pk3, and for multiplayer mp_pak0.pk3 to mp_pak5.pk3 as well. None of the game's files are in this download.
 
-          New: the multiplayer game is in the download, and MULTIPLAYER in the main menu starts it. Its menus are spoken - the server list, hosting a game, and the team, class and weapon screen. In a match nothing is said yet; that comes next. Host with Pure Server off: a pure server turns this game away.
+          New: the multiplayer game is in the download, and MULTIPLAYER in the main menu starts it. Its menus are spoken - the server list, hosting a game, and the team, class and weapon screen. In a match, spawning, health, your weapon and ammo, the objectives, who killed you, the reinforcements and the chat are said, and J, H, I and N ask; finding your way and hearing the enemies come next. Host with Pure Server off: a pure server turns this game away.
 
           Built from ${GITHUB_REF_NAME} at ${GITHUB_SHA}.
 

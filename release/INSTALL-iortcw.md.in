@@ -415,8 +415,19 @@ lets in players with the game's own unchanged files, and this mode
 changes them, so it turns away this game too - and a pure server on the
 internet will turn you away the same way.
 
-This is the first stage: the menus. In a match itself nothing is said
-yet; that comes next.
+In a match, what happens is said: the team you join, spawning with your
+class, weapon and ammo, your health as it falls and comes back, each
+weapon you take up, "Out of ammo", the objectives taken and lost, who
+killed you, the time to the next reinforcements, and the chat. Keys to
+ask:
+
+- **J**: where you are and how the match stands - the map, your team
+  and class, health and weapon, the time left, the way you face.
+- **H**: health. **I**: the weapon and its ammo. **N**: the way you
+  face.
+
+Finding your way around a multiplayer map, and hearing where the
+enemies are, are not there yet: they come next.
 
 ## The source
 
