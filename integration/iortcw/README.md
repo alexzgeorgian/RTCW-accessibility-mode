@@ -6264,3 +6264,34 @@ to join one with Pure Server off.
 Checked: hosting mp_beach with sv_pure 1, the console said "Pure Server
 is off for a game hosted here", and the host came to "Choose your team,
 class and weapon" rather than being disconnected.
+
+## 0344: switches side by side, each its own
+
+In the train yard's security office two buttons sit side by side, 32
+units apart, each unlocking its own door: one beside the office, the
+other some sixteen metres off. The tester heard locked doors said to
+open "from the other side", got round to them, and could not open them.
+
+The two buttons were taken for one, four times over:
+
+- T's list merged things within 48 units: one "Button" was listed, and
+  said pressed once either was. Two switches are now one only within 20
+  units, and a press marks the switch pressed - by its entity, or the
+  nearest - not every switch within 64.
+- F's targets merged things of the same name within 128 units, meant for
+  a door's two halves and a button with its trigger. Two switches, each
+  its own entity, are now kept apart.
+- A switch's door was looked up by the first switch within 48 units,
+  not the nearest, so the second button read the first's door, open
+  once pressed, and was left off F's targets. It is the nearest now,
+  and a switch never pressed is offered whatever its door is said to be.
+- F took the second button for the one just used, within 48 units.
+  Another entity is now another thing; without one, 20 units.
+
+A locked door whose switch is out of sight was said to open "from the
+other side". The second door's switch is in the security office, this
+side of it: it is now said to be out of sight from here.
+
+Checked with the tester's own save in the security office: T listed
+"2 switches", F pressed the first, T then offered the second, "ahead, 2
+meters", and F pressed it; both were then said pressed.

@@ -1,0 +1,262 @@
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index 016095eb..cc2c20da 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -290,6 +290,7 @@ static struct
+ #define ETA_USE_AGAIN_MS     15000
+ #define ETA_USE_AGAIN_NEAR   96.0f
+ #define ETA_USE_DOUBLE_MS    1500
++#define ETA_USE_SAME_NEAR    20.0f   /* without its entity, the thing used is this near */
+ 
+ static void ETA_UseRemember(int entityNum, const vec3_t point)
+ {
+@@ -312,7 +313,14 @@ static qboolean ETA_UseJustUsed(const etaAimTarget_t *target)
+ 	{
+ 		return qtrue;
+ 	}
+-	return (qboolean)(Distance(target->point, eta_use.usedPoint) < 48.0f);
++	/* Another entity is another thing, however near: the train yard's
++	   security office has two buttons side by side, each for its own
++	   door, and the second was taken for the first, just pressed. */
++	if (target->entityNum >= 0 && eta_use.usedEntity >= 0)
++	{
++		return qfalse;
++	}
++	return (qboolean)(Distance(target->point, eta_use.usedPoint) < ETA_USE_SAME_NEAR);
+ }
+ 
+ static void ETA_UseKey(qboolean down)
+@@ -2369,7 +2377,7 @@ static qboolean ETA_UseThingChosen(void)
+ 	qboolean pending;
+ 
+ 	return (qboolean)(CG_AccessibilityThingChoice(at, name, sizeof(name), &pending)
+-	                  && !(eta_use.usedAt && Distance(at, eta_use.usedPoint) < ETA_F_LED_NEAR));
++	                  && !(eta_use.usedAt && Distance(at, eta_use.usedPoint) < ETA_USE_SAME_NEAR));
+ }
+ 
+ /*
+@@ -6286,7 +6294,10 @@ static void ETA_WayCueSwitch(void)
+ 		{
+ 			CG_AccessibilityMarkerBlocked(doorAt, 56.0f);
+ 			ETA_HudNarrator_HoldPassive(cg.time);
+-			ETA_Speech_Say("This door opens from the other side. Finding another way. O turns you toward it");
++			/* Not "from the other side": the switch may be in another
++			   room this side - the train yard's second door is opened
++			   from the security office, out of sight of it. */
++			ETA_Speech_Say("This door is locked, and what opens it is out of sight from here. Finding another way. O turns you toward it");
+ 			CG_AccessibilityWaypointRemember(doorAt, "locked door");
+ 			return;
+ 		}
+diff --git a/SP/code/cgame/cg_accessibility_things.c b/SP/code/cgame/cg_accessibility_things.c
+index af032434..0ecd395d 100644
+--- a/SP/code/cgame/cg_accessibility_things.c
++++ b/SP/code/cgame/cg_accessibility_things.c
+@@ -34,6 +34,11 @@
+ #define ETA_THINGS_MAX       160
+ #define ETA_THINGS_LOOK_MS   500     /* the list looked at this often */
+ #define ETA_THINGS_SAME      48.0f   /* this near another: the same thing */
++/* Two switches are the same only this near: the security office in the
++   train yard has two buttons side by side, 32 units apart, each
++   unlocking its own door. Taken for one, T offered one button, said it
++   pressed once either was, and the other door stayed locked. */
++#define ETA_THINGS_SAME_SWITCH 20.0f
+ #define ETA_THING_CLIMB_RISE 48.0f   /* a thing this far above the player: up on something, not walked onto */
+ #define ETA_THINGS_GONE      600.0f  /* this near, and not there: taken */
+ #define ETA_THINGS_LIST_MS   30000   /* T or Y again this soon: on along the same list */
+@@ -297,7 +302,9 @@ static void ETA_ThingsSeed(void)
+ 		for (j = 0; j < eta_things.count; j++)
+ 		{
+ 			if (!item && !ETA_ThingIsItem(eta_things.things[j].kind)
+-			    && ETA_ThingNear(eta_things.things[j].point, at, ETA_THINGS_SAME))
++			    && ETA_ThingNear(eta_things.things[j].point, at,
++			                     kinds[kind] == ETA_THING_SWITCH && eta_things.things[j].kind == ETA_THING_SWITCH
++			                     ? ETA_THINGS_SAME_SWITCH : ETA_THINGS_SAME))
+ 			{
+ 				break;
+ 			}
+@@ -548,7 +555,9 @@ static void ETA_ThingsRecord(void)
+ 			{
+ 				break;
+ 			}
+-			if (!ETA_ThingIsItem(kind) && ETA_ThingNear(thing->point, list[i].point, ETA_THINGS_SAME))
++			if (!ETA_ThingIsItem(kind) && ETA_ThingNear(thing->point, list[i].point,
++			                                            kind == ETA_THING_SWITCH && thing->kind == ETA_THING_SWITCH
++			                                            ? ETA_THINGS_SAME_SWITCH : ETA_THINGS_SAME))
+ 			{
+ 				break;
+ 			}
+@@ -1067,20 +1076,45 @@ void CG_AccessibilityThingUsed(int entityNum, const vec3_t point)
+ 		}
+ 	}
+ 
+-	for (i = 0; i < eta_things.count; i++)
++	/* The switch pressed: by its entity, or else the nearest within 64
++	   units - not every one that near. The train yard's security office
++	   has two buttons side by side, each for its own door, and pressing
++	   one had both said pressed; the other was never offered again. */
+ 	{
+-		eta_thing_t *thing = &eta_things.things[i];
++		int   best = -1;
++		float bestFar = 64.0f;
+ 
+-		/* Not the tram's button: pressed again and again, each way. A
+-		   switch pressed stays on the list, said pressed, after the rest:
+-		   the tester pressed a door's switch, lost their way, and could
+-		   not find the switch again on T to open the door. */
+-		if (thing->kind == ETA_THING_SWITCH && !thing->done && !ETA_ThingReusable(thing)
+-		    && Q_stricmpn(thing->name, "Spot ", 5)
+-		    && ( ( entityNum >= 0 && thing->entityNum == entityNum ) || ETA_ThingNear(thing->point, point, 64.0f) ))
++		for (i = 0; i < eta_things.count; i++)
+ 		{
+-			vec3_t     markAt;
+-			const char *markName;
++			eta_thing_t *thing = &eta_things.things[i];
++			float       far;
++
++			/* Not the tram's button: pressed again and again, each way. A
++			   switch pressed stays on the list, said pressed, after the
++			   rest: the tester pressed a door's switch, lost their way,
++			   and could not find the switch again on T to open the door. */
++			if (thing->kind != ETA_THING_SWITCH || thing->done || ETA_ThingReusable(thing)
++			    || !Q_stricmpn(thing->name, "Spot ", 5))
++			{
++				continue;
++			}
++			if (entityNum >= 0 && thing->entityNum == entityNum)
++			{
++				best = i;
++				break;
++			}
++			far = Distance(thing->point, point);
++			if (fabsf(thing->point[2] - point[2]) < 64.0f && far < bestFar)
++			{
++				best    = i;
++				bestFar = far;
++			}
++		}
++		if (best >= 0)
++		{
++			eta_thing_t *thing = &eta_things.things[best];
++			vec3_t      markAt;
++			const char  *markName;
+ 
+ 			thing->pressed = qtrue;
+ 			/* The marker on it, and T's choice of it, go with the press:
+@@ -1148,17 +1182,27 @@ qboolean CG_AccessibilityThingKnownAt(const vec3_t point)
+ /* A switch here pressed already, as T has it. */
+ qboolean CG_AccessibilityThingPressedAt(const vec3_t point)
+ {
+-	int i;
++	int   i, best = -1;
++	float bestFar = 64.0f;
+ 
++	/* The nearest switch to the point, as the press is marked: of two side
++	   by side, one pressed is not the other. */
+ 	for (i = 0; i < eta_things.count; i++)
+ 	{
+-		if (eta_things.things[i].kind == ETA_THING_SWITCH && eta_things.things[i].pressed
+-		    && ETA_ThingNear(eta_things.things[i].point, point, 64.0f))
++		float far;
++
++		if (eta_things.things[i].kind != ETA_THING_SWITCH || !ETA_ThingNear(eta_things.things[i].point, point, 64.0f))
+ 		{
+-			return qtrue;
++			continue;
++		}
++		far = Distance(eta_things.things[i].point, point);
++		if (far < bestFar)
++		{
++			bestFar = far;
++			best    = i;
+ 		}
+ 	}
+-	return qfalse;
++	return (qboolean)( best >= 0 && eta_things.things[best].pressed );
+ }
+ 
+ /* Whether T leads to a thing: a secret area only with eta_secretsLead. */
+diff --git a/SP/code/cgame/cg_accessibility_world.c b/SP/code/cgame/cg_accessibility_world.c
+index b1f8978f..34baa094 100644
+--- a/SP/code/cgame/cg_accessibility_world.c
++++ b/SP/code/cgame/cg_accessibility_world.c
+@@ -8135,20 +8135,31 @@ int CG_AccessibilityDoorShutNow(int door)
+ 
+ int CG_AccessibilitySwitchDoorShut(const vec3_t point)
+ {
+-	int i;
++	int   i, best = 0;
++	float bestFar = 48.0f;
+ 
++	/* The nearest switch, not the first within reach of the point: the
++	   train yard's security office has two buttons side by side, each for
++	   its own door, and the second was read as the first - its door open
++	   once the first was pressed - so F never offered it. */
+ 	ETA_WorldRead();
+ 	for (i = 1; i < MAX_MODELS; i++)
+ 	{
+-		int door = eta_opensDoor[i];
++		int   door = eta_opensDoor[i];
++		float far;
+ 
+-		if (door <= 0 || door >= MAX_MODELS || Distance(cgs.inlineModelMidpoints[i], point) >= 48.0f)
++		if (door <= 0 || door >= MAX_MODELS)
+ 		{
+ 			continue;
+ 		}
+-		return CG_AccessibilityDoorShutNow(door);
++		far = Distance(cgs.inlineModelMidpoints[i], point);
++		if (far < bestFar)
++		{
++			bestFar = far;
++			best    = i;
++		}
+ 	}
+-	return -1;
++	return best ? CG_AccessibilityDoorShutNow(eta_opensDoor[best]) : -1;
+ }
+ 
+ /* A door lying flat at one of the map's ladders: a hatch, which the
+@@ -13697,16 +13708,26 @@ static void ETA_AimEye(vec3_t eye)
+ 	eye[2] += cg.predictedPlayerState.viewheight;
+ }
+ 
++/* A thing pressed or pulled where it is. */
++static qboolean ETA_AimIsSwitchName(const char *name)
++{
++	return (qboolean)( !Q_stricmpn(name, "Button", 6) || !Q_stricmpn(name, "Lever", 5) || !Q_stricmpn(name, "Switch", 6) );
++}
++
+ /* Nearest first; the list is short. */
+ static void ETA_AimInsert(etaAimTarget_t *list, int *count, int max, const etaAimTarget_t *add)
+ {
+ 	int at, i;
+ 
+ 	/* Two halves of a door, a button and its trigger: one. Two enemies
+-	   are two, however close. */
++	   are two, however close; and two switches, each its own entity, are
++	   two: the train yard's security office has two buttons side by side,
++	   each for its own door, and F only ever had the first. */
+ 	for (i = 0; i < *count && !add->enemy; i++)
+ 	{
+-		if (!Q_stricmp(list[i].name, add->name) && Distance(list[i].point, add->point) < 128.0f)
++		if (!Q_stricmp(list[i].name, add->name) && Distance(list[i].point, add->point) < 128.0f
++		    && !( ETA_AimIsSwitchName(add->name) && add->entityNum >= 0 && list[i].entityNum >= 0
++		          && add->entityNum != list[i].entityNum ))
+ 		{
+ 			return;
+ 		}
+@@ -14079,7 +14100,13 @@ int CG_AccessibilityUseTargets(etaAimTarget_t *list, int max)
+ 			if (es->solid == SOLID_BMODEL && es->modelindex > 0 && es->modelindex < MAX_MODELS
+ 			    && eta_buttonModel[es->modelindex])
+ 			{
+-				if (CG_AccessibilitySwitchDoorShut(cgs.inlineModelMidpoints[es->modelindex]) == 0)
++				/* Its door open, and it pressed: nothing to do there. One
++				   never pressed is offered, its door as it may be: the
++				   train yard's security office has a button whose door
++				   is out of sight and read as open, and F passed it by
++				   for the button beside it. */
++				if (CG_AccessibilitySwitchDoorShut(cgs.inlineModelMidpoints[es->modelindex]) == 0
++				    && CG_AccessibilityThingPressedAt(cgs.inlineModelMidpoints[es->modelindex]))
+ 				{
+ 					continue;
+ 				}
