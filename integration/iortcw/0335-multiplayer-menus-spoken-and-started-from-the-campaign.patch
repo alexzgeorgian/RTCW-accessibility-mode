@@ -1,0 +1,2279 @@
+diff --git a/MP/Makefile b/MP/Makefile
+index 7618bb91..e05e70ea 100644
+--- a/MP/Makefile
++++ b/MP/Makefile
+@@ -144,6 +144,12 @@ ifndef BASEGAME_CFLAGS
+ BASEGAME_CFLAGS=
+ endif
+ 
++# [Accessibility]: the spoken accessibility mode, built into cgame and ui.
++# ETA_SOURCE_DIR is the checkout of the mode, whose library they link.
++ifndef FEATURE_ACCESSIBILITY
++FEATURE_ACCESSIBILITY=0
++endif
++
+ ifndef COPYDIR
+ COPYDIR="/usr/local/games/wolf"
+ endif
+@@ -1377,21 +1383,57 @@ $(Q)$(CC) $(BASEGAME_CFLAGS) $(SHLIBCFLAGS) $(CFLAGS) $(OPTIMIZEVM) -o $@ -c $<
+ $(Q)$(DO_QVM_DEP)
+ endef
+ 
++ifeq ($(FEATURE_ACCESSIBILITY),1)
++  ifndef ETA_SOURCE_DIR
++    ETA_SOURCE_DIR=$(MOUNT_DIR)/../../accessibility-mode
++  endif
++  ETA_DIR=$(ETA_SOURCE_DIR)/src/accessibility
++  ETA_CFLAGS=-DFEATURE_ACCESSIBILITY -I$(ETA_DIR)
++  # The client too, for the keys it keeps from the menus.
++  CLIENT_CFLAGS+=-DFEATURE_ACCESSIBILITY
++  ifdef ETA_RELEASE_VERSION
++    ETA_LIB_CFLAGS=-DETA_RELEASE_VERSION=\"$(ETA_RELEASE_VERSION)\"
++  endif
++  # The library's own files: every module, and the Windows backends,
++  # which build to nothing elsewhere. The Mac's speech is Objective-C.
++  ETA_SRCS=$(wildcard $(ETA_DIR)/*/*.c) $(wildcard $(ETA_DIR)/platform/windows/*.c)
++  ifeq ($(PLATFORM),darwin)
++    ETA_SRCS+=$(wildcard $(ETA_DIR)/platform/macos/*.m)
++    ETA_LIBS=-framework AppKit -framework AVFoundation -framework Foundation
++  endif
++  ifdef MINGW
++    ETA_LIBS=-lole32 -loleaut32 -lwinmm -lwinhttp
++  endif
++  ETA_OBJ=$(patsubst $(ETA_DIR)/%,$(B)/eta/%.o,$(basename $(ETA_SRCS)))
++endif
++
++define DO_ETA_CC
++$(echo_cmd) "ETA_CC $<"
++$(Q)$(MKDIR) $(dir $@)
++$(Q)$(CC) $(SHLIBCFLAGS) $(CFLAGS) $(OPTIMIZEVM) -std=gnu99 -I$(ETA_DIR) $(ETA_LIB_CFLAGS) -o $@ -c $<
++endef
++
++define DO_ETA_OBJC
++$(echo_cmd) "ETA_OBJC $<"
++$(Q)$(MKDIR) $(dir $@)
++$(Q)$(CC) $(SHLIBCFLAGS) $(CFLAGS) $(OPTIMIZEVM) -fobjc-arc -I$(ETA_DIR) -o $@ -c $<
++endef
++
+ define DO_GAME_CC
+ $(echo_cmd) "GAME_CC $<"
+-$(Q)$(CC) $(BASEGAME_CFLAGS) -DGAMEDLL -DQAGAME $(SHLIBCFLAGS) $(CFLAGS) $(OPTIMIZEVM) -o $@ -c $<
++$(Q)$(CC) $(BASEGAME_CFLAGS) -DGAMEDLL -DQAGAME $(ETA_CFLAGS) $(SHLIBCFLAGS) $(CFLAGS) $(OPTIMIZEVM) -o $@ -c $<
+ $(Q)$(DO_QVM_DEP)
+ endef
+ 
+ define DO_CGAME_CC
+ $(echo_cmd) "CGAME_CC $<"
+-$(Q)$(CC) $(BASEGAME_CFLAGS) -DCGAMEDLL -DCGAME $(SHLIBCFLAGS) $(CFLAGS) $(OPTIMIZEVM) -o $@ -c $<
++$(Q)$(CC) $(BASEGAME_CFLAGS) -DCGAMEDLL -DCGAME $(ETA_CFLAGS) $(SHLIBCFLAGS) $(CFLAGS) $(OPTIMIZEVM) -o $@ -c $<
+ $(Q)$(DO_QVM_DEP)
+ endef
+ 
+ define DO_UI_CC
+ $(echo_cmd) "UI_CC $<"
+-$(Q)$(CC) $(BASEGAME_CFLAGS) -DUI $(SHLIBCFLAGS) $(CFLAGS) $(OPTIMIZEVM) -o $@ -c $<
++$(Q)$(CC) $(BASEGAME_CFLAGS) -DUI $(ETA_CFLAGS) $(SHLIBCFLAGS) $(CFLAGS) $(OPTIMIZEVM) -o $@ -c $<
+ $(Q)$(DO_QVM_DEP)
+ endef
+ 
+@@ -2571,17 +2613,17 @@ Q3CGOBJ_ = \
+   $(B)/$(BASEGAME)/qcommon/q_math.o \
+   $(B)/$(BASEGAME)/qcommon/q_shared.o
+ 
+-Q3CGOBJ = $(Q3CGOBJ_) $(B)/$(BASEGAME)/cgame/cg_syscalls.o
++Q3CGOBJ = $(Q3CGOBJ_) $(B)/$(BASEGAME)/cgame/cg_syscalls.o $(ETA_OBJ)
+ Q3CGVMOBJ = $(Q3CGOBJ_:%.o=%.asm)
+ 
+ ifdef MINGW
+ $(B)/$(BASEGAME)/cgame_mp_$(SHLIBNAME): $(Q3CGOBJ)
+ 	$(echo_cmd) "LD $@"
+-	$(Q)$(CC) $(CFLAGS) $(SHLIBLDFLAGS) -o $@ $(Q3CGOBJ) $(LIBS)
++	$(Q)$(CC) $(CFLAGS) $(SHLIBLDFLAGS) -o $@ $(Q3CGOBJ) $(LIBS) $(ETA_LIBS)
+ else
+ $(B)/$(BASEGAME)/cgame.mp.$(SHLIBNAME): $(Q3CGOBJ)
+ 	$(echo_cmd) "LD $@"
+-	$(Q)$(CC) $(CFLAGS) $(SHLIBLDFLAGS) -o $@ $(Q3CGOBJ) $(LIBS)
++	$(Q)$(CC) $(CFLAGS) $(SHLIBLDFLAGS) -o $@ $(Q3CGOBJ) $(LIBS) $(ETA_LIBS)
+ endif
+ $(B)/$(BASEGAME)/vm/cgame.mp.qvm: $(Q3CGVMOBJ) $(CGDIR)/cg_syscalls.asm $(Q3ASM)
+ 	$(echo_cmd) "Q3ASM $@"
+@@ -2680,17 +2722,17 @@ Q3UIOBJ_ = \
+   $(B)/$(BASEGAME)/qcommon/q_math.o \
+   $(B)/$(BASEGAME)/qcommon/q_shared.o
+ 
+-Q3UIOBJ = $(Q3UIOBJ_) $(B)/$(BASEGAME)/ui/ui_syscalls.o
++Q3UIOBJ = $(Q3UIOBJ_) $(B)/$(BASEGAME)/ui/ui_syscalls.o $(ETA_OBJ)
+ Q3UIVMOBJ = $(Q3UIOBJ_:%.o=%.asm)
+ 
+ ifdef MINGW
+ $(B)/$(BASEGAME)/ui_mp_$(SHLIBNAME): $(Q3UIOBJ)
+ 	$(echo_cmd) "LD $@"
+-	$(Q)$(CC) $(CFLAGS) $(SHLIBLDFLAGS) -o $@ $(Q3UIOBJ) $(LIBS)
++	$(Q)$(CC) $(CFLAGS) $(SHLIBLDFLAGS) -o $@ $(Q3UIOBJ) $(LIBS) $(ETA_LIBS)
+ else
+ $(B)/$(BASEGAME)/ui.mp.$(SHLIBNAME): $(Q3UIOBJ)
+ 	$(echo_cmd) "LD $@"
+-	$(Q)$(CC) $(CFLAGS) $(SHLIBLDFLAGS) -o $@ $(Q3UIOBJ) $(LIBS)
++	$(Q)$(CC) $(CFLAGS) $(SHLIBLDFLAGS) -o $@ $(Q3UIOBJ) $(LIBS) $(ETA_LIBS)
+ endif
+ $(B)/$(BASEGAME)/vm/ui.mp.qvm: $(Q3UIVMOBJ) $(UIDIR)/ui_syscalls.asm $(Q3ASM)
+ 	$(echo_cmd) "Q3ASM $@"
+@@ -2901,6 +2943,12 @@ endif
+ ## GAME MODULE RULES
+ #############################################################################
+ 
++$(B)/eta/%.o: $(ETA_DIR)/%.c
++	$(DO_ETA_CC)
++
++$(B)/eta/%.o: $(ETA_DIR)/%.m
++	$(DO_ETA_OBJC)
++
+ $(B)/$(BASEGAME)/cgame/bg_%.o: $(GDIR)/bg_%.c
+ 	$(DO_CGAME_CC)
+ 
+diff --git a/MP/code/client/cl_cin.c b/MP/code/client/cl_cin.c
+index 2f91a9b4..b599651e 100644
+--- a/MP/code/client/cl_cin.c
++++ b/MP/code/client/cl_cin.c
+@@ -1690,6 +1690,16 @@ void CL_PlayCinematic_f( void ) {
+ }
+ 
+ 
++#ifdef FEATURE_ACCESSIBILITY
++/* [Accessibility]: how long the full-screen movie has played, -1 none. */
++int CIN_AccessibilityElapsed( void ) {
++	if ( CL_handle < 0 || CL_handle >= MAX_VIDEO_HANDLES || cinTable[CL_handle].status != FMV_PLAY ) {
++		return -1;
++	}
++	return CL_ScaledMilliseconds() - cinTable[CL_handle].startTime;
++}
++#endif
++
+ void SCR_DrawCinematic( void ) {
+ 	if ( CL_handle >= 0 && CL_handle < MAX_VIDEO_HANDLES ) {
+ 		CIN_DrawCinematic( CL_handle );
+diff --git a/MP/code/client/cl_input.c b/MP/code/client/cl_input.c
+index de2ab82e..16df34cc 100644
+--- a/MP/code/client/cl_input.c
++++ b/MP/code/client/cl_input.c
+@@ -193,8 +193,57 @@ float CL_KeyState( kbutton_t *key ) {
+ 
+ void IN_UpDown( void ) {IN_KeyDown( &kb[KB_UP] );}
+ void IN_UpUp( void ) {IN_KeyUp( &kb[KB_UP] );}
++#ifdef FEATURE_ACCESSIBILITY
++/*
++ * [Accessibility]: the crouch key, pressed once to crouch and again to
++ * stand, when the Accessibility setting eta_crouchToggle is on. The
++ * tester, with one hand on the keys that move and one on those that say,
++ * could not hold it, and wanted the game's own Controls left as they
++ * were: C stays on +movedown, and only a real key's press is taken as
++ * the toggle. The mode's own crouches, on made-up key numbers past
++ * MAX_KEYS, still hold only while held. The toggle is a made-up key of
++ * its own, held down in the button until the next press - or until the
++ * cgame lets it go, at death or a cutscene.
++ */
++#define ETA_CROUCH_TOGGLE_KEY 980
++
++static qboolean IN_CrouchToggleKey( void ) {
++	int k;
++
++	if ( Cmd_Argc() < 2 || !Cvar_VariableIntegerValue( "eta_crouchToggle" ) ) {
++		return qfalse;
++	}
++	k = atoi( Cmd_Argv( 1 ) );
++	return (qboolean)( k > 0 && k < MAX_KEYS );
++}
++
++void IN_DownDown( void ) {
++	if ( IN_CrouchToggleKey() ) {
++		qboolean held = (qboolean)( kb[KB_DOWN].down[0] == ETA_CROUCH_TOGGLE_KEY
++									|| kb[KB_DOWN].down[1] == ETA_CROUCH_TOGGLE_KEY );
++		char time[16];
++
++		Q_strncpyz( time, Cmd_Argv( 2 ), sizeof( time ) );
++		Cmd_TokenizeString( va( "%cmovedown %d %s", held ? '-' : '+', ETA_CROUCH_TOGGLE_KEY, time ) );
++		if ( held ) {
++			IN_KeyUp( &kb[KB_DOWN] );
++		} else {
++			IN_KeyDown( &kb[KB_DOWN] );
++		}
++		return;
++	}
++	IN_KeyDown( &kb[KB_DOWN] );
++}
++void IN_DownUp( void ) {
++	if ( IN_CrouchToggleKey() ) {
++		return;
++	}
++	IN_KeyUp( &kb[KB_DOWN] );
++}
++#else
+ void IN_DownDown( void ) {IN_KeyDown( &kb[KB_DOWN] );}
+ void IN_DownUp( void ) {IN_KeyUp( &kb[KB_DOWN] );}
++#endif
+ void IN_LeftDown( void ) {IN_KeyDown( &kb[KB_LEFT] );}
+ void IN_LeftUp( void ) {IN_KeyUp( &kb[KB_LEFT] );}
+ void IN_RightDown( void ) {IN_KeyDown( &kb[KB_RIGHT] );}
+diff --git a/MP/code/client/cl_keys.c b/MP/code/client/cl_keys.c
+index aae90efc..edcfc0bb 100644
+--- a/MP/code/client/cl_keys.c
++++ b/MP/code/client/cl_keys.c
+@@ -2330,6 +2330,15 @@ void CL_KeyDownEvent( int key, unsigned time )
+ 		} else if ( !UI_checkKeyExec( key ) ) {
+ 			bypassMenu = qtrue;
+ 		}
++#ifdef FEATURE_ACCESSIBILITY
++		/* [Accessibility]: the team screen passes the keys on to the
++		   match, so its buttons were out of the keyboard's reach: the
++		   arrows, Tab and Enter stay the menu's. */
++		if ( key == K_UPARROW || key == K_DOWNARROW || key == K_LEFTARROW || key == K_RIGHTARROW
++			 || key == K_TAB || key == K_ENTER || key == K_KP_ENTER ) {
++			bypassMenu = qfalse;
++		}
++#endif
+ 	}
+ 
+ 	// send the bound action
+diff --git a/MP/code/qcommon/common.c b/MP/code/qcommon/common.c
+index f0b00b12..b6eb0dfb 100644
+--- a/MP/code/qcommon/common.c
++++ b/MP/code/qcommon/common.c
+@@ -2812,7 +2812,14 @@ void Com_Init( char *commandLine ) {
+ 	com_maxfps = Cvar_Get( "com_maxfps", "76", CVAR_ARCHIVE | CVAR_LATCH );
+ 	com_blood = Cvar_Get( "com_blood", "1", CVAR_ARCHIVE );
+ 
++#ifdef FEATURE_ACCESSIBILITY
++	/* Kept, and written as it goes: the game's console, in qconsole.log
++	   in the game's own folder, for when it stops - the tester has no
++	   other way to see what it said. A new one each time it starts. */
++	com_logfile = Cvar_Get( "logfile", "2", CVAR_TEMP );
++#else
+ 	com_logfile = Cvar_Get( "logfile", "0", CVAR_TEMP );
++#endif
+ 
+ 	com_timescale = Cvar_Get( "timescale", "1", CVAR_CHEAT | CVAR_SYSTEMINFO );
+ 	com_fixedtime = Cvar_Get( "fixedtime", "0", CVAR_CHEAT );
+diff --git a/MP/code/sys/sys_main.c b/MP/code/sys/sys_main.c
+index 18589062..6c7d4c79 100644
+--- a/MP/code/sys/sys_main.c
++++ b/MP/code/sys/sys_main.c
+@@ -20,6 +20,9 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
+ ===========================================================================
+ */
+ 
++#if defined( FEATURE_ACCESSIBILITY ) && defined( __linux__ ) && !defined( _GNU_SOURCE )
++#define _GNU_SOURCE   /* dladdr, for where a crash happened */
++#endif
+ #include <signal.h>
+ #include <stdlib.h>
+ #include <limits.h>
+@@ -30,6 +33,10 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
+ #include <string.h>
+ #include <ctype.h>
+ #include <errno.h>
++#if defined( FEATURE_ACCESSIBILITY ) && ( defined( __APPLE__ ) || defined( __linux__ ) )
++#include <execinfo.h>
++#include <dlfcn.h>
++#endif
+ 
+ #ifndef DEDICATED
+ #ifdef USE_LOCAL_HEADERS
+@@ -255,6 +262,14 @@ Sys_InitPIDFile
+ */
+ void Sys_InitPIDFile( const char *gamedir ) {
+ 	if( Sys_WritePIDFile( gamedir ) ) {
++#if defined( FEATURE_ACCESSIBILITY ) && !defined( DEDICATED )
++		/* Not after a crash or a force quit either: the question is a
++		   window that a screen reader player may never find - on the Mac
++		   it can open behind everything, and the game then waits on it,
++		   seeming not to start at all. The game starts as it is. */
++		Com_Printf( "The game did not exit properly last time; starting as usual.\n" );
++		return;
++#endif
+ #ifndef DEDICATED
+ 		char message[1024];
+ 		char modName[MAX_OSPATH];
+@@ -667,6 +682,31 @@ void Sys_SigHandler( int signal )
+ 	else
+ 	{
+ 		signalcaught = qtrue;
++#if defined( FEATURE_ACCESSIBILITY ) && ( defined( __APPLE__ ) || defined( __linux__ ) )
++		/* A crash caught here closes the game quietly, and the Mac keeps
++		   no report of it: the tester, knifing the forest's tower guard,
++		   was put back on the desktop with nothing said and nothing to
++		   send. Where it happened goes into qconsole.log first. */
++		if ( signal != SIGTERM && signal != SIGINT ) {
++			void *frames[48];
++			int count = backtrace( frames, 48 ), f;
++
++			Com_Printf( "^1Crash: signal %d. Where, innermost first:\n", signal );
++			for ( f = 0; f < count; f++ ) {
++				Dl_info where;
++
++				if ( dladdr( frames[f], &where ) && where.dli_fname ) {
++					const char *file = strrchr( where.dli_fname, '/' );
++
++					Com_Printf( "  %s +0x%lx %s\n", file ? file + 1 : where.dli_fname,
++								(unsigned long)( (char *)frames[f] - (char *)where.dli_fbase ),
++								where.dli_sname ? where.dli_sname : "" );
++				} else {
++					Com_Printf( "  %p\n", frames[f] );
++				}
++			}
++		}
++#endif
+ 		VM_Forced_Unload_Start();
+ #ifndef DEDICATED
+ 		CL_Shutdown(va("Received signal %d", signal), qtrue, qtrue);
+diff --git a/MP/code/ui/ui_local.h b/MP/code/ui/ui_local.h
+index bb3b9164..866999fa 100644
+--- a/MP/code/ui/ui_local.h
++++ b/MP/code/ui/ui_local.h
+@@ -372,6 +372,13 @@ extern sfxHandle_t  MenuField_Key( menufield_s* m, int* key );
+ // ui_main.c
+ //
+ void            UI_Report( void );
++
++#ifdef FEATURE_ACCESSIBILITY
++// [Accessibility]: offers the mod's keys, skipping any generation the player
++// has already been offered; and answers the mod's commands in the menus.
++void UI_AccessibilityInstallBinds( void );
++qboolean UI_AccessibilityCommand( const char *cmd );
++#endif
+ void            UI_Load( void );
+ void            UI_LoadMenus( const char *menuFile, qboolean reset );
+ void            _UI_SetActiveMenu( uiMenuCommand_t menu );
+diff --git a/MP/code/ui/ui_main.c b/MP/code/ui/ui_main.c
+index c82a7af8..4a8db671 100644
+--- a/MP/code/ui/ui_main.c
++++ b/MP/code/ui/ui_main.c
+@@ -264,6 +264,21 @@ vmCvar_t ui_initialized;
+ vmCvar_t ui_teamArenaFirstRun;
+ 
+ void _UI_Init( qboolean );
++
++#ifdef FEATURE_ACCESSIBILITY
++#include "core/accessibility_runtime.h"
++#include "menu/menu_narrator.h"
++#include "speech/speech_manager.h"
++
++extern qboolean g_waitingForKey;
++extern qboolean g_editingField;
++static void UI_AccessibilityConsoleFrame( void );
++static void UI_AccessibilityMenuOpened( menuDef_t *menu );
++static const char *UI_AccessibilityFeederRow( int feederID, int index );
++static const char *UI_AccessibilityOwnerDraw( int ownerDraw, qboolean label );
++static qboolean UI_AccessibilityKey( int key );
++static void UI_AccessibilityMenus( void );
++#endif
+ void _UI_Shutdown( void );
+ void _UI_KeyEvent( int key, qboolean down );
+ void _UI_MouseEvent( int dx, int dy );
+@@ -1054,6 +1069,10 @@ void _UI_Refresh( int realtime ) {
+ 
+ 	UI_UpdateCvars();
+ 
++#ifdef FEATURE_ACCESSIBILITY
++	UI_AccessibilityConsoleFrame();
++#endif
++
+ 	if ( Menu_Count() > 0 ) {
+ 		// paint all the menus
+ 		Menu_PaintAll();
+@@ -1088,6 +1107,11 @@ _UI_Shutdown
+ */
+ void _UI_Shutdown( void ) {
+ 	trap_LAN_SaveCachedServers();
++
++#ifdef FEATURE_ACCESSIBILITY
++	ETA_MenuNarrator_Shutdown();
++	ETA_AccessibilityRuntime_Shutdown();
++#endif
+ }
+ 
+ char *defaultMenu = NULL;
+@@ -1438,6 +1462,10 @@ void UI_LoadMenus( const char *menuFile, qboolean reset ) {
+ 	Com_DPrintf( "UI menu load time = %d milli seconds\n", trap_Milliseconds() - start );
+ 
+ 	trap_PC_FreeSource( handle );
++
++#ifdef FEATURE_ACCESSIBILITY
++	UI_AccessibilityMenus();
++#endif
+ }
+ 
+ void UI_Load( void ) {
+@@ -3364,12 +3392,22 @@ static qboolean UI_OwnerDrawHandleKey( int ownerDraw, int flags, float *special,
+ 	case UI_REDTEAM5:
+ 		UI_TeamMember_HandleKey( flags, special, key, qfalse, ownerDraw - UI_REDTEAM1 + 1 );
+ 		break;
++#ifdef FEATURE_ACCESSIBILITY
++	/* [Accessibility]: whether the key changed them, as the game type
++	   says: Right changed the source and then moved on as well, and the
++	   new source was never said. */
++	case UI_NETSOURCE:
++		return UI_NetSource_HandleKey( flags, special, key );
++	case UI_NETFILTER:
++		return UI_NetFilter_HandleKey( flags, special, key );
++#else
+ 	case UI_NETSOURCE:
+ 		UI_NetSource_HandleKey( flags, special, key );
+ 		break;
+ 	case UI_NETFILTER:
+ 		UI_NetFilter_HandleKey( flags, special, key );
+ 		break;
++#endif
+ 	case UI_OPPONENT_NAME:
+ 		UI_OpponentName_HandleKey( flags, special, key );
+ 		break;
+@@ -4301,6 +4339,23 @@ void WM_PickItem( int selectionType, int itemIndex ) {
+ 	}
+ 
+ 	WM_setWeaponPics();
++
++#ifdef FEATURE_ACCESSIBILITY
++	/* [Accessibility]: what was picked, and what comes next: the screen
++	   shows it as a picture and a name in a corner, and the next row of
++	   choices took the place of the last without a word. */
++	if ( selectionType == WM_SELECT_TEAM ) {
++		const char *team = UI_Cvar_VariableString( "ui_team" );
++
++		ETA_MenuNarrator_OnConfirmDialogShown( itemIndex == WM_SPECTATOR ? "Spectator"
++											   : va( "%s. Choose a class", team ) );
++	} else if ( selectionType == WM_SELECT_CLASS && itemIndex != WM_START_SELECT ) {
++		ETA_MenuNarrator_OnConfirmDialogShown( va( "%s. Choose a weapon, or Spawning to join the fight",
++												   UI_Cvar_VariableString( "ui_class" ) ) );
++	} else if ( selectionType == WM_SELECT_WEAPON && itemIndex != WM_START_SELECT ) {
++		ETA_MenuNarrator_OnConfirmDialogShown( UI_Cvar_VariableString( "ui_weapon" ) );
++	}
++#endif
+ }
+ 
+ void WM_LimboChat( void ) {
+@@ -7095,6 +7150,17 @@ void _UI_Init( qboolean inGameLoad ) {
+ 	// init Yes/No once for cl_language -> server browser (punkbuster)
+ 	Q_strncpyz( translated_yes, DC->translateString( "Yes" ), sizeof( translated_yes ) );
+ 	Q_strncpyz( translated_no, DC->translateString( "No" ), sizeof( translated_no ) );
++
++#ifdef FEATURE_ACCESSIBILITY
++	/* Without this the menus narrate into a void: the speech backends do
++	   nothing until their Init has found a screen reader or a voice. */
++	ETA_AccessibilityRuntime_Init();
++	ETA_MenuNarrator_Init();
++	UI_AccessibilityInstallBinds();
++	ETA_FeederRowText = UI_AccessibilityFeederRow;
++	ETA_MenuOpened = UI_AccessibilityMenuOpened;
++	ETA_OwnerDrawText = UI_AccessibilityOwnerDraw;
++#endif
+ }
+ 
+ 
+@@ -7108,6 +7174,11 @@ void _UI_KeyEvent( int key, qboolean down ) {
+ 
+ 	if ( Menu_Count() > 0 ) {
+ 		menuDef_t *menu = Menu_GetFocused();
++#ifdef FEATURE_ACCESSIBILITY
++		if ( down && UI_AccessibilityKey( key ) ) {
++			return;
++		}
++#endif
+ 		if ( menu ) {
+ 			if ( trap_Cvar_VariableValue( "cl_bypassMouseInput" ) ) {
+ 				bypassKeyClear = qtrue;
+@@ -7986,3 +8057,371 @@ static void UI_StartServerRefresh( qboolean full, qboolean force ) {
+ 	}
+ }
+ // -NERVE - SMF
++
++#ifdef FEATURE_ACCESSIBILITY
++/*
++ * [Accessibility]: what the multiplayer menus say beyond the controls
++ * themselves, as the campaign's do (SP ui_main.c).
++ */
++
++/* Said over whatever was being said: where the player is, or an answer. */
++static void UI_AccessibilitySay( const char *text ) {
++	ETA_MenuNarrator_OnConfirmDialogShown( text );
++}
++
++/*
++ * The menus by what they are, said as each opens: on screen the title
++ * is a picture, and a menu that opened in silence left the player not
++ * knowing the key had done anything.
++ */
++static const struct {
++	const char *menu;
++	const char *name;
++	qboolean    read;       /* a page of reading: its words said too */
++} eta_menus[] = {
++	{ "main",                   "Main menu",                       qfalse },
++	{ "multi_menu",             "Multiplayer",                     qfalse },
++	{ "joinserver",             "Join a server. The list of servers", qfalse },
++	{ "createserver",           "Host a game",                     qfalse },
++	{ "multi_setup",            "Multiplayer setup: your name and settings", qfalse },
++	{ "setup_menu",             "Options",                         qfalse },
++	{ "options_menu",           "Game options",                    qfalse },
++	{ "ingame_options",         "Game options",                    qfalse },
++	{ "control_menu",           "Controls",                        qfalse },
++	{ "ingame_controls",        "Controls",                        qfalse },
++	{ "system_menu",            "System",                          qfalse },
++	{ "ingame_system",          "System",                          qfalse },
++	{ "mods_menu",              "Mods",                            qfalse },
++	{ "default_menu",           "Reset to defaults",               qfalse },
++	{ "cdkey_menu",             "CD key",                          qfalse },
++	{ "single_player_menu",     "Single player",                   qfalse },
++	{ "ingame",                 "In-game menu",                    qfalse },
++	{ "ingame_leave",           "Leave the game",                  qfalse },
++	{ "ingame_callvote",        "Call a vote",                     qfalse },
++	{ "wm_limboView",           "Choose your team, class and weapon", qfalse },
++	{ "wm_pickteam",            "Choose a team",                   qfalse },
++	{ "wm_pickplayer",          "Choose a player",                 qfalse },
++	{ "wm_quickmessage",        "Quick message",                   qfalse },
++	{ "wm_quickmessageAlt",     "Quick message",                   qfalse },
++	{ "credit",                 "Credits",                         qtrue  },
++	{ "quitCredit",             "Credits",                         qtrue  },
++	{ "Connect",                "Connecting",                      qfalse },
++};
++
++/*
++ * The arrows go through a menu's buttons in the order its file lists
++ * them, and the main menu lists MULTIPLAYER after OPTIONS though it is
++ * drawn second, after SINGLE PLAYER: Right went from one end of the row
++ * to the other and back. The main menu's buttons are put in the order
++ * they are drawn, left to right; its pictures keep their places.
++ */
++/*
++ * A screen's row of tabs put onto each of its pages, as the campaign's
++ * Options have them: the Multiplayer screen's JOIN SERVER, MULTIPLAYER
++ * SETUP and CREATE SERVER are a menu of their own under the page, and the
++ * page has the keyboard, so the arrows never reached them. Each page gets
++ * the row after its own controls: Down past the last, or Up from the
++ * first, comes to them. Drawn clear and out of the way, the row itself
++ * being where they are seen.
++ */
++static void UI_AccessibilitySectionsOnto( const char *row, const char **pages, int pageCount,
++										  const char **tabs, int tabCount ) {
++	menuDef_t *setup = Menus_FindByName( row );
++	int p, t;
++
++	if ( !setup ) {
++		return;
++	}
++	for ( p = 0; p < pageCount; p++ ) {
++		menuDef_t *page = Menus_FindByName( pages[p] );
++
++		if ( !page ) {
++			continue;
++		}
++		for ( t = 0; t < tabCount && page->itemCount < MAX_MENUITEMS; t++ ) {
++			itemDef_t *tab = Menu_FindItemByName( setup, tabs[t] ), *copy;
++
++			if ( !tab || Menu_FindItemByName( page, va( "eta_section_%s", tabs[t] ) ) ) {
++				continue;
++			}
++			copy = UI_Alloc( sizeof( itemDef_t ) );
++			memcpy( copy, tab, sizeof( itemDef_t ) );
++			copy->parent = page;
++			copy->window.name = String_Alloc( va( "eta_section_%s", tabs[t] ) );
++			copy->window.flags &= ~( WINDOW_HASFOCUS | WINDOW_MOUSEOVER );
++			copy->window.foreColor[3] = 0.0f;
++			copy->window.backColor[3] = 0.0f;
++			copy->window.rect.x = copy->window.rect.y = 0.0f;
++			copy->window.rect.w = copy->window.rect.h = 1.0f;
++			copy->window.rectClient = copy->window.rect;
++			copy->mouseEnter = copy->mouseExit = NULL;
++			/* JOIN SERVER is a text, which only the pointer can focus. */
++			if ( copy->type == ITEM_TYPE_TEXT ) {
++				copy->type = ITEM_TYPE_BUTTON;
++			}
++			page->items[page->itemCount++] = copy;
++		}
++	}
++}
++
++static void UI_AccessibilityMenus( void ) {
++	static const char *multiPages[] = { "joinserver", "multi_setup", "createserver" };
++	static const char *multiTabs[] = { "Join_Server", "Multi_Setup", "create_server" };
++	menuDef_t *menu = Menus_FindByName( "main" );
++	int slots[MAX_MENUITEMS], count = 0, i, j;
++
++	UI_AccessibilitySectionsOnto( "multi_menu", multiPages, ARRAY_LEN( multiPages ), multiTabs, ARRAY_LEN( multiTabs ) );
++	if ( !menu ) {
++		return;
++	}
++	for ( i = 0; i < menu->itemCount; i++ ) {
++		itemDef_t *item = menu->items[i];
++
++		if ( item->type == ITEM_TYPE_BUTTON && !( item->window.flags & WINDOW_DECORATION ) && item->action ) {
++			slots[count++] = i;
++		}
++	}
++	for ( i = 1; i < count; i++ ) {
++		for ( j = i; j > 0; j-- ) {
++			itemDef_t *a = menu->items[slots[j - 1]], *b = menu->items[slots[j]];
++
++			if ( a->window.rect.x <= b->window.rect.x ) {
++				break;
++			}
++			menu->items[slots[j - 1]] = b;
++			menu->items[slots[j]] = a;
++		}
++	}
++}
++
++static void UI_AccessibilityMenuOpened( menuDef_t *menu ) {
++	char text[4096];
++	const char *name = menu->window.name;
++	int i;
++
++	if ( !name ) {
++		return;
++	}
++
++	if ( menu->window.flags & WINDOW_POPUP ) {
++		/* A popup is a question or a message: all of it is said. */
++		if ( ETA_MenuScreenText( menu, text, sizeof( text ) ) ) {
++			UI_AccessibilitySay( text );
++		}
++		return;
++	}
++
++	for ( i = 0; i < (int)ARRAY_LEN( eta_menus ); i++ ) {
++		if ( !Q_stricmp( name, eta_menus[i].menu ) ) {
++			if ( eta_menus[i].read && ETA_MenuScreenText( menu, text, sizeof( text ) ) ) {
++				ETA_Speech_SayLong( va( "%s. %s", eta_menus[i].name, text ) );
++			} else {
++				UI_AccessibilitySay( eta_menus[i].name );
++			}
++			return;
++		}
++	}
++}
++
++/* The read key: everything the screen on top shows in words. */
++static void UI_AccessibilityReadScreen( void ) {
++	char text[4096];
++	menuDef_t *menu = Menu_GetFocused();
++
++	if ( !menu ) {
++		return;
++	}
++	if ( !ETA_MenuScreenText( menu, text, sizeof( text ) ) ) {
++		UI_AccessibilitySay( "Nothing to read here" );
++		return;
++	}
++	ETA_Speech_Stop();
++	ETA_Speech_SayLong( text );
++}
++
++/*
++ * A server, as said when the list is on it: its name, the map, how full
++ * it is and its ping, in words rather than the columns' bare numbers.
++ * The other lists are read column by column (ui_shared.c).
++ */
++static const char *UI_AccessibilityFeederRow( int feederID, int index ) {
++	static char row[512];
++	char info[MAX_STRING_CHARS], name[256];
++	int ping, clients, max;
++
++	/* The team screen's weapons are pictures alone: said by name. */
++	if ( feederID == FEEDER_SOLDIERWEAP || feederID == FEEDER_LIEUTWEAP ) {
++		int i, count, flag = feederID == FEEDER_SOLDIERWEAP ? PT_RIFLE : PT_LIGHTONLY;
++
++		for ( i = 0, count = 0; weaponTypes[i].name; i++ ) {
++			if ( weaponTypes[i].flags & flag ) {
++				count++;
++			}
++			if ( count == index + 1 ) {
++				Q_strncpyz( row, UI_TranslateString( weaponTypes[i].desc ), sizeof( row ) );
++				return row;
++			}
++		}
++		return NULL;
++	}
++	if ( feederID != FEEDER_SERVERS || index < 0 || index >= uiInfo.serverStatus.numDisplayServers ) {
++		return NULL;
++	}
++	info[0] = '\0';
++	trap_LAN_GetServerInfo( UI_SourceForLAN(), uiInfo.serverStatus.displayServers[index], info, sizeof( info ) );
++	ping = atoi( Info_ValueForKey( info, "ping" ) );
++	clients = atoi( Info_ValueForKey( info, "clients" ) );
++	max = atoi( Info_ValueForKey( info, "sv_maxclients" ) );
++	Q_strncpyz( name, Info_ValueForKey( info, "hostname" ), sizeof( name ) );
++	Q_CleanStr( name );
++	if ( !name[0] ) {
++		Q_strncpyz( name, Info_ValueForKey( info, "addr" ), sizeof( name ) );
++	}
++	Com_sprintf( row, sizeof( row ), "%s, %s, %d of %d players, %s",
++				 name, Info_ValueForKey( info, "mapname" ), clients, max,
++				 ping > 0 ? va( "ping %d", ping ) : "ping not known yet" );
++	return row;
++}
++
++/*
++ * The switches the game draws itself, which have no words of their own
++ * for the narrator: what each is, and what it shows now.
++ */
++static const char *UI_AccessibilityOwnerDraw( int ownerDraw, qboolean label ) {
++	static char value[256];
++
++	switch ( ownerDraw ) {
++	case UI_NETSOURCE:
++		if ( label ) {
++			return "Source";
++		}
++		return netSources[( ui_netSource.integer >= 0 && ui_netSource.integer < numNetSources ) ? ui_netSource.integer : 0];
++	case UI_JOINGAMETYPE:
++		if ( label ) {
++			return "Game type";
++		}
++		if ( ui_joinGameType.integer < 0 || ui_joinGameType.integer >= uiInfo.numJoinGameTypes ) {
++			return NULL;
++		}
++		Q_strncpyz( value, UI_TranslateString( uiInfo.joinGameTypes[ui_joinGameType.integer].gameType ), sizeof( value ) );
++		return value;
++	case UI_NETGAMETYPE:
++		if ( label ) {
++			return "Game type";
++		}
++		if ( ui_netGameType.integer < 0 || ui_netGameType.integer >= uiInfo.numGameTypes ) {
++			return NULL;
++		}
++		Q_strncpyz( value, uiInfo.gameTypes[ui_netGameType.integer].gameType, sizeof( value ) );
++		return value;
++	case UI_NETFILTER:
++		if ( label ) {
++			return "Filter";
++		}
++		return serverFilters[( ui_serverFilterType.integer >= 0 && ui_serverFilterType.integer < numServerFilters )
++							 ? ui_serverFilterType.integer : 0].description;
++	default:
++		return NULL;
++	}
++}
++
++/*
++ * The keys the accessibility commands need, offered once if the player
++ * has not already spoken for them: a key already bound is left alone,
++ * and eta_bindsInstalled, archived, records the newest generation
++ * offered. F6, F7 and F8 are free in the stock multiplayer config.
++ */
++void UI_AccessibilityInstallBinds( void ) {
++	static const struct {
++		int key;
++		const char  *command;
++		int generation;
++	} binds[] = {
++		{ K_F6, "accessibilityRepeat",     1 },
++		{ K_F7, "accessibilityReadScreen", 1 },
++		{ K_F8, "accessibilityStopSpeech", 1 },
++	};
++	vmCvar_t installed;
++	int i, newest = 0;
++
++	trap_Cvar_Register( &installed, "eta_bindsInstalled", "0", CVAR_ARCHIVE );
++	for ( i = 0; i < (int)ARRAY_LEN( binds ); i++ ) {
++		char current[MAX_STRING_CHARS];
++
++		if ( binds[i].generation > newest ) {
++			newest = binds[i].generation;
++		}
++		if ( binds[i].generation <= installed.integer ) {
++			continue;
++		}
++		current[0] = '\0';
++		trap_Key_GetBindingBuf( binds[i].key, current, sizeof( current ) );
++		if ( !current[0] ) {
++			trap_Key_SetBinding( binds[i].key, binds[i].command );
++		}
++	}
++	if ( newest > installed.integer ) {
++		trap_Cvar_Set( "eta_bindsInstalled", va( "%i", newest ) );
++	}
++	Controls_GetConfig();
++}
++
++/* The accessibility commands the ui answers, by name; qtrue if it did. */
++qboolean UI_AccessibilityCommand( const char *cmd ) {
++	if ( !Q_stricmp( cmd, "accessibilityRepeat" ) || !Q_stricmp( cmd, "accessibilityRepeatMenu" ) ) {
++		ETA_MenuNarrator_RepeatCurrentItem();
++		return qtrue;
++	}
++	if ( !Q_stricmp( cmd, "accessibilityStopSpeech" ) || !Q_stricmp( cmd, "accessibilityStopSpeechMenu" ) ) {
++		ETA_MenuNarrator_Stop();
++		return qtrue;
++	}
++	if ( !Q_stricmp( cmd, "accessibilityReadScreen" ) || !Q_stricmp( cmd, "accessibilityReadScreenMenu" ) ) {
++		UI_AccessibilityReadScreen();
++		return qtrue;
++	}
++	if ( !Q_stricmp( cmd, "accessibilityInstallBinds" ) ) {
++		UI_AccessibilityInstallBinds();
++		return qtrue;
++	}
++	return qfalse;
++}
++
++/*
++ * The mod's own keys, while a menu has the keyboard. The menus take
++ * every key and run no binds, so F6 and the rest only reach the commands
++ * through here. The key's own bind decides.
++ */
++static qboolean UI_AccessibilityKey( int key ) {
++	char bind[MAX_STRING_CHARS];
++
++	if ( g_waitingForKey || g_editingField ) {
++		return qfalse;
++	}
++	bind[0] = '\0';
++	trap_Key_GetBindingBuf( key, bind, sizeof( bind ) );
++	if ( !bind[0] ) {
++		return qfalse;
++	}
++	return UI_AccessibilityCommand( bind );
++}
++
++/* Says when the console opens or closes over the menus. Only before a
++   game: in one, the cgame's own speech covers it. */
++static void UI_AccessibilityConsoleFrame( void ) {
++	static qboolean wasOpen;
++	uiClientState_t cstate;
++	qboolean open = ( trap_Key_GetCatcher() & KEYCATCH_CONSOLE ) ? qtrue : qfalse;
++
++	trap_GetClientState( &cstate );
++	if ( cstate.connState == CA_ACTIVE ) {
++		wasOpen = open;
++		return;
++	}
++	if ( open == wasOpen ) {
++		return;
++	}
++	wasOpen = open;
++	UI_AccessibilitySay( open ? "Console open. The same key closes it" : "Console closed" );
++}
++#endif
+diff --git a/MP/code/ui/ui_shared.c b/MP/code/ui/ui_shared.c
+index 967c1697..a4db9dd8 100644
+--- a/MP/code/ui/ui_shared.c
++++ b/MP/code/ui/ui_shared.c
+@@ -31,6 +31,12 @@ If you have questions concerning this license or the applicable additional terms
+ 
+ #include "ui_shared.h"
+ 
++#ifdef FEATURE_ACCESSIBILITY
++#include "core/runtime_guard.h"
++#include "menu/menu_narrator.h"
++#include "speech/speech_manager.h"
++#endif
++
+ #define SCROLL_TIME_START                   500
+ #define SCROLL_TIME_ADJUST              150
+ #define SCROLL_TIME_ADJUSTOFFSET    40
+@@ -1759,6 +1765,769 @@ qboolean Item_EnableShowViaCvar( itemDef_t *item, int flag ) {
+ 
+ 
+ // will optionaly set focus to this item
++#ifdef FEATURE_ACCESSIBILITY
++/*
++ * [Accessibility]: what the menus say, worked out from the controls
++ * themselves. Ported from the mod's No Quarter menus, which share this
++ * file's ancestry, where every rule here was asked for by a tester
++ * playing without sight.
++ */
++
++/* Defined further down, beside the drawing that uses them too. */
++const char *Item_Multi_Setting( itemDef_t *item );
++char *BindingFromName( const char *cvar );
++extern char g_nameBind1[32];
++qboolean Item_EnableShowViaCvar( itemDef_t *item, int flag );
++
++/*
++ * The name to speak for one character, for the few where the character
++ * itself says nothing useful out loud. A space spoken as " " is silence,
++ * which sounds the same as the key not having registered.
++ */
++static const char *ETA_SpokenPunctuation( char c ) {
++	switch ( c ) {
++	case ' ':  return "space";
++	case '.':  return "dot";
++	case '-':  return "dash";
++	case '_':  return "underscore";
++	case ':':  return "colon";
++	case '/':  return "slash";
++	case '\\': return "backslash";
++	case '@':  return "at";
++	default:   return NULL;
++	}
++}
++
++/* One character of a field, as said. The menus here hold one byte per
++   character, so the index is the byte. */
++static qboolean ETA_CharacterAt( const char *text, int index, char *out, size_t size ) {
++	const char *named;
++
++	out[0] = '\0';
++
++	if ( !text || index < 0 || index >= (int)strlen( text ) || size < 2 ) {
++		return qfalse;
++	}
++
++	named = ETA_SpokenPunctuation( text[index] );
++	if ( named ) {
++		Q_strncpyz( out, named, size );
++	} else {
++		out[0] = text[index];
++		out[1] = '\0';
++	}
++	return qtrue;
++}
++
++#define ETA_TEXTFIELD( type ) ( ( type ) == ITEM_TYPE_EDITFIELD || ( type ) == ITEM_TYPE_NUMERICFIELD )
++
++/* The text a field is holding right now. These menus edit the cvar
++   itself as the player types, so reading it is always current. */
++static void ETA_TextFieldValue( itemDef_t *item, char *out, size_t size ) {
++	out[0] = '\0';
++
++	if ( !item || !item->cvar ) {
++		return;
++	}
++
++	DC->getCVarString( item->cvar, out, size );
++}
++
++/*
++ * Which key or keys a control is on, said out loud: the string the
++ * screen draws beside the label, so the two cannot disagree.
++ */
++/* A key as said: "Page Down", not the "PGDN" the screen shows, which a
++   screen reader spells out letter by letter. */
++static const char *ETA_SpokenKey( int keynum ) {
++	static const struct {
++		const char *key;
++		const char *spoken;
++	} names[] = {
++		{ "PGDN", "Page Down" }, { "PGUP", "Page Up" }, { "DEL", "Delete" }, { "INS", "Insert" },
++		{ "HOME", "Home" }, { "END", "End" }, { "UPARROW", "Up arrow" }, { "DOWNARROW", "Down arrow" },
++		{ "LEFTARROW", "Left arrow" }, { "RIGHTARROW", "Right arrow" }, { "SPACE", "Space" },
++		{ "CTRL", "Control" }, { "ALT", "Alt" }, { "SHIFT", "Shift" }, { "ENTER", "Enter" },
++		{ "TAB", "Tab" }, { "BACKSPACE", "Backspace" }, { "ESCAPE", "Escape" }, { "PAUSE", "Pause" },
++		{ "CAPSLOCK", "Caps Lock" }, { "COMMAND", "Command" },
++		{ "MOUSE1", "Left mouse button" }, { "MOUSE2", "Right mouse button" },
++		{ "MOUSE3", "Middle mouse button" }, { "MOUSE4", "Mouse button 4" }, { "MOUSE5", "Mouse button 5" },
++		{ "MWHEELUP", "Mouse wheel up" }, { "MWHEELDOWN", "Mouse wheel down" },
++		{ "KP_HOME", "Keypad 7" }, { "KP_UPARROW", "Keypad 8" }, { "KP_PGUP", "Keypad 9" },
++		{ "KP_LEFTARROW", "Keypad 4" }, { "KP_5", "Keypad 5" }, { "KP_RIGHTARROW", "Keypad 6" },
++		{ "KP_END", "Keypad 1" }, { "KP_DOWNARROW", "Keypad 2" }, { "KP_PGDN", "Keypad 3" },
++		{ "KP_INS", "Keypad 0" }, { "KP_DEL", "Keypad period" }, { "KP_ENTER", "Keypad Enter" },
++		{ "KP_SLASH", "Keypad slash" }, { "KP_MINUS", "Keypad minus" }, { "KP_PLUS", "Keypad plus" },
++		{ "KP_STAR", "Keypad star" }, { "SEMICOLON", "Semicolon" },
++		{ "\\", "Backslash" }, { "/", "Slash" }, { "=", "Equals" }, { "-", "Minus" },
++		{ ",", "Comma" }, { ".", "Period" }, { "[", "Left bracket" }, { "]", "Right bracket" },
++		{ "'", "Apostrophe" }, { "`", "Grave" }, { ";", "Semicolon" },
++	};
++	static char buf[2][32];
++	static int which;
++	char *out = buf[which ^= 1];
++	int i;
++
++	DC->keynumToStringBuf( keynum, out, 32 );
++	for ( i = 0; i < (int)( sizeof( names ) / sizeof( names[0] ) ); i++ ) {
++		if ( !Q_stricmp( out, names[i].key ) ) {
++			return names[i].spoken;
++		}
++	}
++	if ( out[0] && !out[1] ) {
++		out[0] = (char)toupper( (unsigned char)out[0] );
++	}
++	return out;
++}
++
++static qboolean ETA_BindingKeys( const char *command, int *bind1, int *bind2 );
++
++static const char *ETA_BindingText( itemDef_t *item ) {
++	static char text[96];
++	int bind1, bind2;
++
++	if ( !item->cvar || !ETA_BindingKeys( item->cvar, &bind1, &bind2 ) || bind1 == -1 ) {
++		return "not bound";
++	}
++	Q_strncpyz( text, ETA_SpokenKey( bind1 ), sizeof( text ) );
++	if ( bind2 != -1 ) {
++		Q_strcat( text, sizeof( text ), va( " or %s", ETA_SpokenKey( bind2 ) ) );
++	}
++	return text;
++}
++
++/* Set by the ui module: a fuller line for a row of a list it feeds - a
++   saved game's name, the mission and when it was saved - than the
++   columns on screen give. NULL in the cgame. */
++const char *( *ETA_FeederRowText )( int feederID, int index ) = NULL;
++
++/* What a control is called when spoken: its text, or for a list what it
++   lists. May be NULL. */
++const char *ETA_MenuItem_Label( itemDef_t *item ) {
++	if ( !item ) {
++		return NULL;
++	}
++	/* The Load menu's categories (ui/accessibility_tabs.menu): which one
++	   the list shows now is said with it. */
++	if ( item->window.name && ( !Q_stricmp( item->window.name, "eta_saves_manual" )
++								|| !Q_stricmp( item->window.name, "eta_saves_auto" ) ) ) {
++		qboolean autos = (qboolean)!Q_stricmp( item->window.name, "eta_saves_auto" );
++		qboolean shown = (qboolean)( ( DC->getCVarValue( "ui_savegameListAutosave" ) != 0.0f ) == autos );
++
++		return va( "%s, category%s", autos ? "Autosaves" : "Saved games", shown ? ", showing now" : "" );
++	}
++	/* A switch the game draws itself, with no words of its own: the
++	   server browser's Source. The ui names it (ETA_OwnerDrawText). */
++	if ( item->type == ITEM_TYPE_OWNERDRAW && ETA_OwnerDrawText
++		 && ETA_OwnerDrawText( item->window.ownerDraw, qtrue ) ) {
++		return ETA_OwnerDrawText( item->window.ownerDraw, qtrue );
++	}
++	/* The multiplayer pages' BACK is a blank button over the one their
++	   screen draws: said as a space, it was a silence. */
++	if ( item->text && item->text[0] == ' ' && !item->text[strspn( item->text, " " )]
++		 && item->window.name && !Q_stricmpn( item->window.name, "back", 4 ) ) {
++		return "Back";
++	}
++	if ( item->text && item->text[0] ) {
++		/* Without the colon and the spaces the screen puts between a
++		   label and its value: "Lookup:  , Page Down" read as it is. */
++		static char trimmed[4][ETA_MAX_MENU_TEXT_LENGTH];
++		static int which;
++		char *out = trimmed[which = ( which + 1 ) & 3];
++		int end;
++
++		/* The skill levels, by the game's jokes for them: what each is. */
++		static const struct {
++			const char *name;
++			const char *what;
++		} skills[] = {
++			{ "wimpy", "easiest" }, { "wuss", "easy" }, { "hurt me", "medium" }, { "hurt me plenty", "hard" },
++		};
++		int i;
++
++		Q_strncpyz( out, item->text, ETA_MAX_MENU_TEXT_LENGTH );
++		for ( end = (int)strlen( out ); end > 0 && ( out[end - 1] == ' ' || out[end - 1] == ':' ); end-- ) {
++			out[end - 1] = '\0';
++		}
++		if ( item->parent && ( (menuDef_t*)item->parent )->window.name && item->window.name
++			 && !Q_stricmp( ( (menuDef_t*)item->parent )->window.name, "play_menu" ) ) {
++			for ( i = 0; i < (int)( sizeof( skills ) / sizeof( skills[0] ) ); i++ ) {
++				if ( !Q_stricmp( item->window.name, skills[i].name ) ) {
++					Q_strcat( out, ETA_MAX_MENU_TEXT_LENGTH, va( ", %s", skills[i].what ) );
++				}
++			}
++		}
++		if ( out[0] ) {
++			return out;
++		}
++		return item->text;
++	}
++	/* Buttons the game draws as a picture alone: the notebook's page
++	   corners, and the arrow that starts a mission. */
++	if ( item->window.name ) {
++		static const struct {
++			const char *name;
++			const char *label;
++		} pictures[] = {
++			{ "button_prev", "Previous page" },
++			{ "button_next", "Next page" },
++			{ "but2_alt",    "Begin the mission" },
++			{ "autosave",    "Show autosaves" },
++		};
++		int i;
++
++		for ( i = 0; i < (int)( sizeof( pictures ) / sizeof( pictures[0] ) ); i++ ) {
++			if ( !Q_stricmp( item->window.name, pictures[i].name ) ) {
++				return pictures[i].label;
++			}
++		}
++		/* The books' page corners, one pair a page: b_next1, b_prev2. */
++		if ( !Q_stricmpn( item->window.name, "b_next", 6 ) ) {
++			return "Next page";
++		}
++		if ( !Q_stricmpn( item->window.name, "b_prev", 6 ) ) {
++			return "Previous page";
++		}
++	}
++	/* A button with no words of its own laid over words drawn apart
++	   from it: the multiplayer team screen's AXIS, ALLIES and
++	   SPECTATOR are a picture with the name on it and, over it, a clear
++	   button. The button is named by the words under it. */
++	if ( item->parent && item->action ) {
++		menuDef_t *menu = (menuDef_t*)item->parent;
++		const rectDef_t *r = &item->window.rect;
++		int i;
++
++		for ( i = 0; i < menu->itemCount; i++ ) {
++			itemDef_t *under = menu->items[i];
++			const rectDef_t *u = &under->window.rect;
++
++			if ( under == item || !under->text || !under->text[0] || under->text[0] == ' ' ) {
++				continue;
++			}
++			if ( fabs( u->x - r->x ) < 2.0f && fabs( u->y - r->y ) < 2.0f
++				 && fabs( u->w - r->w ) < 2.0f && fabs( u->h - r->h ) < 2.0f ) {
++				return under->text;
++			}
++		}
++	}
++	if ( item->type == ITEM_TYPE_LISTBOX ) {
++		switch ( (int)item->special ) {
++		case FEEDER_SAVEGAMES:
++			return DC->getCVarValue( "ui_savegameListAutosave" ) ? "Autosaves" : "Saved games";
++		case FEEDER_MODS:
++			return "Mods";
++		case FEEDER_CINEMATICS:
++			return "Cinematics";
++#ifdef FEEDER_SOLDIERWEAP
++		case FEEDER_SOLDIERWEAP:
++		case FEEDER_LIEUTWEAP:
++			return "Weapon";
++		case FEEDER_PICKSPAWN:
++			return "Spawn closest to";
++		case FEEDER_SERVERS:
++			return "Servers";
++		case FEEDER_ALLMAPS:
++		case FEEDER_MAPS:
++			return "Map";
++#endif
++		default:
++			return "List";
++		}
++	}
++	return NULL;
++}
++
++/* The same, never NULL: what a change of value is said against. */
++static const char *ETA_MenuItem_SpokenLabel( itemDef_t *item ) {
++	const char *label = ETA_MenuItem_Label( item );
++
++	return label ? label : "Control";
++}
++
++/*
++ * One row of a list, as said: the row's columns, or the fuller line the
++ * ui gives for it, then where it is in the list.
++ */
++static qboolean ETA_ListBoxRowText( itemDef_t *item, char *out, size_t outSize ) {
++	listBoxDef_t *listPtr = (listBoxDef_t*)item->typeData;
++	int count = DC->feederCount( item->special );
++	int index = listPtr ? listPtr->cursorPos : 0;
++	const char *custom;
++	char cell[256];
++
++	out[0] = '\0';
++	if ( count <= 0 ) {
++		return qfalse;
++	}
++	if ( index < 0 || index >= count ) {
++		index = 0;
++	}
++
++	custom = ETA_FeederRowText ? ETA_FeederRowText( (int)item->special, index ) : NULL;
++	if ( custom && custom[0] ) {
++		Q_strncpyz( out, custom, outSize );
++	} else {
++		int columns = ( listPtr && listPtr->numColumns > 0 ) ? listPtr->numColumns : 1;
++		int j;
++
++		for ( j = 0; j < columns; j++ ) {
++			qhandle_t handle = 0;
++			const char *text = DC->feederItemText( item->special, index, j, &handle );
++
++			if ( !text || !text[0] ) {
++				continue;
++			}
++			Q_strncpyz( cell, text, sizeof( cell ) );
++			Q_CleanStr( cell );
++			if ( !cell[0] ) {
++				continue;
++			}
++			if ( out[0] ) {
++				Q_strcat( out, outSize, ", " );
++			}
++			Q_strcat( out, outSize, cell );
++		}
++	}
++
++	Q_strcat( out, outSize, va( ", %i of %i", index + 1, count ) );
++	return qtrue;
++}
++
++/* Says the row a list is on, after the keyboard moved it. */
++void ETA_MenuItem_NarrateListRow( itemDef_t *item ) {
++	char row[ETA_MAX_MENU_TEXT_LENGTH];
++	menuDef_t *parent;
++
++	if ( !item || item->type != ITEM_TYPE_LISTBOX || !ETA_ListBoxRowText( item, row, sizeof( row ) ) ) {
++		return;
++	}
++	parent = (menuDef_t*)item->parent;
++	ETA_MenuNarrator_OnFocusChanged( parent ? parent->window.name : NULL, row );
++}
++
++/*
++ * What one setting currently reads as. The single place each type's
++ * value is turned into words, so arriving at a row and changing it cannot
++ * drift apart and describe the same setting differently.
++ */
++/* Set by the ui: what an owner-drawn control is called (label) or
++   shows now, NULL when it does not know it. NULL in the cgame. */
++const char *( *ETA_OwnerDrawText )( int ownerDraw, qboolean label ) = NULL;
++
++const char *ETA_MenuItem_SettingText( itemDef_t *item ) {
++	if ( item && item->type == ITEM_TYPE_OWNERDRAW ) {
++		return ETA_OwnerDrawText ? ETA_OwnerDrawText( item->window.ownerDraw, qfalse ) : NULL;
++	}
++	if ( !item || !item->cvar ) {
++		return NULL;
++	}
++
++	switch ( item->type ) {
++	case ITEM_TYPE_MULTI:
++		/* Item_Multi_Setting reads the choices without asking whether
++		   there are any. A switch whose choices have no words - the load
++		   screen's autosaves, a picture that toggles - is a yes or no. */
++		if ( item->typeData ) {
++			const char *setting = Item_Multi_Setting( item );
++
++			if ( setting && setting[0] ) {
++				return setting;
++			}
++			return ( DC->getCVarValue( item->cvar ) != 0.f ) ? "Yes" : "No";
++		}
++		return NULL;
++	case ITEM_TYPE_CHECKBOX:
++		return ( DC->getCVarValue( item->cvar ) != 0.f ) ? "On" : "Off";
++	case ITEM_TYPE_YESNO:
++		return ( DC->getCVarValue( item->cvar ) != 0.f ) ? "Yes" : "No";
++	case ITEM_TYPE_SLIDER:
++		return va( "%.2f", DC->getCVarValue( item->cvar ) );
++	case ITEM_TYPE_BIND:
++		/* A controls list that reads out only "Crouch" says the control
++		   exists and nothing about it. The key is the row. */
++		return ETA_BindingText( item );
++	default:
++		return NULL;
++	}
++}
++
++/* The last thing said about a text box, so the two paths that announce
++   one - arriving at it, and starting to edit it - do not both say it. */
++static char eta_lastFieldText[ETA_MAX_MENU_TEXT_LENGTH + 1];
++
++/*
++ * What a menu item says when focus lands on it: its label, and its
++ * setting when it has one. A text box's label alone is useless - "Name"
++ * does not say what the name currently is - so it says its contents too.
++ */
++/* A button that, pressed, shows a set of the menu's items in place of
++   another - a tab: the Controls page's Look, Move, Shoot and Misc. Its
++   set's name, or NULL. Only the open tab's settings are on the page, and
++   the tester, reading down it, heard Look's and the names of the others,
++   and took that for the whole menu. */
++static const char *ETA_TabShows( itemDef_t *item ) {
++	static char shown[64];
++	const char *p, *q;
++	int n;
++
++	if ( !item || item->type != ITEM_TYPE_BUTTON || !item->action ) {
++		return NULL;
++	}
++	/* The script is kept as its tokens, each in quotes:
++	   "hide" "grpControls" ; "show" "look". */
++	p = strstr( item->action, "hide" );
++	q = strstr( item->action, "show" );
++	if ( !p || !q ) {
++		return NULL;
++	}
++	q += 4;
++	while ( *q == ' ' || *q == '"' ) {
++		q++;
++	}
++	for ( n = 0; q[n] && q[n] != ' ' && q[n] != '"' && q[n] != ';' && q[n] != '}' && n < (int)sizeof( shown ) - 1; n++ ) {
++		shown[n] = q[n];
++	}
++	shown[n] = '\0';
++	return n ? shown : NULL;
++}
++
++/* How many of a tab's settings there are, and whether it is open. */
++static int ETA_TabCount( itemDef_t *item, const char *name, qboolean *open ) {
++	menuDef_t *menu = (menuDef_t*)item->parent;
++	int i, count = 0;
++
++	*open = qfalse;
++	for ( i = 0; menu && i < menu->itemCount; i++ ) {
++		itemDef_t *other = menu->items[i];
++
++		if ( other == item || ( other->window.flags & WINDOW_DECORATION ) || other->type == ITEM_TYPE_TEXT
++			 || !( ( other->window.name && !Q_stricmp( other->window.name, name ) )
++				   || ( other->window.group && !Q_stricmp( other->window.group, name ) ) ) ) {
++			continue;
++		}
++		count++;
++		if ( other->window.flags & WINDOW_VISIBLE ) {
++			*open = qtrue;
++		}
++	}
++	return count;
++}
++
++const char *ETA_MenuItem_FocusText( itemDef_t *item ) {
++	static char text[ETA_MAX_MENU_TEXT_LENGTH + 1];
++	char value[ETA_MAX_MENU_TEXT_LENGTH];
++
++	if ( !item ) {
++		return NULL;
++	}
++
++	if ( item->type == ITEM_TYPE_LISTBOX ) {
++		char row[ETA_MAX_MENU_TEXT_LENGTH];
++
++		eta_lastFieldText[0] = '\0';
++		if ( !ETA_ListBoxRowText( item, row, sizeof( row ) ) ) {
++			Com_sprintf( text, sizeof( text ), "%s, empty", ETA_MenuItem_SpokenLabel( item ) );
++			return text;
++		}
++		Com_sprintf( text, sizeof( text ), "%s, %s", ETA_MenuItem_SpokenLabel( item ), row );
++		return text;
++	}
++
++	if ( !ETA_TEXTFIELD( item->type ) ) {
++		const char *setting = ETA_MenuItem_SettingText( item );
++		const char *label = ETA_MenuItem_Label( item );
++
++		eta_lastFieldText[0] = '\0';
++
++		{
++			const char *tab = ETA_TabShows( item );
++			qboolean   open;
++			int        count;
++
++			if ( label && tab && ( count = ETA_TabCount( item, tab, &open ) ) > 0 ) {
++				Com_sprintf( text, sizeof( text ), open ? "%s, tab, open: its settings are below"
++							 : "%s, tab: Enter shows its settings", label );
++				return text;
++			}
++		}
++		if ( !label || !setting || !*setting ) {
++			return label;
++		}
++
++		Com_sprintf( text, sizeof( text ), "%s, %s", label, setting );
++		return text;
++	}
++
++	ETA_TextFieldValue( item, value, sizeof( value ) );
++
++	Com_sprintf( text, sizeof( text ), "%s, %s, %s",
++				 ETA_MenuItem_Label( item ) ? ETA_MenuItem_Label( item ) : "Text box",
++				 item->type == ITEM_TYPE_NUMERICFIELD ? "number box" : "edit box",
++				 value[0] ? value : "empty" );
++
++	Q_strncpyz( eta_lastFieldText, text, sizeof( eta_lastFieldText ) );
++	return text;
++}
++
++/*
++ * Speaks what one keypress did to a text box. Called after the menu has
++ * handled the key, with what the field held before it, so what is said
++ * is the difference actually made: a key the field refused - a letter in
++ * a number box, a character past the limit - says nothing.
++ */
++void ETA_MenuItem_NarrateTextFieldKey( itemDef_t *item, const char *before, int beforeCursor ) {
++	char after[ETA_MAX_MENU_TEXT_LENGTH];
++	char spoken[64];
++	int beforeLen, afterLen;
++
++	if ( !item || !ETA_TEXTFIELD( item->type ) || !before ) {
++		return;
++	}
++
++	ETA_TextFieldValue( item, after, sizeof( after ) );
++
++	beforeLen = (int)strlen( before );
++	afterLen = (int)strlen( after );
++
++	if ( !strcmp( before, after ) ) {
++		/* The cursor moving is read out, because stepping through a field
++		   character by character is how it gets checked without sight. */
++		if ( item->cursorPos == beforeCursor ) {
++			return;
++		}
++
++		if ( ETA_CharacterAt( after, item->cursorPos, spoken, sizeof( spoken ) ) ) {
++			ETA_MenuNarrator_OnValueChanged( ETA_MenuItem_SpokenLabel( item ), spoken );
++		} else {
++			ETA_MenuNarrator_OnValueChanged( ETA_MenuItem_SpokenLabel( item ), "end" );
++		}
++		return;
++	}
++
++	/* The contents changed, so arriving here later reads it out again. */
++	eta_lastFieldText[0] = '\0';
++
++	if ( afterLen < beforeLen ) {
++		/* Backspace takes the character before the old cursor, Delete the
++		   one at it; which happened is read off where the cursor ended up. */
++		int removed = ( item->cursorPos < beforeCursor ) ? beforeCursor - 1 : beforeCursor;
++
++		if ( !ETA_CharacterAt( before, removed, spoken, sizeof( spoken ) ) ) {
++			Q_strncpyz( spoken, "character", sizeof( spoken ) );
++		}
++
++		ETA_MenuNarrator_OnValueChanged( ETA_MenuItem_SpokenLabel( item ),
++										 afterLen == 0 ? va( "%s deleted, empty", spoken )
++										 : va( "%s deleted", spoken ) );
++		return;
++	}
++
++	if ( afterLen - beforeLen > 1 ) {
++		/* More than one character at once is a paste, read whole. */
++		ETA_MenuNarrator_OnValueChanged( ETA_MenuItem_SpokenLabel( item ), after[0] ? after : "empty" );
++		return;
++	}
++
++	/* One character typed, or one overwritten in overstrike mode. */
++	if ( ETA_CharacterAt( after, item->cursorPos - 1, spoken, sizeof( spoken ) ) ) {
++		ETA_MenuNarrator_OnValueChanged( ETA_MenuItem_SpokenLabel( item ), spoken );
++	}
++}
++
++/* Reads a text box's whole contents, for starting to edit one. */
++void ETA_MenuItem_NarrateTextFieldValue( itemDef_t *item ) {
++	char previous[ETA_MAX_MENU_TEXT_LENGTH + 1];
++
++	if ( !item || !ETA_TEXTFIELD( item->type ) ) {
++		return;
++	}
++
++	Q_strncpyz( previous, eta_lastFieldText, sizeof( previous ) );
++
++	if ( !Q_stricmp( previous, ETA_MenuItem_FocusText( item ) ) ) {
++		return;
++	}
++
++	ETA_MenuNarrator_OnFocusChanged( item->parent ? ( (menuDef_t*)item->parent )->window.name : NULL,
++									 ETA_MenuItem_FocusText( item ) );
++}
++
++/*
++ * Can this key act on this item? The controls asked two things: does
++ * the item have focus, and is the mouse cursor inside it. From the
++ * keyboard the second can never be true - arrowing onto an item does not
++ * move the cursor - so the keys did nothing. A mouse button keeps the
++ * cursor test; every other key is the keyboard, whose place is wherever
++ * the focus is.
++ */
++static qboolean ETA_ItemTakesKey( itemDef_t *item, int key ) {
++	if ( !( item->window.flags & WINDOW_HASFOCUS ) ) {
++		return qfalse;
++	}
++
++	if ( key == K_MOUSE1 || key == K_MOUSE2 || key == K_MOUSE3
++		 || key == K_MOUSE4 || key == K_MOUSE5 ) {
++		return Rect_ContainsPoint( &item->window.rect, DC->cursorx, DC->cursory );
++	}
++
++	return qtrue;
++}
++
++/* Reads as the line it replaces, so the feature-off build is the game's
++   own text. */
++#define ETA_ITEM_REACHED( item, key ) ETA_ItemTakesKey( item, key )
++
++/*
++ * What a screen shows in words: every visible text it declares, in
++ * order, including the pages a menu reads in from a text file - a
++ * mission's orders and objectives. For the screens that are nothing but
++ * reading, said as they open, and for any screen on the read key.
++ */
++/*
++ * [Accessibility]: the notebook's objectives, each one met said as done.
++ * The game's notebook is the mission's briefing, objectives and all, with
++ * nothing to show which are met; the tester asked for it to say so, rather
++ * than a key of its own. The objectives' words come from the cgame, which
++ * reads them from the same pages (eta_objectiveText1 on), and each met
++ * one's g_objective cvar is 1; found on the page with its spacing as the
++ * page has it, ", done" goes after it.
++ */
++static const char *ETA_FindLoosely( const char *page, const char *words, const char **end ) {
++	const char *start;
++
++	for ( start = page; *start; start++ ) {
++		const char *p = start, *w = words;
++
++		while ( *w ) {
++			if ( *w == ' ' ) {
++				if ( *p != ' ' ) {
++					break;
++				}
++				while ( *p == ' ' ) {
++					p++;
++				}
++				while ( *w == ' ' ) {
++					w++;
++				}
++				continue;
++			}
++			if ( tolower( (unsigned char)*p ) != tolower( (unsigned char)*w ) ) {
++				break;
++			}
++			p++;
++			w++;
++		}
++		if ( !*w ) {
++			*end = p;
++			return start;
++		}
++	}
++	return NULL;
++}
++
++static void ETA_MarkObjectivesDone( char *out, size_t outSize ) {
++	char value[MAX_CVAR_VALUE_STRING], words[MAX_CVAR_VALUE_STRING];
++	int  i, count;
++
++	DC->getCVarString( "eta_objectiveCount", value, sizeof( value ) );
++	count = atoi( value );
++	for ( i = 1; i <= count && i <= 16; i++ ) {
++		const char *end, *at, *after;
++		size_t     length = strlen( out ), tail;
++		qboolean   done;
++		char       mark[16];
++
++		DC->getCVarString( va( "g_objective%i", i ), value, sizeof( value ) );
++		done = (qboolean)( atoi( value ) != 0 );
++		DC->getCVarString( va( "eta_objectiveText%i", i ), words, sizeof( words ) );
++		if ( !words[0] || !( at = ETA_FindLoosely( out, words, &end ) ) ) {
++			continue;
++		}
++		/* After its last word, before the full stop that ends it. The
++		   page runs one objective into the next with no stop between,
++		   heard as one sentence: each is ended with one. */
++		while ( end > at && ( end[-1] == ' ' || end[-1] == '.' ) ) {
++			end--;
++		}
++		for ( after = end; *after == ' '; after++ ) {
++		}
++		Com_sprintf( mark, sizeof( mark ), "%s%s", done ? ", done" : "", *after == '.' ? "" : "." );
++		if ( !mark[0] || length + strlen( mark ) + 1 > outSize ) {
++			continue;
++		}
++		tail = length - ( end - out );
++		memmove( (char *)end + strlen( mark ), end, tail + 1 );
++		memcpy( (char *)end, mark, strlen( mark ) );
++	}
++}
++
++qboolean ETA_MenuScreenText( menuDef_t *menu, char *out, size_t outSize ) {
++	int i;
++
++	out[0] = '\0';
++	if ( !menu ) {
++		return qfalse;
++	}
++
++	for ( i = 0; i < menu->itemCount; i++ ) {
++		itemDef_t *item = menu->items[i];
++		char text[2048];
++
++		if ( !( item->window.flags & WINDOW_VISIBLE ) ) {
++			continue;
++		}
++		if ( item->cvarFlags & ( CVAR_SHOW | CVAR_HIDE ) && !Item_EnableShowViaCvar( item, CVAR_SHOW ) ) {
++			continue;
++		}
++		/* Only words meant to be read: a decoration, or a text item. A
++		   button says itself when the keyboard reaches it. */
++		if ( item->type != ITEM_TYPE_TEXT && !( item->window.flags & WINDOW_DECORATION ) ) {
++			continue;
++		}
++
++		/* A message held in a cvar - the error popup's com_errorMessage -
++		   is read the way the screen draws it. */
++		if ( item->text && item->text[0] ) {
++			Q_strncpyz( text, item->text, sizeof( text ) );
++		} else if ( item->cvar && item->type == ITEM_TYPE_TEXT ) {
++			DC->getCVarString( item->cvar, text, sizeof( text ) );
++		} else {
++			continue;
++		}
++		{
++			/* Line breaks are a page's spaces; Q_CleanStr drops them,
++			   which ran the last word of a line into the next. */
++			char *c;
++
++			for ( c = text; *c; c++ ) {
++				if ( *c == '\n' || *c == '\r' || *c == '\t' ) {
++					*c = ' ';
++				}
++			}
++		}
++		Q_CleanStr( text );
++		if ( !text[0] || strstr( out, text ) ) {
++			/* Some screens draw the same page twice, once as a shadow. */
++			continue;
++		}
++		if ( out[0] ) {
++			Q_strcat( out, outSize, ". " );
++		}
++		Q_strcat( out, outSize, text );
++	}
++
++	if ( out[0] && menu->window.name && !Q_stricmp( menu->window.name, "notebook" ) ) {
++		ETA_MarkObjectivesDone( out, outSize );
++	}
++	return out[0] ? qtrue : qfalse;
++}
++#else
++#define ETA_ITEM_REACHED( item, key ) \
++	( Rect_ContainsPoint( &( item )->window.rect, DC->cursorx, DC->cursory ) \
++	  && ( item )->window.flags & WINDOW_HASFOCUS )
++#endif
++
+ qboolean Item_SetFocus( itemDef_t *item, float x, float y ) {
+ 	int i;
+ 	itemDef_t *oldFocus;
+@@ -1817,6 +2586,30 @@ qboolean Item_SetFocus( itemDef_t *item, float x, float y ) {
+ 		DC->startLocalSound( *sfx, CHAN_LOCAL_SOUND );
+ 	}
+ 
++#ifdef FEATURE_ACCESSIBILITY
++	/* A button the game draws twice, one copy over the other for the
++	   pointer to light up - BACK and back_alt - passes the focus from the
++	   first to the second as it lights: one press, said once. */
++	{
++	static char eta_lastFocus[ETA_MAX_MENU_TEXT_LENGTH + 1];
++	static int eta_lastFocusAt;
++	static menuDef_t *eta_lastFocusMenu;
++	const char *eta_focus = ( item->window.flags & WINDOW_HASFOCUS ) ? ETA_MenuItem_FocusText( item ) : NULL;
++
++	if ( eta_focus && parent == eta_lastFocusMenu && DC->realTime - eta_lastFocusAt < 250
++		 && DC->realTime >= eta_lastFocusAt && !Q_stricmp( eta_focus, eta_lastFocus ) ) {
++		eta_focus = NULL;
++	} else if ( eta_focus ) {
++		Q_strncpyz( eta_lastFocus, eta_focus, sizeof( eta_lastFocus ) );
++		eta_lastFocusAt = DC->realTime;
++		eta_lastFocusMenu = parent;
++	}
++	if ( eta_focus ) {
++		ETA_MenuNarrator_OnFocusChanged( parent ? parent->window.name : NULL, eta_focus );
++	}
++	}
++#endif
++
+ 	for ( i = 0; i < parent->itemCount; i++ ) {
+ 		if ( parent->items[i] == item ) {
+ 			parent->cursorItem = i;
+@@ -2134,7 +2927,7 @@ qboolean Item_ListBox_HandleKey( itemDef_t *item, int key, qboolean down, qboole
+ 	int count = DC->feederCount( item->special );
+ 	int max, viewmax;
+ 
+-	if ( force || ( Rect_ContainsPoint( &item->window.rect, DC->cursorx, DC->cursory ) && item->window.flags & WINDOW_HASFOCUS ) ) {
++	if ( force || ETA_ITEM_REACHED( item, key ) ) {
+ 		max = Item_ListBox_MaxScroll( item );
+ 		if ( item->window.flags & WINDOW_HORIZONTAL ) {
+ 			viewmax = ( item->window.rect.w / listPtr->elementWidth );
+@@ -2184,6 +2977,17 @@ qboolean Item_ListBox_HandleKey( itemDef_t *item, int key, qboolean down, qboole
+ 			}
+ 		} else {
+ 			viewmax = ( item->window.rect.h / listPtr->elementHeight );
++#ifdef FEATURE_ACCESSIBILITY
++			/* Up from the first row and Down from the last go on to the
++			   buttons above and below the list, as they do between any
++			   two rows of a menu. The list took them, and the keyboard
++			   could never reach a screen's Load or Back below it. */
++			if ( !force && !listPtr->notselectable
++				 && ( ( ( key == K_UPARROW || key == K_KP_UPARROW ) && listPtr->cursorPos <= 0 )
++					  || ( ( key == K_DOWNARROW || key == K_KP_DOWNARROW ) && listPtr->cursorPos >= count - 1 ) ) ) {
++				return qfalse;
++			}
++#endif
+ 			if ( key == K_UPARROW || key == K_KP_UPARROW ) {
+ 				if ( !listPtr->notselectable ) {
+ 					listPtr->cursorPos--;
+@@ -2589,6 +3393,9 @@ qboolean Item_TextField_HandleKey( itemDef_t *item, int key ) {
+ 			newItem = Menu_SetNextCursorItem( item->parent );
+ 			if ( newItem && ( newItem->type == ITEM_TYPE_EDITFIELD || newItem->type == ITEM_TYPE_NUMERICFIELD ) ) {
+ 				g_editItem = newItem;
++#ifdef FEATURE_ACCESSIBILITY
++				ETA_MenuItem_NarrateTextFieldValue( newItem );
++#endif
+ 			}
+ 		}
+ 
+@@ -2596,6 +3403,9 @@ qboolean Item_TextField_HandleKey( itemDef_t *item, int key ) {
+ 			newItem = Menu_SetPrevCursorItem( item->parent );
+ 			if ( newItem && ( newItem->type == ITEM_TYPE_EDITFIELD || newItem->type == ITEM_TYPE_NUMERICFIELD ) ) {
+ 				g_editItem = newItem;
++#ifdef FEATURE_ACCESSIBILITY
++				ETA_MenuItem_NarrateTextFieldValue( newItem );
++#endif
+ 			}
+ 		}
+ 
+@@ -2769,6 +3579,62 @@ void Item_StopCapture( itemDef_t *item ) {
+ 
+ }
+ 
++#ifdef FEATURE_ACCESSIBILITY
++/*
++ * How far one arrow-key press moves a slider: twenty presses end to end,
++ * snapped to a step of 1, 2 or 5, so every value said is one a person
++ * would choose - 0.05 for a volume, a whole 1 for a sensitivity.
++ */
++static float ETA_SliderStep( float minVal, float maxVal ) {
++	float range = maxVal - minVal;
++	float magnitude = 1.0f;
++	float raw;
++	int guard;
++
++	if ( !( range > 0.0f ) ) {
++		return 0.0f;
++	}
++
++	raw = range / 20.0f;
++
++	for ( guard = 0; raw >= 10.0f && guard < 64; guard++ ) {
++		raw /= 10.0f;
++		magnitude *= 10.0f;
++	}
++
++	for ( guard = 0; raw < 1.0f && guard < 64; guard++ ) {
++		raw *= 10.0f;
++		magnitude /= 10.0f;
++	}
++
++	if ( raw < 1.5f ) {
++		raw = 1.0f;
++	} else if ( raw < 3.5f ) {
++		raw = 2.0f;
++	} else if ( raw < 7.5f ) {
++		raw = 5.0f;
++	} else {
++		raw = 10.0f;
++	}
++
++	return raw * magnitude;
++}
++
++/* One arrow-key press. Snaps to the nearest step first, so a slider the
++   mouse left at 0.3712 moves along steps the player can predict. */
++static float ETA_SliderNudge( editFieldDef_t *editDef, float current, int direction ) {
++	float step = ETA_SliderStep( editDef->minVal, editDef->maxVal );
++	float rung;
++
++	if ( step <= 0.0f ) {
++		return current;
++	}
++
++	rung = (float)floor( (double)( ( current - editDef->minVal ) / step ) + 0.5 );
++	return editDef->minVal + ( rung + (float)direction ) * step;
++}
++#endif
++
+ qboolean Item_Slider_HandleKey( itemDef_t *item, int key, qboolean down ) {
+ 	float x, value, width, work;
+ 
+@@ -2808,8 +3674,12 @@ qboolean Item_Slider_HandleKey( itemDef_t *item, int key, qboolean down ) {
+ 			if (select != 0) {
+ 				editFieldDef_t *editDef = item->typeData;
+ 				if (editDef) {
++#ifdef FEATURE_ACCESSIBILITY
++					value = ETA_SliderNudge( editDef, DC->getCVarValue( item->cvar ), select );
++#else
+ 					// 20 is number of steps
+ 					value = DC->getCVarValue(item->cvar) + (((editDef->maxVal - editDef->minVal)/20) * select);
++#endif
+ 
+ 					if (value < editDef->minVal)
+ 						value = editDef->minVal;
+@@ -2894,15 +3764,62 @@ qboolean Item_HandleKey( itemDef_t *item, int key, qboolean down ) {
+ void Item_Action( itemDef_t *item ) {
+ 	if ( item ) {
+ 		Item_RunScript( item, item->action );
++#ifdef FEATURE_ACCESSIBILITY
++		/* A tab opened: said, with how many settings it shows. */
++		{
++			const char *tab = ETA_TabShows( item );
++			qboolean   open;
++			int        count;
++
++			if ( tab && ( count = ETA_TabCount( item, tab, &open ) ) > 0 && open ) {
++				ETA_MenuNarrator_OnValueChanged( ETA_MenuItem_SpokenLabel( item ),
++												 va( "%s open. Down reads its settings", ETA_MenuItem_SpokenLabel( item ) ) );
++			}
++		}
++#endif
++	}
++}
++
++#ifdef FEATURE_ACCESSIBILITY
++/* A heading the game made a button with nothing to do - the Save
++   screen's title, "Save", read before its Save button - is passed over:
++   a stop that Enter does nothing on, and said like the button. */
++static qboolean ETA_ItemInert( itemDef_t *item ) {
++	if ( item && item->type == ITEM_TYPE_OWNERDRAW ) {
++		/* A picture the game draws - the server browser's map preview -
++		   with nothing to do and nothing to say. */
++		return (qboolean)( !item->action && !item->cvar && !item->onFocus && !( item->text && item->text[0] ) );
+ 	}
++	return (qboolean)( item && ( item->type == ITEM_TYPE_BUTTON || item->type == ITEM_TYPE_TEXT )
++					   && !item->action && !item->cvar && !item->onFocus );
+ }
+ 
++/* The pointer put on the item the arrows came to, for its mouse-over
++   scripts - and the focus kept there: where another item lies under the
++   same corner, the pointer gave it to that one, and Down came back to
++   the server browser's Type over and over. */
++static void ETA_MoveMouseOnto( menuDef_t *menu, itemDef_t *item ) {
++	Menu_HandleMouseMove( menu, item->window.rect.x + 1, item->window.rect.y + 1 );
++	if ( !( item->window.flags & WINDOW_HASFOCUS ) ) {
++		Menu_ClearFocus( menu );
++		item->window.flags |= WINDOW_HASFOCUS;
++	}
++}
++#endif
++
+ itemDef_t *Menu_SetPrevCursorItem( menuDef_t *menu ) {
+ 	qboolean wrapped = qfalse;
+ 	int oldCursor = menu->cursorItem;
+ 
+ 	if ( menu->cursorItem < 0 ) {
++#ifdef FEATURE_ACCESSIBILITY
++		/* One past the last: the loop steps back before it tries, and
++		   from nothing focused Up passed the menu's last item by - the
++		   Options pages' last section, ACCESSIBILITY. */
++		menu->cursorItem = menu->itemCount;
++#else
+ 		menu->cursorItem = menu->itemCount - 1;
++#endif
+ 		wrapped = qtrue;
+ 	}
+ 
+@@ -2920,8 +3837,17 @@ itemDef_t *Menu_SetPrevCursorItem( menuDef_t *menu ) {
+ 		}
+ 		// -NERVE - SMF
+ 
++#ifdef FEATURE_ACCESSIBILITY
++		if ( ETA_ItemInert( menu->items[menu->cursorItem] ) ) {
++			continue;
++		}
++#endif
+ 		if ( Item_SetFocus( menu->items[menu->cursorItem], DC->cursorx, DC->cursory ) ) {
++#ifdef FEATURE_ACCESSIBILITY
++			ETA_MoveMouseOnto( menu, menu->items[menu->cursorItem] );
++#else
+ 			Menu_HandleMouseMove( menu, menu->items[menu->cursorItem]->window.rect.x + 1, menu->items[menu->cursorItem]->window.rect.y + 1 );
++#endif
+ 			return menu->items[menu->cursorItem];
+ 		}
+ 	}
+@@ -2953,8 +3879,17 @@ itemDef_t *Menu_SetNextCursorItem( menuDef_t *menu ) {
+ 			}
+ 		}
+ 
++#ifdef FEATURE_ACCESSIBILITY
++		if ( menu->cursorItem >= 0 && ETA_ItemInert( menu->items[menu->cursorItem] ) ) {
++			continue;
++		}
++#endif
+ 		if ( Item_SetFocus( menu->items[menu->cursorItem], DC->cursorx, DC->cursory ) ) {
++#ifdef FEATURE_ACCESSIBILITY
++			ETA_MoveMouseOnto( menu, menu->items[menu->cursorItem] );
++#else
+ 			Menu_HandleMouseMove( menu, menu->items[menu->cursorItem]->window.rect.x + 1, menu->items[menu->cursorItem]->window.rect.y + 1 );
++#endif
+ 			return menu->items[menu->cursorItem];
+ 		}
+ 	}
+@@ -3088,10 +4023,49 @@ int UI_SelectForKey(int key)
+ 	return 0;
+ }
+ 
++#ifdef FEATURE_ACCESSIBILITY
++/* A setting the key just changed, said once the item's own action has
++   run. A list says the row it moved to. */
++static void ETA_NarrateItemChange( itemDef_t *item, int listBefore ) {
++	switch ( item->type ) {
++	case ITEM_TYPE_LISTBOX:
++	{
++		listBoxDef_t *listPtr = (listBoxDef_t*)item->typeData;
++
++		if ( listPtr && listPtr->cursorPos != listBefore ) {
++			ETA_MenuItem_NarrateListRow( item );
++		}
++		break;
++	}
++	case ITEM_TYPE_CHECKBOX:
++	case ITEM_TYPE_YESNO:
++	case ITEM_TYPE_MULTI:
++	case ITEM_TYPE_SLIDER:
++		if ( item->cvar ) {
++			ETA_MenuNarrator_OnValueChanged( ETA_MenuItem_SpokenLabel( item ), ETA_MenuItem_SettingText( item ) );
++		}
++		break;
++	case ITEM_TYPE_OWNERDRAW:
++		if ( ETA_MenuItem_SettingText( item ) ) {
++			ETA_MenuNarrator_OnValueChanged( ETA_MenuItem_SpokenLabel( item ), ETA_MenuItem_SettingText( item ) );
++		}
++		break;
++	default:
++		break;
++	}
++}
++#endif
++
+ void Menu_HandleKey( menuDef_t *menu, int key, qboolean down ) {
+ 	int i;
+ 	itemDef_t *item = NULL;
+ 
++#ifdef FEATURE_ACCESSIBILITY
++	/* [Accessibility]: only for the mouse's own buttons. On every key it
++	   gave the focus back to whatever the pointer was over, so the arrows
++	   moved the focus and the next key - Enter - took it away again. */
++	if ( key == K_MOUSE1 || key == K_MOUSE2 || key == K_MOUSE3 )
++#endif
+ 	Menu_HandleMouseMove( menu, DC->cursorx, DC->cursory );     // NERVE - SMF - fix for focus not resetting on unhidden buttons
+ 
+ 	if ( g_waitingForKey && down ) {
+@@ -3100,11 +4074,46 @@ void Menu_HandleKey( menuDef_t *menu, int key, qboolean down ) {
+ 	}
+ 
+ 	if ( g_editingField && down ) {
++#ifdef FEATURE_ACCESSIBILITY
++		/* The field before the key, compared with what the menu left
++		   behind: what is said is the change actually made. */
++		char eta_before[ETA_MAX_MENU_TEXT_LENGTH];
++		itemDef_t *eta_field = g_editItem;
++		int eta_beforeCursor = eta_field ? eta_field->cursorPos : 0;
++
++		eta_before[0] = '\0';
++		if ( eta_field && eta_field->cvar ) {
++			DC->getCVarString( eta_field->cvar, eta_before, sizeof( eta_before ) );
++		}
++#endif
+ 		if ( !Item_TextField_HandleKey( g_editItem, key ) ) {
+ 			g_editingField = qfalse;
+ 			g_editItem = NULL;
++#ifdef FEATURE_ACCESSIBILITY
++			/* Enter and Escape end the editing, and the box is left as
++			   the keyboard's place: say so, or the next key seems lost. */
++			if ( eta_field ) {
++				/* Enter in the save's name: saved under it at once, as the
++				   tester asked, rather than Down to SAVE and Enter again.
++				   The game's own Save does it, so a name already used asks
++				   first, and no name asks for one. */
++				if ( ( key == K_ENTER || key == K_KP_ENTER ) && eta_field->window.name
++					 && !Q_stricmp( eta_field->window.name, "savename" ) && eta_field->action ) {
++					Item_RunScript( eta_field, eta_field->action );
++					return;
++				}
++				ETA_MenuNarrator_OnValueChanged( ETA_MenuItem_SpokenLabel( eta_field ), "done editing" );
++			}
++#endif
+ 			return;
+-		} else if ( key == K_MOUSE1 || key == K_MOUSE2 || key == K_MOUSE3 ) {
++		}
++#ifdef FEATURE_ACCESSIBILITY
++		/* Tab and the arrows move to another field, which says itself. */
++		if ( eta_field && eta_field == g_editItem ) {
++			ETA_MenuItem_NarrateTextFieldKey( eta_field, eta_before, eta_beforeCursor );
++		}
++#endif
++		if ( key == K_MOUSE1 || key == K_MOUSE2 || key == K_MOUSE3 ) {
+ 			g_editingField = qfalse;
+ 			g_editItem = NULL;
+ 			Display_MouseMove( NULL, DC->cursorx, DC->cursory );
+@@ -3136,8 +4145,15 @@ void Menu_HandleKey( menuDef_t *menu, int key, qboolean down ) {
+ 	}
+ 
+ 	if ( item != NULL ) {
++#ifdef FEATURE_ACCESSIBILITY
++		int eta_listBefore = ( item->type == ITEM_TYPE_LISTBOX && item->typeData )
++							 ? ( (listBoxDef_t*)item->typeData )->cursorPos : 0;
++#endif
+ 		if ( Item_HandleKey( item, key, down ) ) {
+ 			Item_Action( item );
++#ifdef FEATURE_ACCESSIBILITY
++			ETA_NarrateItemChange( item, eta_listBefore );
++#endif
+ 			return;
+ 		}
+ 	}
+@@ -3171,6 +4187,11 @@ void Menu_HandleKey( menuDef_t *menu, int key, qboolean down ) {
+ 		break;
+ 	case K_KP_UPARROW:
+ 	case K_UPARROW:
++#ifdef FEATURE_ACCESSIBILITY
++	/* Left and Right along a row of buttons, as the campaign's menus
++	   have them: the main menu is one row. */
++	case K_LEFTARROW:
++#endif
+ 		Menu_SetPrevCursorItem( menu );
+ 		break;
+ 
+@@ -3185,6 +4206,9 @@ void Menu_HandleKey( menuDef_t *menu, int key, qboolean down ) {
+ 	case K_TAB:
+ 	case K_KP_DOWNARROW:
+ 	case K_DOWNARROW:
++#ifdef FEATURE_ACCESSIBILITY
++	case K_RIGHTARROW:
++#endif
+ 		Menu_SetNextCursorItem( menu );
+ 		break;
+ 
+@@ -3207,7 +4231,9 @@ void Menu_HandleKey( menuDef_t *menu, int key, qboolean down ) {
+ 					item->cursorPos = 0;
+ 					g_editingField = qtrue;
+ 					g_editItem = item;
+-
++#ifdef FEATURE_ACCESSIBILITY
++					ETA_MenuItem_NarrateTextFieldValue( item );
++#endif
+ 				}
+ 			} else {
+ 				if ( Rect_ContainsPoint( &item->window.rect, DC->cursorx, DC->cursory ) ) {
+@@ -3245,6 +4271,11 @@ void Menu_HandleKey( menuDef_t *menu, int key, qboolean down ) {
+ 				item->cursorPos = 0;
+ 				g_editingField = qtrue;
+ 				g_editItem = item;
++#ifdef FEATURE_ACCESSIBILITY
++				/* Its contents were said on arrival; this is the point
++				   where the keys start typing into it. */
++				ETA_MenuNarrator_OnValueChanged( ETA_MenuItem_SpokenLabel( item ), "editing. Enter when done" );
++#endif
+ 			} else {
+ 				Item_Action( item );
+ 			}
+@@ -3932,6 +4963,22 @@ int BindingIDFromName( const char *name ) {
+ 	return -1;
+ }
+ 
++#ifdef FEATURE_ACCESSIBILITY
++/* The keys on a command, for ETA_BindingText. */
++static qboolean ETA_BindingKeys( const char *command, int *bind1, int *bind2 ) {
++	int i;
++
++	for ( i = 0; i < g_bindCount; i++ ) {
++		if ( !Q_stricmp( command, g_bindings[i].command ) ) {
++			*bind1 = g_bindings[i].bind1;
++			*bind2 = g_bindings[i].bind2;
++			return qtrue;
++		}
++	}
++	return qfalse;
++}
++#endif
++
+ char g_nameBind1[32];
+ char g_nameBind2[32];
+ 
+@@ -4041,8 +5088,23 @@ qboolean Item_Bind_HandleKey( itemDef_t *item, int key, qboolean down ) {
+ 				|| key == K_ENTER || key == K_KP_ENTER || key == K_JOY1 || key == K_JOY2 || key == K_JOY3 || key == K_JOY4)) {
+ 			g_waitingForKey = qtrue;
+ 			g_bindItem = item;
++#ifdef FEATURE_ACCESSIBILITY
++			/* The screen marks the row to say it is listening. With
++			   nothing said, whatever the player presses next becomes the
++			   binding without their knowing. */
++			ETA_MenuNarrator_OnValueChanged( ETA_MenuItem_SpokenLabel( item ),
++											 "press the key to use. Escape to cancel, backspace to clear" );
++#endif
++			return qtrue;
+ 		}
++#ifdef FEATURE_ACCESSIBILITY
++		/* Any other key is the menu's: the arrows go on to the next row
++		   and Escape goes back. The row took them all, and the keyboard
++		   was stuck on the first key of the Controls page. */
++		return qfalse;
++#else
+ 		return qtrue;
++#endif
+ 	}
+ 	else
+ 	{
+@@ -4058,6 +5120,12 @@ qboolean Item_Bind_HandleKey( itemDef_t *item, int key, qboolean down ) {
+ 		{
+ 		case K_ESCAPE:
+ 			g_waitingForKey = qfalse;
++#ifdef FEATURE_ACCESSIBILITY
++			/* What the control is on now, which after a cancel is the one
++			   thing the player cannot infer. */
++			ETA_MenuNarrator_OnValueChanged( ETA_MenuItem_SpokenLabel( item ),
++											 va( "unchanged, %s", ETA_BindingText( item ) ) );
++#endif
+ 			return qtrue;
+ 
+ 		case K_BACKSPACE:
+@@ -4075,6 +5143,9 @@ qboolean Item_Bind_HandleKey( itemDef_t *item, int key, qboolean down ) {
+ 			Controls_SetConfig( qtrue );
+ 			g_waitingForKey = qfalse;
+ 			g_bindItem = NULL;
++#ifdef FEATURE_ACCESSIBILITY
++			ETA_MenuNarrator_OnValueChanged( ETA_MenuItem_SpokenLabel( item ), "not bound" );
++#endif
+ 			return qtrue;
+ 
+ 		case '`':
+@@ -4126,6 +5197,13 @@ qboolean Item_Bind_HandleKey( itemDef_t *item, int key, qboolean down ) {
+ 	Controls_SetConfig( qtrue );
+ 	g_waitingForKey = qfalse;
+ 
++#ifdef FEATURE_ACCESSIBILITY
++	/* Read back from the row, not the key pressed: the key may have been
++	   taken off another control or added as a second one. */
++	ETA_MenuNarrator_OnValueChanged( ETA_MenuItem_SpokenLabel( item ),
++									 va( "bound to %s", ETA_BindingText( item ) ) );
++#endif
++
+ 	return qtrue;
+ }
+ 
+@@ -4773,6 +5851,11 @@ qboolean Menus_AnyFullScreenVisible(void) {
+ 	return qfalse;
+ }
+ 
++#ifdef FEATURE_ACCESSIBILITY
++/* Set by the ui: what to say as a menu opens. NULL in the cgame. */
++void ( *ETA_MenuOpened )( menuDef_t *menu ) = NULL;
++#endif
++
+ menuDef_t *Menus_ActivateByName( const char *p, qboolean modalStack ) {
+ 	int i;
+ 	menuDef_t *m = NULL;
+@@ -4781,6 +5864,11 @@ menuDef_t *Menus_ActivateByName( const char *p, qboolean modalStack ) {
+ 		if ( Q_stricmp( Menus[i].window.name, p ) == 0 ) {
+ 			m = &Menus[i];
+ 			Menus_Activate( m );
++#ifdef FEATURE_ACCESSIBILITY
++			if ( ETA_MenuOpened ) {
++				ETA_MenuOpened( m );
++			}
++#endif
+ 			if ( modalStack && m->window.flags & WINDOW_MODAL ) {
+ 				if ( modalMenuCount >= MAX_MODAL_MENUS ) {
+ 					Com_Error( ERR_DROP, "MAX_MODAL_MENUS exceeded\n" );
+@@ -5374,6 +6462,20 @@ qboolean ItemParse_bordersize( itemDef_t *item, int handle ) {
+ 	return qtrue;
+ }
+ 
++/*
++ * "scralign stretchAll", in the menus of the Steam and GOG releases'
++ * sp_pak4.pk3: how their own engine stretches a piece of the menu across
++ * a wide screen. This engine draws the menus at their own 640 by 480 and
++ * scales the whole, so the keyword and its word are read and set aside -
++ * left unread, every one was an error, and the tester heard menus that
++ * were not the game's.
++ */
++qboolean ItemParse_scralign( itemDef_t *item, int handle ) {
++	pc_token_t token;
++
++	return (qboolean)trap_PC_ReadToken( handle, &token );
++}
++
+ qboolean ItemParse_visible( itemDef_t *item, int handle ) {
+ 	int i;
+ 
+@@ -5845,6 +6947,7 @@ qboolean ItemParse_hideCvar( itemDef_t *item, int handle ) {
+ 
+ 
+ keywordHash_t itemParseKeywords[] = {
++	{"scralign", ItemParse_scralign, NULL},
+ 	{"name", ItemParse_name, NULL},
+ 	{"text", ItemParse_text, NULL},
+ 	{"textfile", ItemParse_textfile, NULL},  //----(SA)	added
+@@ -6422,6 +7525,7 @@ qboolean MenuParse_modal( itemDef_t *item, int handle ) {
+ 
+ 
+ keywordHash_t menuParseKeywords[] = {
++	{"scralign", ItemParse_scralign, NULL},
+ 	{"font", MenuParse_font, NULL},
+ 	{"name", MenuParse_name, NULL},
+ 	{"fullscreen", MenuParse_fullscreen, NULL},
+diff --git a/MP/code/ui/ui_shared.h b/MP/code/ui/ui_shared.h
+index f92a067e..20ee5221 100644
+--- a/MP/code/ui/ui_shared.h
++++ b/MP/code/ui/ui_shared.h
+@@ -209,7 +209,7 @@ typedef struct editFieldDef_s {
+ 	int paintOffset;                //
+ } editFieldDef_t;
+ 
+-#define MAX_MULTI_CVARS 32
++#define MAX_MULTI_CVARS 64   /* the Steam release's video modes are 36 */
+ 
+ typedef struct multiDef_s {
+ 	const char *cvarList[MAX_MULTI_CVARS];
+@@ -440,6 +440,20 @@ void Item_Init( itemDef_t *item );
+ void Menu_PostParse( menuDef_t *menu );
+ menuDef_t *Menu_GetFocused( void );
+ void Menu_HandleKey( menuDef_t *menu, int key, qboolean down );
++
++#ifdef FEATURE_ACCESSIBILITY
++// [Accessibility]: what a control says, from ui_shared.c, for the ui and cgame menus
++const char *ETA_MenuItem_SettingText( itemDef_t *item );
++const char *ETA_MenuItem_FocusText( itemDef_t *item );
++const char *ETA_MenuItem_Label( itemDef_t *item );
++void ETA_MenuItem_NarrateListRow( itemDef_t *item );
++extern const char *( *ETA_FeederRowText )( int feederID, int index );
++extern void ( *ETA_MenuOpened )( menuDef_t *menu );
++extern const char *( *ETA_OwnerDrawText )( int ownerDraw, qboolean label );
++void ETA_MenuItem_NarrateTextFieldKey( itemDef_t *item, const char *before, int beforeCursor );
++void ETA_MenuItem_NarrateTextFieldValue( itemDef_t *item );
++qboolean ETA_MenuScreenText( menuDef_t *menu, char *out, size_t outSize );
++#endif
+ void Menu_HandleMouseMove( menuDef_t *menu, float x, float y );
+ void Menu_ScrollFeeder( menuDef_t *menu, int feeder, qboolean down );
+ qboolean Float_Parse( char **p, float *f );
+@@ -473,6 +487,12 @@ void        Menus_OpenByName( const char *p );
+ menuDef_t   *Menus_FindByName( const char *p );
+ void        Menus_ShowByName( const char *p );
+ void        Menus_CloseByName( const char *p );
++#ifdef FEATURE_ACCESSIBILITY
++/* For the Accessibility tab put into the game's own menus (ui_main.c). */
++qboolean    MenuParse_itemDef( itemDef_t *item, int handle );
++itemDef_t   *Menu_FindItemByName( menuDef_t *menu, const char *p );
++void        Item_UpdatePosition( itemDef_t *item );
++#endif
+ void        Display_HandleKey( int key, qboolean down, int x, int y );
+ void        LerpColor( vec4_t a, vec4_t b, vec4_t c, float t );
+ void        Menus_CloseAll( void );
+diff --git a/SP/code/client/cl_main.c b/SP/code/client/cl_main.c
+index 94d4ff9b..2fa53056 100644
+--- a/SP/code/client/cl_main.c
++++ b/SP/code/client/cl_main.c
+@@ -3462,6 +3462,9 @@ void CL_ClientDamageCommand( void ) {
+ #endif
+ 
+ // NERVE - SMF
++#ifdef FEATURE_ACCESSIBILITY
++char *Sys_BinaryPath( void );
++#endif
+ void CL_startMultiplayer_f( void ) {
+ 	char binName[MAX_OSPATH];
+ 
+@@ -3474,6 +3477,19 @@ void CL_startMultiplayer_f( void ) {
+ #elif defined(__i386__) && (!defined(_WIN32) || !defined(__WIN32__))
+ 	Com_sprintf(binName, sizeof(binName), "./iowolfmp." BIN_STRING );
+ 	Sys_StartProcess( binName, qtrue );
++#elif defined( FEATURE_ACCESSIBILITY ) && defined( __APPLE__ )
++	/* [Accessibility]: the multiplayer game is in the same app, beside
++	   this one. Started from Finder the game's folder is not the current
++	   one, and MULTIPLAYER closed the game and opened nothing. */
++	Com_sprintf( binName, sizeof( binName ), strchr( Sys_BinaryPath(), ' ' ) ? "\"%s/iowolfmp\"" : "%s/iowolfmp",
++				 Sys_BinaryPath() );
++	Sys_StartProcess( binName, qtrue );
++#elif defined( FEATURE_ACCESSIBILITY )
++	/* Quoted only for a folder with a space in it: a name with none is
++	   started as it is, quotes and all. */
++	Com_sprintf( binName, sizeof( binName ), strchr( Sys_BinaryPath(), ' ' ) ? "\"%s/iowolfmp." ARCH_STRING "\""
++				 : "%s/iowolfmp." ARCH_STRING, Sys_BinaryPath() );
++	Sys_StartProcess( binName, qtrue );
+ #else
+ 	Com_sprintf(binName, sizeof(binName), "./iowolfmp." ARCH_STRING );
+ 	Sys_StartProcess( binName, qtrue );

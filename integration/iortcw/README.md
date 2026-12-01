@@ -6046,3 +6046,52 @@ Checked in the factory after action12, from the paratroopers' gallery,
 led by the way: the store room, both low passages, the machine gun room,
 the foot of the lowered ladder, up it, the balcony, and "Objective done:
 Infiltrate the Kugelstadt weapons factory".
+
+## 0335-multiplayer-menus-spoken-and-started-from-the-campaign.patch
+
+The tester found MULTIPLAYER in the campaign's menu closed the game: it
+starts a multiplayer program the download did not have. The multiplayer
+game is now built with the mode and shipped beside the campaign - in the
+same folder on Windows, inside iowolfsp.app on the Mac - and MULTIPLAYER
+starts it from the game's own folder, where Finder's starting folder
+had left it looking elsewhere. Its menus are spoken as the campaign's
+are, the first stage of the multiplayer mode; the match comes next.
+
+- **The narration in the multiplayer ui** (MP/code/ui): the campaign's
+  menu narration (0001 onwards) applied to the multiplayer menus, which
+  share their ancestry, and the speech library linked into the
+  multiplayer ui and cgame (MP/Makefile).
+- **Arrows that keep the focus.** Every key gave the focus back to the
+  control under the pointer, so Enter went to wherever the pointer was;
+  now only the mouse's own buttons do. Left and Right step along a row,
+  as in the campaign. The pointer, put on the control the arrows came
+  to, could land on another under it - the server browser's Type - and
+  the focus is kept on the one the arrows chose. Blank boxes and
+  pictures with nothing to do are passed by.
+- **The main menu in the order it is drawn.** MULTIPLAYER, listed last in
+  the game's file, comes after SINGLE PLAYER.
+- **The server browser.** Source and Game type are said with their
+  values, and a change of either is said (the Source key now tells the
+  menu it changed it). Each server is read with its name, map, how
+  many players of how many, and its ping. JOIN SERVER, MULTIPLAYER SETUP
+  and CREATE SERVER, a row of their own under the page, are put on each
+  page after its own controls, as the campaign's Options have them.
+  The pages' BACK, a blank button, is said as Back.
+- **Host a Game.** The map list and every setting with its value.
+- **The team screen.** It passes the keys on to the match; the arrows,
+  Tab and Enter now stay its own. Its buttons are clear boxes over the
+  words AXIS, ALLIES, SPECTATOR, SOLDIER and the rest, and are named by
+  the words under them. What is picked is said - "Axis. Choose a
+  class", "Soldier. Choose a weapon, or Spawning to join the fight" -
+  and the weapons, pictures alone, by name.
+- **F6, F7 and F8** repeat, read the screen and stop the speech, as in
+  the campaign's menus.
+
+A pure server turns away a client with changed modules, this one too:
+hosting needs Pure Server off.
+
+Checked with the game's own multiplayer files: the main menu, the server
+browser with its source changed both ways, Host a Game read through to
+ACCEPT, a hosted game on Beach Invasion, and the team screen - Axis,
+Soldier, the MP 40, Thompson and Sten by name. From the campaign,
+MULTIPLAYER started the multiplayer program and closed itself.

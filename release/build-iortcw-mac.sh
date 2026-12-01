@@ -50,7 +50,26 @@ done
 app="build/release-darwin-universal/iowolfsp.app"
 test -d "$app" || { echo "no iowolfsp.app was built" >&2; exit 1; }
 
-for lib in "$app/Contents/MacOS/iowolfsp" "$app/Contents/MacOS/main/cgame.sp.dylib" "$app/Contents/MacOS/main/ui.sp.dylib"; do
+# The multiplayer game, with its menus spoken, inside the same app:
+# MULTIPLAYER in the campaign's menu starts it from there.
+(
+    cd "$work/iortcw/MP"
+    for arch in arm64 x86_64; do
+        if [ "$arch" = arm64 ]; then min=11.0; else min=10.13; fi
+        ARCH="$arch" MACOSX_VERSION_MIN="$min" make -j"$ncpu" release \
+            BUILD_SERVER=0 FEATURE_ACCESSIBILITY=1 \
+            ETA_SOURCE_DIR="$repo_root" ETA_RELEASE_VERSION="$version"
+    done
+    ./make-macosx-app.sh release
+)
+mpapp="$work/iortcw/MP/build/release-darwin-universal/iowolfmp.app"
+test -d "$mpapp" || { echo "no iowolfmp.app was built" >&2; exit 1; }
+cp "$mpapp/Contents/MacOS/iowolfmp" "$app/Contents/MacOS/"
+cp "$mpapp/Contents/MacOS/"renderer_mp_*.dylib "$app/Contents/MacOS/"
+cp "$mpapp/Contents/MacOS/main/"*.mp.dylib "$app/Contents/MacOS/main/"
+
+for lib in "$app/Contents/MacOS/iowolfsp" "$app/Contents/MacOS/main/cgame.sp.dylib" "$app/Contents/MacOS/main/ui.sp.dylib" \
+           "$app/Contents/MacOS/iowolfmp" "$app/Contents/MacOS/main/ui.mp.dylib"; do
     lipo -info "$lib"
     for arch in arm64 x86_64; do
         lipo "$lib" -verify_arch "$arch" || { echo "$lib has no $arch" >&2; exit 1; }

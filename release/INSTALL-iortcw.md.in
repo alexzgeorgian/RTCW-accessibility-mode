@@ -384,6 +384,40 @@ back to the menu you came from.
 - A cutscene starting, and how to skip it.
 - The console opening and closing.
 
+## Multiplayer
+
+The multiplayer game comes with this download. For it, copy six more
+files from the game's main folder into the same **main** folder as the
+others: **mp_pak0.pk3** to **mp_pak5.pk3**. The campaign does not read
+them, and the multiplayer game does not read the campaign's files, so
+they sit side by side.
+
+Choose MULTIPLAYER in the main menu: the campaign closes and the
+multiplayer game opens, with its own menus spoken in the same way.
+
+- The **Multiplayer** screen opens on the list of servers. Down goes
+  through it: Source (Local for games on your own network, Internet,
+  or a master server; Left and Right change it), Game type, the list of
+  servers - each read with its name, map, how many players and its
+  ping - then Get New List, Refresh List and the rest. Past those come
+  the screen's three sections: Join Server, Multiplayer Setup (your
+  name and settings) and Create Server.
+- **Create Server** hosts a game on your computer. Its map list, each
+  setting with its value, and ACCEPT to start.
+- In a match, the **team screen** comes first: Down goes through the
+  objectives, then AXIS, ALLIES and SPECTATOR. Enter picks; what you
+  picked is said, and then the classes - Soldier, Engineer, Medic,
+  Lieutenant. A weapon, for a Soldier or Lieutenant: Left and Right go
+  through them by name. CLOSE joins the fight.
+
+Hosting: turn **Pure Server** off on Create Server. A pure server only
+lets in players with the game's own unchanged files, and this mode
+changes them, so it turns away this game too - and a pure server on the
+internet will turn you away the same way.
+
+This is the first stage: the menus. In a match itself nothing is said
+yet; that comes next.
+
 ## The source
 
 The engine is iortcw (https://github.com/iortcw/iortcw), under the GNU

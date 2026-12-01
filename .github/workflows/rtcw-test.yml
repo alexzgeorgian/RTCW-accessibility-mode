@@ -152,12 +152,15 @@ jobs:
           mac="rtcw-accessibility-$TAG-mac"
           unzip -q "$win.zip" -d extracted
           for f in ioWolfSP.x64.exe SDL264.dll OpenAL64.dll renderer_sp_opengl1_x64.dll nvdaControllerClient.dll \
-                   main/cgame_sp_x64.dll main/ui_sp_x64.dll main/qagame_sp_x64.dll INSTALL.md COPYING.txt; do
+                   main/cgame_sp_x64.dll main/ui_sp_x64.dll main/qagame_sp_x64.dll INSTALL.md COPYING.txt \
+                   ioWolfMP.x64.exe renderer_mp_opengl1_x64.dll main/cgame_mp_x64.dll main/ui_mp_x64.dll main/qagame_mp_x64.dll; do
             test -s "extracted/$win/$f" || { echo "::error::$f is not in the Windows download"; exit 1; }
           done
           unzip -q "$mac.zip" -d extracted-mac
           for f in iowolfsp.app/Contents/MacOS/iowolfsp iowolfsp.app/Contents/MacOS/main/cgame.sp.dylib \
                    iowolfsp.app/Contents/MacOS/main/ui.sp.dylib iowolfsp.app/Contents/MacOS/main/qagame.sp.dylib \
+                   iowolfsp.app/Contents/MacOS/iowolfmp iowolfsp.app/Contents/MacOS/main/ui.mp.dylib \
+                   iowolfsp.app/Contents/MacOS/main/cgame.mp.dylib iowolfsp.app/Contents/MacOS/main/qagame.mp.dylib \
                    INSTALL.md COPYING.txt; do
             test -e "extracted-mac/$mac/$f" || { echo "::error::$f is not in the Mac download"; exit 1; }
           done
@@ -195,7 +198,9 @@ jobs:
 
           It is iortcw, the open-source engine of Return to Castle Wolfenstein, with the mode built in. The menus are spoken; each mission's briefing is read and Enter starts the mission; cutscenes and the intro are described; and in a mission you hear your weapon and ammo, your health, what you pick up, each objective as it is done, and what is around you. A level is told as areas to explore, as in 1428: each area you come into is said, with its doors out and the things left in it. You choose where to go from a list and O leads you there: T and Y go forward and back through the things in the area, X through its doors out, L and K through your waypoints; with nothing chosen, O leads to the way out. F uses, U locks on to an enemy, and F1 says where you are. On stairs that turn you are turned along them as you walk, and you are stopped at the edge of a drop. The mode's settings are in the ACCESSIBILITY menu, after OPTIONS in the main menu and in the menu Escape opens during a mission. INSTALL.md in the download has all the keys.
 
-          You need your own Return to Castle Wolfenstein: its pak0.pk3 and sp_pak1.pk3 to sp_pak4.pk3. None of the game's files are in this download.
+          You need your own Return to Castle Wolfenstein: its pak0.pk3 and sp_pak1.pk3 to sp_pak4.pk3, and for multiplayer mp_pak0.pk3 to mp_pak5.pk3 as well. None of the game's files are in this download.
+
+          New: the multiplayer game is in the download, and MULTIPLAYER in the main menu starts it. Its menus are spoken - the server list, hosting a game, and the team, class and weapon screen. In a match nothing is said yet; that comes next. Host with Pure Server off: a pure server turns this game away.
 
           Built from ${GITHUB_REF_NAME} at ${GITHUB_SHA}.
 
