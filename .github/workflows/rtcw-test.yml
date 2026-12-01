@@ -161,6 +161,8 @@ jobs:
                    iowolfsp.app/Contents/MacOS/main/ui.sp.dylib iowolfsp.app/Contents/MacOS/main/qagame.sp.dylib \
                    iowolfsp.app/Contents/MacOS/iowolfmp iowolfsp.app/Contents/MacOS/main/ui.mp.dylib \
                    iowolfsp.app/Contents/MacOS/main/cgame.mp.dylib iowolfsp.app/Contents/MacOS/main/qagame.mp.dylib \
+                   iowolfsp.app/Contents/MacOS/main/ui.mp.arm64.dylib iowolfsp.app/Contents/MacOS/main/ui.mp.x86_64.dylib \
+                   iowolfsp.app/Contents/MacOS/main/cgame.mp.arm64.dylib iowolfsp.app/Contents/MacOS/main/cgame.mp.x86_64.dylib \
                    INSTALL.md COPYING.txt; do
             test -e "extracted-mac/$mac/$f" || { echo "::error::$f is not in the Mac download"; exit 1; }
           done

@@ -66,7 +66,17 @@ mpapp="$work/iortcw/MP/build/release-darwin-universal/iowolfmp.app"
 test -d "$mpapp" || { echo "no iowolfmp.app was built" >&2; exit 1; }
 cp "$mpapp/Contents/MacOS/iowolfmp" "$app/Contents/MacOS/"
 cp "$mpapp/Contents/MacOS/"renderer_mp_*.dylib "$app/Contents/MacOS/"
-cp "$mpapp/Contents/MacOS/main/"*.mp.dylib "$app/Contents/MacOS/main/"
+# -P keeps the per-processor names (ui.mp.arm64.dylib and the like) as the
+# links make-macosx-app.sh made them: iowolfmp loads its modules by those
+# names, and with only ui.mp.dylib copied it stopped at "VM_Create on UI
+# failed".
+cp -P "$mpapp/Contents/MacOS/main/"*.mp*.dylib "$app/Contents/MacOS/main/"
+for mod in cgame ui qagame; do
+    for arch in arm64 x86_64; do
+        test -e "$app/Contents/MacOS/main/$mod.mp.$arch.dylib" \
+            || { echo "no $mod.mp.$arch.dylib for iowolfmp" >&2; exit 1; }
+    done
+done
 
 for lib in "$app/Contents/MacOS/iowolfsp" "$app/Contents/MacOS/main/cgame.sp.dylib" "$app/Contents/MacOS/main/ui.sp.dylib" \
            "$app/Contents/MacOS/iowolfmp" "$app/Contents/MacOS/main/ui.mp.dylib"; do
