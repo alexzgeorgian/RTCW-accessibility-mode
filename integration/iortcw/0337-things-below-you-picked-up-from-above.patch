@@ -1,0 +1,82 @@
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index cc17e8b5..016095eb 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -2154,9 +2154,18 @@ static qboolean ETA_UseInReach(const etaAimTarget_t *target)
+ 	if (target->entityNum >= 0 && target->entityNum < MAX_GENTITIES
+ 	    && cg_entities[target->entityNum].currentState.eType == ET_ITEM)
+ 	{
++		vec3_t middle;
++
+ 		VectorCopy(cg.predictedPlayerState.origin, eye);
+ 		eye[2] += cg.predictedPlayerState.viewheight;
+-		return (qboolean)(Distance(eye, target->point) <= ETA_USE_EYE_REACH);
++		/* To its middle, which use's reach is counted to, not its base on
++		   the floor: in the train yard's store room the 7.92mm lies in a
++		   gap between crates, and from the crate above it - where the way
++		   ended - its base was just past reach. F said "walk 1 meter
++		   closer", and there was no closer to walk to. */
++		VectorCopy(target->point, middle);
++		middle[2] += ITEM_RADIUS * 0.5f;
++		return (qboolean)(Distance(eye, middle) <= ETA_USE_EYE_REACH);
+ 	}
+ 
+ 	return (qboolean)(target->meters <= ETA_USE_REACH_METERS);
+@@ -2187,9 +2196,21 @@ static void ETA_AimStartFollow(const etaAimTarget_t *target, const char *label)
+ 	if (!ETA_UseInReach(target))
+ 	{
+ 		int closer = (int)( target->meters - ETA_USE_REACH_METERS + 0.99f );
++		/* Below the floor stood on - in a gap, down a step: walking on
++		   across does not bring it nearer, so it is said where it is. */
++		float below = cg.predictedPlayerState.origin[2] + cg.predictedPlayerState.mins[2] - target->point[2];
+ 
+ 		ETA_AimStartSnap(target, NULL);
+ 		ETA_HudNarrator_HoldPassive(cg.time);
++		if (below > 18.0f)
++		{
++			int down = (int)( below * ETA_QU_TO_METERS + 0.5f );
++
++			ETA_AimSayThen(label ? label : target->name, target->point,
++			               va("Below you, %d %s down: step down beside it, and I say when F reaches it",
++			                  down < 1 ? 1 : down, down <= 1 ? "meter" : "meters"));
++		}
++		else
+ 		ETA_AimSayThen(label ? label : target->name, target->point,
+ 		               va("Too far to reach from here: walk %d %s closer, and I say when F reaches it",
+ 		                  closer < 1 ? 1 : closer, closer <= 1 ? "meter" : "meters"));
+diff --git a/SP/code/cgame/cg_accessibility_things.c b/SP/code/cgame/cg_accessibility_things.c
+index c88068d5..289b0bb0 100644
+--- a/SP/code/cgame/cg_accessibility_things.c
++++ b/SP/code/cgame/cg_accessibility_things.c
+@@ -1497,6 +1497,18 @@ static void ETA_ThingsStep(int step)
+ 
+ 		Com_sprintf(high, sizeof(high), ", on top of something, %d %s up", up < 1 ? 1 : up, up > 1 ? "meters" : "meter");
+ 	}
++	/* Below the floor stood on: in the train yard's store room the 7.92mm
++	   lies in a gap between crates, and from the crate above it T said
++	   "1 meter. Walk onto it" - there was nothing to walk onto. Said with
++	   how far down, and that F takes it from above when it is in reach. */
++	else if (( thing->kind == ETA_THING_ITEM || thing->kind == ETA_THING_TREASURE )
++	         && ps->origin[2] + ps->mins[2] - thing->point[2] > 6.0f)
++	{
++		/* The point is the map's, a little over the floor it lies on. */
++		int down = (int)( ( ps->origin[2] + ps->mins[2] - ( thing->point[2] - 16.0f ) ) * ETA_QU_TO_METERS + 0.5f );
++
++		Com_sprintf(high, sizeof(high), ", below you, %d %s down", down < 1 ? 1 : down, down > 1 ? "meters" : "meter");
++	}
+ 
+ 	/* Close enough to reach: only what to do with it. */
+ 	if (meters <= 4)
+@@ -1530,7 +1542,11 @@ static void ETA_ThingsStep(int step)
+ 		                  : why[0] ? "Walking onto it does nothing yet"
+ 		                  : Q_stristr(thing->name, "inside something to break") ? "Break what it is in first"
+ 		                  : !Q_stricmpn(thing->name, "Spot ", 5) ? "Walk onto it" : what[thing->kind];
+-		if (high[0] && !Q_stricmp(action, "Walk onto it"))
++		if (high[0] && strstr(high, "below you") && !Q_stricmp(action, "Walk onto it"))
++		{
++			action = "F picks it up from here if it is in reach; else step down beside it";
++		}
++		else if (high[0] && !Q_stricmp(action, "Walk onto it"))
+ 		{
+ 			action = "Climb up to it: O leads the way, a jump at a time";
+ 		}

@@ -6130,3 +6130,29 @@ MP 40, CLOSE, "Spawned. Soldier, MP40, 32, 64 more"; J, H, I and N;
 the pistol taken; /kill, "WolfPlayer killed himself", the team screen,
 "Reinforcements in 3", and spawned again.
 
+## 0337-things-below-you-picked-up-from-above.patch
+
+In the train yard's store room the tester found the gold and the ammo,
+was told they were there, and could not take the ammo. Two boxes of
+7.92mm lie in a gap between crates, a metre below the crate tops; the
+way to them could end on a crate, over the box. There "Marker reached,
+7.92mm, in reach. F uses it" was said, and F answered "Too far to reach
+from here: walk 1 meter closer" - and from the crate there was no closer
+to walk to.
+
+- **F's reach, counted as use counts it.** Use reaches 96 units from the
+  eyes to anywhere on an item's box; F counted 88 to its base on the
+  floor. It now counts to the item's middle, and from the crate top F
+  takes the box below.
+- **Below you, said.** T now says a thing lies below the floor you stand
+  on, and how far down - "7.92mm, ahead, 1 meter, below you, 1 meter
+  down. F picks it up from here if it is in reach; else step down
+  beside it" - where it said "Walk onto it". F, out of reach of one
+  below, says "Below you, 1 meter down: step down beside it" in place of
+  "walk closer".
+
+Checked in the train yard's store room: from the crate top over the
+boxes, T said each was below, and F took the first ("7.92mm, 24"); led
+to each box from the room's doorway, F on arrival took both. From the
+floor, the grenades were said as before, "Walk onto it".
+
