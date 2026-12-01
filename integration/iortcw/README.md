@@ -6198,3 +6198,32 @@ The same for FreeType's own copy of zlib in the multiplayer game, as in
 the campaign's: its classic Mac OS branches, taken by today's SDK, left
 the type Byte undefined.
 
+
+## 0341: secret areas said where you are; a picked-up item off T
+
+In the train yard the tester heard secret areas named from rooms away -
+a store room's, under the corridor they walked - came to them on T with
+no way there, and in the store room could not pick up the grenades and
+the ammunition T kept offering.
+
+- **Secret areas where you are.** "T leads straight to secret areas"
+  listed every secret area not found yet, wherever it was: asked for in
+  Kugelstadt, whose secret, a floor above the street, is never come
+  across from it. The tester wanted it there only. T now lists a secret
+  area in the area the player stands in, on its floor, or near and in
+  sight; on Kugelstadt (village1), from anywhere, as before. "A secret
+  area is near" is said by the same rule, never through a floor or a
+  wall from another room.
+- **A picked-up item off T.** An item the map placed, not yet matched
+  to the game's own, was kept on T while any item lay within 48 units.
+  The store room's grenades, two packs of 7.92mm and a helmet lie closer
+  than that, so each one taken stayed on T, "walk onto it", kept there
+  by the one beside it. It is now kept only by the same item, where the
+  map put it, not known already as another thing. The treasure count
+  in that room had been inflated the same way.
+
+Checked with the tester's own save in the train yard: from where it was
+made, T listed the button and the glass, not the secret areas rooms
+away; in the square the helmet, taken, left T; in the store room the
+grenades and both packs of 7.92mm were taken and left T, which then had
+the one health pack left.

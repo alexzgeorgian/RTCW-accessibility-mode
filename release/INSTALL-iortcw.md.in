@@ -341,8 +341,9 @@ of settings, Up and Down to go through them and Enter to change one:
 - **Moving and aiming**: the arrows turning by compass points, being
   turned along curved stairs, the aim locking on to enemies by itself,
   being turned along the way as you walk, whether T chooses
-  secret areas too ("T leads straight to secret areas"; with it
-  off, you only hear "A secret area is near" as you come close), and
+  secret areas too ("T leads straight to secret areas": those in the
+  room you are in, and in Kugelstadt from anywhere; with it off, you
+  only hear "A secret area is near" as you come close), and
   being stopped at the edge of a drop.
 
 A change takes effect at once, even in the middle of a mission, and is
