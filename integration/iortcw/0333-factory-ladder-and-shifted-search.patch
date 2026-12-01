@@ -1,0 +1,224 @@
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index a50aa027..a03a9bbb 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -842,7 +842,11 @@ static void ETA_ClimbStart(const etaLadder_t *ladder)
+ static void ETA_ClimbFrame(void)
+ {
+ 	const playerState_t *ps       = &cg.predictedPlayerState;
+-	qboolean            onLadder  = (qboolean)((ps->pm_flags & PMF_LADDER) != 0);
++	/* Or the server says so: a ladder piece a script moves in is not sent
++	   to the client, whose own movement does not find it - the factory's
++	   lowered ladder - while the game itself climbs it. */
++	qboolean            onLadder  = (qboolean)((ps->pm_flags & PMF_LADDER) != 0
++	                                           || (cg.snap && (cg.snap->ps.pm_flags & PMF_LADDER)));
+ 	qboolean            onGround  = (qboolean)(ps->groundEntityNum != ENTITYNUM_NONE);
+ 	vec3_t              wanted, toLadder;
+ 	float               yawError;
+diff --git a/SP/code/cgame/cg_accessibility_route.c b/SP/code/cgame/cg_accessibility_route.c
+index 6ee7677c..9fde29b0 100644
+--- a/SP/code/cgame/cg_accessibility_route.c
++++ b/SP/code/cgame/cg_accessibility_route.c
+@@ -1542,6 +1542,15 @@ static qboolean ETA_MarkerThrowCase(void);
+ static qboolean ETA_MarkerThrowSpot(vec3_t out);
+ static qboolean ETA_MarkerItemBeside(vec3_t at, const char **name);
+ 
++/* The search's squares are laid out from where it starts, so a ledge's
++   edge falls between two of them from one spot and on one from another:
++   at the top of the factory's lowered ladder, the jump up onto the ledge
++   on to the north yard was found from one standing place and not from
++   another a hand's width off, and O said "No way found" and led the
++   tester exploring, round and round. With no way found, the search is
++   made once more with its squares half a square over. */
++static qboolean eta_routeShifted;
++
+ static void ETA_RoutePlanWith(qboolean jumps)
+ {
+ 	float start[3], goal[3];
+@@ -1551,7 +1560,19 @@ static void ETA_RoutePlanWith(qboolean jumps)
+ 		eta_routeOpenBreakables = qfalse;
+ 	}
+ 	ETA_RouteLockedDoors();
+-	ETA_RouteStartAt(cg.predictedPlayerState.origin, start);
++	if (eta_routeShifted)
++	{
++		vec3_t over;
++
++		VectorCopy(cg.predictedPlayerState.origin, over);
++		over[0] += ETA_ROUTE_CELL * 0.5f;
++		over[1] += ETA_ROUTE_CELL * 0.5f;
++		ETA_RouteStartAt(over, start);
++	}
++	else
++	{
++		ETA_RouteStartAt(cg.predictedPlayerState.origin, start);
++	}
+ 	goal[0]  = eta_marker.origin[0];
+ 	goal[1]  = eta_marker.origin[1];
+ 	goal[2]  = eta_marker.origin[2];
+@@ -1613,6 +1634,8 @@ static void ETA_RoutePlan(void)
+ {
+ 	vec3_t marker;
+ 
++	eta_routeShifted = qfalse;
++
+ 	VectorCopy(eta_marker.origin, marker);
+ 	ETA_RoutePlanWith((qboolean)( Distance(cg.predictedPlayerState.origin, marker) > ETA_ROUTE_FAR_JUMPS ));
+ }
+@@ -2641,6 +2664,14 @@ static void ETA_RouteFrame(void)
+ 		eta_route.throughMines = qtrue;
+ 		state                  = ETA_PathFinder_State();
+ 	}
++	/* Still none, every way tried: once more, the squares half a square
++	   over. */
++	else if (eta_route.jumps && !eta_routeShifted && (state == ETA_PATH_FAILED || state == ETA_PATH_PARTIAL))
++	{
++		eta_routeShifted = qtrue;
++		ETA_RoutePlanWith(qtrue);
++		state = ETA_PathFinder_State();
++	}
+ 	/* A mine come into sight on the way already found: find it again. */
+ 	else if (eta_routeAvoidNew && !eta_route.throughMines && state != ETA_PATH_SEARCHING)
+ 	{
+diff --git a/SP/code/cgame/cg_accessibility_world.c b/SP/code/cgame/cg_accessibility_world.c
+index 3e8bc2c3..86280bc7 100644
+--- a/SP/code/cgame/cg_accessibility_world.c
++++ b/SP/code/cgame/cg_accessibility_world.c
+@@ -1609,6 +1609,87 @@ static qboolean ETA_LadderTopOnHatch(const vec3_t at)
+  * say which face is climbed, so both are tried. A ladder whose foot or
+  * top has no floor - one that ends in mid air - joins nothing.
+  */
++/* How far down a ladder goes as the level stands now: its own bottom, or
++   the bottom of a ladder a script has moved in under it. The factory's
++   ladder up to the north yard is a fixed one from mid-height to the top
++   and a piece below that its lever lowers once the paratroopers are in;
++   the fixed one alone ended in mid air and joined nothing, so no way
++   went up there, and O led the tester round the floor below, round and
++   round. Felt down the face from the bottom, as a hand would. */
++static qboolean ETA_LadderHit(const trace_t *tr);
++static int      ETA_StepOrder(const char *event);
++static int      eta_stepPassedMax;
++
++/* A ladder's lower piece that a script moves in, from the level's own
++   script, once the step that moves it is walked: the game sends the
++   client nothing of an invisible brush, so it cannot be felt. The
++   factory's lever lowers its ladder 5 seconds after action12 brings the
++   paratroopers in, to meet the fixed ladder from 144 up to the north
++   yard's floor; down, it reaches the floor, at 0. */
++static const struct
++{
++	const char *map;
++	float      x, y, z;    /* the fixed ladder's bottom */
++	float      bottom;
++	const char *after;     /* the step that sets it moving */
++} eta_scriptLadders[] =
++{
++	{ "factory", 986.0f, -64.0f, 144.0f, 0.0f, "action12" },
++};
++
++static float ETA_LadderBottomNow(const ETA_BspLadder *ladder)
++{
++	{
++		int k;
++
++		for (k = 0; k < (int)ARRAY_LEN(eta_scriptLadders); k++)
++		{
++			if (!Q_stricmp(cgs.mapname, va("maps/%s.bsp", eta_scriptLadders[k].map))
++			    && fabsf(( ladder->mins[0] + ladder->maxs[0] ) * 0.5f - eta_scriptLadders[k].x) < 16.0f
++			    && fabsf(( ladder->mins[1] + ladder->maxs[1] ) * 0.5f - eta_scriptLadders[k].y) < 16.0f
++			    && fabsf(ladder->mins[2] - eta_scriptLadders[k].z) < 8.0f
++			    && eta_stepPassedMax >= ETA_StepOrder(eta_scriptLadders[k].after))
++			{
++				return eta_scriptLadders[k].bottom;
++			}
++		}
++	}
++	const playerState_t *ps = &cg.predictedPlayerState;
++	int                 axis = Q_fabs(ladder->normal[0]) > 0.5f ? 0 : 1;
++	float               bottom = ladder->mins[2], z;
++	vec3_t              centre;
++	int                 side;
++
++	VectorAdd(ladder->mins, ladder->maxs, centre);
++	VectorScale(centre, 0.5f, centre);
++	for (z = ladder->mins[2] - 8.0f; z >= ladder->mins[2] - 512.0f; z -= 8.0f)
++	{
++		qboolean hit = qfalse;
++
++		for (side = 0; side < 2 && !hit; side++)
++		{
++			vec3_t  from, to;
++			trace_t tr;
++
++			VectorCopy(centre, from);
++			from[axis] += ( side ? -1.0f : 1.0f ) * ( ( ladder->maxs[axis] - ladder->mins[axis] ) * 0.5f + 16.0f );
++			from[2]     = z;
++			VectorCopy(centre, to);
++			to[2] = z;
++			CG_Trace(&tr, from, NULL, NULL, to, ps->clientNum, MASK_PLAYERSOLID & ~CONTENTS_BODY);
++			hit = ETA_LadderHit(&tr);
++		}
++		if (!hit)
++		{
++			break;
++		}
++		bottom = z;
++	}
++	return bottom;
++}
++
++static float eta_ladderBottomKept[ETA_MAP_LADDERS];
++
+ static void ETA_LadderLinks(void)
+ {
+ 	int i, linked = 0;
+@@ -1618,7 +1699,11 @@ static void ETA_LadderLinks(void)
+ 
+ 	for (i = 0; i < eta_mapLadderCount; i++)
+ 	{
+-		const ETA_BspLadder *ladder = &eta_mapLadders[i];
++		ETA_BspLadder        moved  = eta_mapLadders[i];
++		const ETA_BspLadder *ladder = &moved;
++
++		eta_ladderBottomKept[i] = ETA_LadderBottomNow(&eta_mapLadders[i]);
++		moved.mins[2]           = eta_ladderBottomKept[i];
+ 		int                 axis    = Q_fabs(ladder->normal[0]) > 0.5f ? 0 : 1;
+ 		float               half    = (ladder->maxs[axis] - ladder->mins[axis]) * 0.5f;
+ 		vec3_t              centre;
+@@ -1761,6 +1846,28 @@ static void ETA_LadderLinks(void)
+ 	           linked, eta_mapLadderCount);
+ }
+ 
++/* A script moving a ladder: the links again once it has. Looked at every
++   few seconds - a handful of traces a ladder. */
++static void ETA_LadderLinksFrame(void)
++{
++	static int nextAt;
++	int        i;
++
++	if (cg.time < nextAt && nextAt - cg.time <= 3000)
++	{
++		return;
++	}
++	nextAt = cg.time + 3000;
++	for (i = 0; i < eta_mapLadderCount; i++)
++	{
++		if (fabsf(ETA_LadderBottomNow(&eta_mapLadders[i]) - eta_ladderBottomKept[i]) >= 8.0f)
++		{
++			ETA_LadderLinks();
++			return;
++		}
++	}
++}
++
+ void CG_AccessibilityLoadLadders(void)
+ {
+ 	etaMapFile_t file;
+@@ -13258,6 +13365,7 @@ static void ETA_LoadedForget(void);
+ 
+ void CG_AccessibilityWorldFrame(qboolean held)
+ {
++	ETA_LadderLinksFrame();
+ 	ETA_LoadedForget();   /* before the lifts, which would take a load for a reset */
+ 	ETA_FloorFrame();
+ 	ETA_CrushFrame();

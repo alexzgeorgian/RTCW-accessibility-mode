@@ -5974,3 +5974,38 @@ how far it runs before the way turns again.
 Checked in the factory, from the paratroopers' gallery: O said the
 stretch ahead, and at each turn on the way down the heading and
 "going down" after it.
+
+## 0333-factory-ladder-and-shifted-search.patch
+
+The tester took down the factory's paratroopers and their Panzerfaust,
+and still O never got them to "Infiltrate the Kugelstadt weapons
+factory": it took them round between the storage room and the machine
+gun room, and the weapons the other paratroopers dropped had no way to
+them. Read from the level and walked, two things were found.
+
+- **The ladder up was not known.** The way up to the north yard, where
+  Infiltrate's door is and where those paratroopers fall, is one
+  ladder in two pieces: a fixed one from mid height to the top, and a
+  lower piece the lever lowers to meet it five seconds after action12.
+  That piece is an invisible brush the game never sends to the client,
+  so the mode could not feel it, the fixed piece ended in mid air and
+  joined nothing, and no way went up there: O led round the floor below.
+  The level's lowered ladder is now taken from its own script
+  (eta_scriptLadders): once action12 is walked, the fixed ladder counts
+  as reaching the floor, and the way goes up it. Ladders a script moves
+  in that the client does see are felt down their face, and the links
+  made again when they move. The climb takes the server's word that the
+  player is on a ladder, as the client's own movement does not find the
+  lowered piece.
+- **No way found, from one spot and not the next.** The way finder's
+  squares are laid out from where the search starts, and a ledge's edge
+  falls between two of them from one standing place and on one from
+  another: at the ladder's top the jump up onto the ledge on to the yard
+  was found from one spot and not from another a hand's width off, and O
+  said "No way found" and went exploring. With no way found every way,
+  the search is now made once more with its squares half a square over.
+
+Checked in the factory after action12: the way from the ladder's foot
+goes up it; F there said "Climbing up, 8 meters" and "Top of the
+ladder"; and from the top, following O, "Objective done: Infiltrate the
+Kugelstadt weapons factory".
