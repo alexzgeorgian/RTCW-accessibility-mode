@@ -6314,3 +6314,26 @@ is seen; now any thing to break that a gun breaks is too.
 Checked in the train yard's security office: T said "Breakable glass,
 behind, 8 meters. F turns you to it, to shoot it from here", and F
 turned to it: "Breakable glass, behind, 8 meters. Shoot it from here".
+
+## 0346: Pure Server lets the accessibility mode in, and says why
+
+0343 switched Pure Server off for any game hosted from the mode's own
+client. The tester asked instead for the pure check to treat the mode as
+what a player who needs it needs, and to tell everyone that the rules of
+the game are the same as they always were. That replaces 0343.
+
+- The client of this build puts cl_accessibility 1 in its userinfo.
+- A server of this build, finding a player's cgame and ui are not the
+  pure ones, lets them in all the same when that player carries
+  cl_accessibility, and says to everyone once a map: "<name> plays with
+  the accessibility mode for blind players: it reads the game aloud. The
+  rules of the game are the same for everyone." Everyone else is held
+  to the pure check as before.
+- sv_pureAccessibility (1 by default, saved) set to 0 holds the mode to
+  the pure check like anything else.
+
+A pure server of another build ignores the userinfo, and still turns the
+mode away; the guide says so.
+
+Checked: hosting mp_beach with sv_pure 1, the host came to "Choose your
+team, class and weapon", and the console printed the line to everyone.
