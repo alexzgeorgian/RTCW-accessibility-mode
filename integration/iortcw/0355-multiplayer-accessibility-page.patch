@@ -1,0 +1,149 @@
+diff --git a/MP/code/ui/ui_main.c b/MP/code/ui/ui_main.c
+index 9025f568..52282f94 100644
+--- a/MP/code/ui/ui_main.c
++++ b/MP/code/ui/ui_main.c
+@@ -8080,6 +8080,7 @@ static const struct {
+ 	qboolean    read;       /* a page of reading: its words said too */
+ } eta_menus[] = {
+ 	{ "main",                   "Main menu",                       qfalse },
++	{ "eta_accessibility_mp",   "Accessibility",                   qfalse },
+ 	{ "multi_menu",             "Multiplayer",                     qfalse },
+ 	{ "joinserver",             "Join a server. The list of servers", qfalse },
+ 	{ "createserver",           "Host a game",                     qfalse },
+@@ -8164,6 +8165,101 @@ static void UI_AccessibilitySectionsOnto( const char *row, const char **pages, i
+ 	}
+ }
+ 
++/* An item of the mode's own put into one of the game's menus, under its
++   own name, after the item it follows; read again when the menus are,
++   it is not put in twice. */
++static void UI_AccessibilityAddItem( menuDef_t *menu, const char *after, int handle ) {
++	itemDef_t *added;
++	int i, at = -1;
++
++	if ( menu->itemCount >= MAX_MENUITEMS || !MenuParse_itemDef( (itemDef_t*)menu, handle ) || menu->itemCount <= 0 ) {
++		return;
++	}
++	added = menu->items[menu->itemCount - 1];
++	for ( i = 0; i < menu->itemCount - 1; i++ ) {
++		if ( added->window.name && menu->items[i]->window.name
++			 && !Q_stricmp( menu->items[i]->window.name, added->window.name ) ) {
++			menu->itemCount--;
++			return;
++		}
++	}
++	Item_UpdatePosition( added );
++	for ( i = 0; i < menu->itemCount - 1; i++ ) {
++		if ( menu->items[i]->window.name && !Q_stricmp( menu->items[i]->window.name, after ) ) {
++			at = i + 1;
++		}
++	}
++	if ( at >= 0 ) {
++		for ( i = menu->itemCount - 1; i > at; i-- ) {
++			menu->items[i] = menu->items[i - 1];
++		}
++		menu->items[at] = added;
++	}
++}
++
++static void UI_AccessibilitySkipBlock( int handle ) {
++	pc_token_t token;
++	int depth = 0;
++
++	while ( trap_PC_ReadToken( handle, &token ) ) {
++		if ( token.string[0] == '{' ) {
++			depth++;
++		} else if ( token.string[0] == '}' && --depth <= 0 ) {
++			return;
++		}
++	}
++}
++
++/* The Accessibility page, and its button on the main menu and the paused
++   match's row: the settings and keys were set in the console only. */
++static void UI_AccessibilityPage( void ) {
++	pc_token_t token;
++	int handle;
++
++	static vmCvar_t aimSound;
++
++	/* The match's settings, with their defaults, before any match: the
++	   page read "Aim by sound, No" until one had begun. */
++	trap_Cvar_Register( &aimSound, "eta_aimSound", "1", CVAR_ARCHIVE );
++	if ( !Menus_FindByName( "eta_accessibility_mp" ) ) {
++		UI_ParseMenu( "ui/accessibility_mp.menu" );
++	}
++	handle = trap_PC_LoadSource( "ui/accessibility_mp_tabs.menu" );
++	if ( !handle ) {
++		return;
++	}
++	/* item <menu> <item it follows> itemDef { ... } */
++	while ( trap_PC_ReadToken( handle, &token ) ) {
++		char name[64], after[64];
++		menuDef_t *menu;
++
++		if ( token.string[0] == '{' ) {
++			continue;
++		}
++		if ( token.string[0] == '}' || Q_stricmp( token.string, "item" ) ) {
++			break;
++		}
++		if ( !trap_PC_ReadToken( handle, &token ) ) {
++			break;
++		}
++		Q_strncpyz( name, token.string, sizeof( name ) );
++		if ( !trap_PC_ReadToken( handle, &token ) ) {
++			break;
++		}
++		Q_strncpyz( after, token.string, sizeof( after ) );
++		if ( !trap_PC_ReadToken( handle, &token ) || Q_stricmp( token.string, "itemDef" ) ) {
++			break;
++		}
++		menu = Menus_FindByName( name );
++		if ( menu ) {
++			UI_AccessibilityAddItem( menu, after, handle );
++		} else {
++			UI_AccessibilitySkipBlock( handle );
++		}
++	}
++	trap_PC_FreeSource( handle );
++}
++
+ static void UI_AccessibilityMenus( void ) {
+ 	static const char *multiPages[] = { "joinserver", "multi_setup", "createserver" };
+ 	static const char *multiTabs[] = { "Join_Server", "Multi_Setup", "create_server" };
+@@ -8171,6 +8267,7 @@ static void UI_AccessibilityMenus( void ) {
+ 	int slots[MAX_MENUITEMS], count = 0, i, j;
+ 
+ 	UI_AccessibilitySectionsOnto( "multi_menu", multiPages, ARRAY_LEN( multiPages ), multiTabs, ARRAY_LEN( multiTabs ) );
++	UI_AccessibilityPage();
+ 	if ( !menu ) {
+ 		return;
+ 	}
+diff --git a/MP/code/ui/ui_shared.c b/MP/code/ui/ui_shared.c
+index 607ffa5c..479024ea 100644
+--- a/MP/code/ui/ui_shared.c
++++ b/MP/code/ui/ui_shared.c
+@@ -4839,6 +4839,22 @@ static bind_t g_bindings[] =
+ 	{"weapon 30",        -1,             -1, -1, -1},
+ 	{"weapon 31",        -1,             -1, -1, -1},
+ 	{"weapon 32",        -1,             -1, -1, -1}
++#ifdef FEATURE_ACCESSIBILITY
++	/* The mode's own keys, so the Accessibility page can show and change
++	   them as the Controls page does the game's. The keys are the mode's
++	   defaults (UI_AccessibilityInstallBinds, ui_main.c). */
++	,
++	{"accessibilityStatus",          'j',            -1, -1, -1},
++	{"accessibilityHealth",          'h',            -1, -1, -1},
++	{"accessibilityAmmo",            'i',            -1, -1, -1},
++	{"accessibilityFacing",          'n',            -1, -1, -1},
++	{"accessibilityMarkerObjective", '\\',           -1, -1, -1},
++	{"accessibilityUseNext",         ']',            -1, -1, -1},
++	{"accessibilityUsePrev",         '[',            -1, -1, -1},
++	{"accessibilityRepeat",          K_F6,           -1, -1, -1},
++	{"accessibilityReadScreen",      K_F7,           -1, -1, -1},
++	{"accessibilityStopSpeech",      K_F8,           -1, -1, -1}
++#endif
+ };
+ 
+ 

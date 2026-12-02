@@ -6447,3 +6447,46 @@ Checked with two players on mp_beach on a pure server of this build:
 the mode's player on the Allies, a plain 64-bit client on the Axis three
 metres off. Turned toward the Axis player, the tones came, rising; with
 the crosshair on them, the higher tone.
+
+## 0353 - Train yard: the steps that only bring guards in are not led to
+
+action11 to action13 are three ways onto the warehouse floor, any one of
+which wakes the same guards, and action14 is a guard upstairs past the
+store room's ladder. Led to in turn, they took the player up the ladder
+and down again, round and round. They are left off the level's steps.
+
+Checked with a from-start playthrough driven by O, F and fire: it went
+on past the warehouse to the office, which it had never reached.
+
+## 0354 - F on a thing to break close by turns to it to shoot
+
+Two metres from the train yard's office glass, F said only its name and
+did not turn; the door buttons are behind that glass. A thing to break
+in sight is now turned to from any distance, with "Shoot it from here"
+(or, for one that explodes and is close, "Too close: step back").
+
+Checked in the office: T chose the glass, F turned to it and said
+"Shoot it from here"; shot, it broke, and T went on to the door's button.
+
+## 0355 - Multiplayer: an Accessibility page in the menus
+
+Accessibility now comes after Options in multiplayer's main menu and in
+the menu Escape opens during a match. On it: Aim by sound, the game and
+music volume, and the mode's keys (status, health, ammo, facing, the
+objectives, the marker, the things to pick up, repeat, stop speech),
+set as on the Controls page.
+
+- The page and its two buttons are loose menu files the ui reads
+  (ui/accessibility_mp.menu, ui/accessibility_mp_tabs.menu), packed in
+  main/ui beside the game; the game's own menus are not changed, and a
+  loose .menu is read under Pure Server, so nothing a server checks
+  changes.
+- The mode's commands join the bind table, so the page can show their
+  keys and change them.
+- eta_aimSound is registered by the ui too, so the page says Yes before
+  any match has been played.
+
+Checked: in the main menu and in a match on mp_beach, the page read
+"Aim by sound, Yes", the volumes, and each key ("Health, H", "Stop
+speech, F8"); Enter toggled Aim by sound, saved to the config; Escape
+went back to the main menu, or in a match to the game.

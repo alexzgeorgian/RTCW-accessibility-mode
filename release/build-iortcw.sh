@@ -103,7 +103,8 @@ Copy these five files here from the main folder of your own Return to
 Castle Wolfenstein: pak0.pk3, sp_pak1.pk3, sp_pak2.pk3, sp_pak3.pk3 and
 sp_pak4.pk3. For multiplayer, copy mp_pak0.pk3 to mp_pak5.pk3 here too.
 INSTALL.md, one folder up, says where to find them.
-sp_zaccessibility.pk3 is the accessibility mode's own sounds and menus: leave it.
+sp_zaccessibility.pk3 is the accessibility mode's own sounds and menus, and the ui
+folder its multiplayer Accessibility page: leave them.
 TXT
 }
 
@@ -125,6 +126,11 @@ cp "$built/main/cgame_sp_x64.dll" "$built/main/qagame_sp_x64.dll" "$built/main/u
 cp "$built_mp/ioWolfMP.x64.exe" "$built_mp/renderer_mp_opengl1_x64.dll" "$built_mp/renderer_mp_rend2_x64.dll" "$stage/"
 cp "$built_mp/main/cgame_mp_x64.dll" "$built_mp/main/qagame_mp_x64.dll" "$built_mp/main/ui_mp_x64.dll" "$stage/main/"
 cp "$workdir/sp_zaccessibility.pk3" "$stage/main/"
+# Multiplayer's Accessibility page, loose: a pk3 of its own would be one
+# a pure server's players are asked to have, and the ui reads these files
+# from the folder even on a pure server.
+mkdir -p "$stage/main/ui"
+cp "$repo_root/release/rtcw-mp/ui/"*.menu "$stage/main/ui/"
 cp "$src/SP/COPYING.txt" "$stage/COPYING.txt"
 main_readme "$stage"
 guide Windows "$stage/INSTALL.md"
@@ -146,6 +152,8 @@ if [ -n "$mac_app" ]; then
     cp "$src/SP/COPYING.txt" "$stage/COPYING.txt"
     # Beside the app, in the folder the Mac build takes as its base.
     cp "$workdir/sp_zaccessibility.pk3" "$stage/main/"
+    mkdir -p "$stage/main/ui"
+    cp "$repo_root/release/rtcw-mp/ui/"*.menu "$stage/main/ui/"
     main_readme "$stage"
     guide Mac "$stage/INSTALL.md"
     # --symlinks: the app's libraries are reached through links.

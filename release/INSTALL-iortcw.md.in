@@ -416,8 +416,16 @@ short tone from where it stands, left or right. The tone rises, and
 comes faster, as your crosshair nears it; a higher tone means the
 crosshair is on it: fire. You turn and aim yourself; nothing is aimed or
 fired for you, and nothing out of sight or behind you is told, so it is
-fair on any server. In the console, eta_aimSound 0 turns it off and 1
-back on.
+fair on any server. The Accessibility page turns it off and on.
+
+The Accessibility page: in multiplayer's main menu, and in the menu
+Escape opens during a match, Accessibility comes after Options. On it:
+Aim by sound, the game and music volume, and the mode's keys - where
+you are and how the match stands, health, weapon and ammo, the way you
+face, the objectives, the marker, the things to pick up, repeat and
+stop speech. Enter on a key, then press the key you want for it.
+Escape goes back: to the main menu, or in a match straight to the game,
+as from the game's own Options.
 
 Pure Server: a server of this build, yours or a friend's, keeps Pure
 Server's check on every player's game files, but lets in any game built

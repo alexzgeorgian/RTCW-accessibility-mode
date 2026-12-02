@@ -1,0 +1,42 @@
+#include "ui_mp/menudef.h"
+
+// The ACCESSIBILITY button, put into the multiplayer game's own menus as
+// they load (ui_main.c, UI_AccessibilityMenus): on the main menu, just above
+// OPTIONS (the row itself is full) and next after it to the arrows, and on the paused match's row, below it.
+//
+//   item <menu it goes in> <item it follows> itemDef { name ... }
+
+{
+	item main options itemDef {
+		name eta_accessibility
+		text "ACCESSIBILITY"
+		type ITEM_TYPE_BUTTON
+		textfont UI_FONT_NORMAL
+		style WINDOW_STYLE_FILLED
+		rect 427 380 120 14
+		textalign 0
+		textscale .25
+		textalignx 2
+		textaligny 12
+		forecolor 1 1 1 1
+		backcolor 0 0 0 0
+		visible 1
+		action { play "sound/misc/zap.wav" ; open eta_accessibility_mp }
+	}
+	item ingame options itemDef {
+		name eta_accessibility
+		text "ACCESSIBILITY"
+		type ITEM_TYPE_BUTTON
+		textfont UI_FONT_NORMAL
+		style WINDOW_STYLE_FILLED
+		rect 404 112 120 20
+		textalign 0
+		textscale .25
+		textalignx 2
+		textaligny 15
+		forecolor 1 1 1 1
+		backcolor 0 0 0 0
+		visible 1
+		action { play "sound/misc/kcaction.wav" ; open eta_accessibility_mp }
+	}
+}

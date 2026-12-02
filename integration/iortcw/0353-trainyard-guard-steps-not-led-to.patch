@@ -1,0 +1,46 @@
+diff --git a/SP/code/cgame/cg_accessibility_world.c b/SP/code/cgame/cg_accessibility_world.c
+index b9515a1f..6a0cf595 100644
+--- a/SP/code/cgame/cg_accessibility_world.c
++++ b/SP/code/cgame/cg_accessibility_world.c
+@@ -8882,11 +8882,40 @@ static qboolean ETA_StepAsleep(int i)
+ 	return (qboolean)( state[0] == '!' && model > 0 && model < (int)strlen(state) && state[model] == 'o' );
+ }
+ 
++/* Steps that only bring soldiers in, off the way on, not led to: the
++   train yard's action11 to action13 are three ways into the warehouse's
++   floor, any one of which wakes the same guards, and action14 is a guard
++   upstairs past the store room's ladder. Led to in turn, they took the
++   tester up the ladder and down again, round and round. */
++static const struct
++{
++	const char *map, *event;
++} eta_stepSkips[] =
++{
++	{ "trainyard", "action11" }, { "trainyard", "action12" },
++	{ "trainyard", "action13" }, { "trainyard", "action14" },
++};
++
++static qboolean ETA_StepSkipped(const char *event)
++{
++	int i;
++
++	for (i = 0; i < (int)ARRAY_LEN(eta_stepSkips); i++)
++	{
++		if (!Q_stricmp(cgs.mapname, va("maps/%s.bsp", eta_stepSkips[i].map)) && !Q_stricmp(event, eta_stepSkips[i].event))
++		{
++			return qtrue;
++		}
++	}
++	return qfalse;
++}
++
+ static qboolean ETA_StepUsable(int i)
+ {
+ 	return (qboolean)( eta_playerTriggers[i].model > 0 && eta_playerTriggers[i].model < MAX_MODELS
+ 	                   && cgs.inlineDrawModel[eta_playerTriggers[i].model]
+-	                   && ETA_StepOrder(eta_playerTriggers[i].event) >= 0 );
++	                   && ETA_StepOrder(eta_playerTriggers[i].event) >= 0
++	                   && !ETA_StepSkipped(eta_playerTriggers[i].event) );
+ }
+ 
+ /* Kept in a cvar by map, so a save loaded again keeps how far it went. */

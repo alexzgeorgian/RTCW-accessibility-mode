@@ -1,0 +1,24 @@
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index e21bd8e7..3fb966e6 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -2786,7 +2786,9 @@ void CG_AccessibilityActivateDown_f(void)
+ 	}
+ 	/* A thing to break, in sight: turned to it from here, to shoot it,
+ 	   as an alarm box is - led up to it, the tester lost health breaking
+-	   metal that bursts as it goes. Close by, F turns to it as before. */
++	   metal that bursts as it goes. Close by too: at two metres from the
++	   train yard's office glass F only said its name, and the tester
++	   would not have known to shoot it. */
+ 	if (cg.snap && cg.predictedPlayerState.pm_type == PM_NORMAL)
+ 	{
+ 		vec3_t   chosenAt, center;
+@@ -2795,8 +2797,6 @@ void CG_AccessibilityActivateDown_f(void)
+ 
+ 		if (CG_AccessibilityThingChoice(chosenAt, chosenName, sizeof(chosenName), &chosenPending)
+ 		    && !Q_stricmpn(chosenName, "breakable", 9)
+-		    && ( Distance(cg.predictedPlayerState.origin, chosenAt) * ETA_QU_TO_METERS > ETA_F_CLOSE_METERS
+-		         || Q_stristr(chosenName, "explodes") )
+ 		    && CG_AccessibilityThingsShootFromHere(chosenAt, center))
+ 		{
+ 			etaAimTarget_t target;
