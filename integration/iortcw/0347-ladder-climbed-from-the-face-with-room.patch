@@ -1,0 +1,69 @@
+diff --git a/SP/code/cgame/cg_accessibility_world.c b/SP/code/cgame/cg_accessibility_world.c
+index 34baa094..79c79c58 100644
+--- a/SP/code/cgame/cg_accessibility_world.c
++++ b/SP/code/cgame/cg_accessibility_world.c
+@@ -1505,6 +1505,36 @@ static qboolean ETA_LadderFaceClimbed(const ETA_BspLadder *ladder, const vec3_t
+ 	return qfalse;
+ }
+ 
++/**
++ * @brief Whether a body climbing on this face can rise to the ladder's
++ *        top: room overhead all the way up. The train yard's store room
++ *        has a ladder painted on both faces, through the edge of the floor
++ *        above; on its north face that floor is overhead, and the tester
++ *        was set to climb there - "Climbing up, 7 meters", then "Could
++ *        not get onto the ladder", again and again. It is climbed from
++ *        its south face, through the doorway.
++ */
++static qboolean ETA_LadderFaceRoom(const ETA_BspLadder *ladder, const vec3_t centre, float half, const vec3_t face)
++{
++	vec3_t  from, to, mins = { -15.0f, -15.0f, -24.0f }, maxs = { 15.0f, 15.0f, 40.0f };
++	trace_t trace;
++
++	VectorMA(centre, half + 20.0f, face, from);
++	from[2] = ladder->mins[2] + 32.0f;
++	VectorCopy(from, to);
++	to[2] = ladder->maxs[2] - 24.0f;
++	if (to[2] <= from[2])
++	{
++		return qtrue;
++	}
++	trap_CM_BoxTrace(&trace, from, to, mins, maxs, 0, MASK_PLAYERSOLID);
++	if (trace.startsolid || trace.allsolid)
++	{
++		return qtrue;   /* not this test's to say */
++	}
++	return (qboolean)( trace.endpos[2] >= to[2] - 16.0f );
++}
++
+ /* Whether the top found is reached from the ladder's head, with no wall
+    between: the ladder up from the last tram station has a wall over its
+    head, and the floor found past it was another room's, behind a door
+@@ -1751,6 +1781,27 @@ static void ETA_LadderLinks(void)
+ 			any           = (qboolean)( any || climbed[side] );
+ 		}
+ 
++		/* Of two faces, one with no room to climb is not the one: the
++		   floor above overhangs it. */
++		if (sides == 2)
++		{
++			qboolean room[2];
++
++			for (side = 0; side < 2; side++)
++			{
++				vec3_t face;
++
++				VectorScale(ladder->normal, side ? -1.0f : 1.0f, face);
++				room[side] = ETA_LadderFaceRoom(ladder, centre, half, face);
++			}
++			if (room[0] != room[1])
++			{
++				climbed[0] = room[0];
++				climbed[1] = room[1];
++				any        = qtrue;
++			}
++		}
++
+ 		/* The faces the game climbs, and only when it climbs none of
+ 		   them - a ladder this test misses - any face. */
+ 		for (side = 0; side < sides; side++)

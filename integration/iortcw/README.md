@@ -6337,3 +6337,24 @@ mode away; the guide says so.
 
 Checked: hosting mp_beach with sv_pure 1, the host came to "Choose your
 team, class and weapon", and the console printed the line to everyone.
+
+## 0347: a ladder painted on both faces is climbed from the face with room
+
+Played through from the train yard's start, the way went up the 7 meter
+ladder in the store room past the first objective - and F, from its
+north face, said "Climbing up, 7 meters", then "Could not get onto the
+ladder" or "Climb stopped", again and again. The ladder is painted on
+every face and stands through the edge of the floor above, which
+overhangs its north face: a body there meets that floor half way up. It
+is climbed from its south face, through the doorway beside it. A player
+stuck short of it, as the tester was, finds only doors locked from this
+side.
+
+Of a ladder's two faces, one with no room overhead for a climbing body
+right up to the top - a box traced up the face - is no longer taken for
+a climbed one when the other has room (ETA_LadderFaceRoom). The way's
+foot and top are then set on the face that is climbed.
+
+Checked in the train yard: from the north side of the store room's
+ladder, F said "Climbing up, 7 meters", then "Top of the ladder", and
+the player stood on the floor above.
