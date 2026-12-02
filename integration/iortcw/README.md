@@ -6554,3 +6554,35 @@ the place, the people, then the end.
 Checked by recording each cutscene's speech, and the Secret Weapons
 Facility's again: each in the order above, ending before "Cutscene
 over".
+
+## 0359 - Cutscene descriptions never said over the talking
+
+The tester asked for no description heard over a character's voice.
+
+- A character starting to speak stops a description still being said.
+- A line is timed at the speech estimate's slow rate (60 ms a
+  character) without its six-second cap, so a long one is known to be
+  long.
+- Lines are written to fit the gaps the talking leaves. More about the
+  people than a gap holds is marked "~" and said after the cutscene, as
+  is what each kind of enemy seen in it looks like: "Cutscene over.
+  Deathshead is bald and gaunt, in a long black leather coat...".
+- The super soldier's breathing as it wakes is no longer taken for
+  talking: its ten seconds held back the line saying so.
+
+Rewritten to their gaps:
+
+- Secret Weapons Facility: "A submarine pen: Deathshead and a major"
+  in the four seconds before the talking; "Deathshead walks away, and
+  the picture fades to black" in the four after.
+- X-Labs: the hall, Deathshead and the officer in the first shot's
+  twelve quiet seconds; the officer running off and Deathshead leaving
+  after the last words.
+- Super Soldier: Deathshead talks from its first moment for twenty-eight
+  seconds. "A steel door stands open: the super soldier wakes" in the
+  gap after; "The super soldier, a giant in armour, steps out and comes
+  toward you" in the last.
+
+Checked by logging each character's voice and each line said, with
+their times: in all three, every line ends before the next voice
+starts, and none was cut.
