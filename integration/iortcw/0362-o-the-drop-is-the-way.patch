@@ -1,0 +1,55 @@
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index 70c3420e..f3d7ad07 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -4908,9 +4908,12 @@ static void ETA_StairsKeepFrame(void)
+ 
+ static struct
+ {
+-	int    stoppedAt;
+-	vec3_t stoppedFrom;
+-	int    saidAt;
++	int      stoppedAt;
++	vec3_t   stoppedFrom;
++	int      saidAt;
++	float    stoppedYaw;   /* the way faced when stopped */
++	float    drop;         /* how far down, in units */
++	qboolean deadly;
+ } eta_edge;
+ 
+ /*
+@@ -6292,6 +6295,9 @@ static void ETA_EdgeGuardFrame(void)
+ 	trap_SendConsoleCommand("-forward\n-back\n-moveleft\n-moveright\n");
+ 	eta_edge.stoppedAt = cg.time;
+ 	VectorCopy(ps->origin, eta_edge.stoppedFrom);
++	eta_edge.stoppedYaw = ps->viewangles[YAW];
++	eta_edge.drop       = drop;
++	eta_edge.deadly     = deadly;
+ 	if (cg.time - eta_edge.saidAt >= ETA_EDGE_SAY_MS || cg.time < eta_edge.saidAt)
+ 	{
+ 		int meters = (int)(drop * ETA_QU_TO_METERS + 0.5f);
+@@ -9010,6 +9016,24 @@ static void ETA_FaceTheWayUnreachable(void)
+ 				return;
+ 			}
+ 		}
++		else if (flat[2] < -96.0f && eta_edge.stoppedAt && cg.time >= eta_edge.stoppedAt
++		         && cg.time - eta_edge.stoppedAt < 15000 && !eta_edge.deadly
++		         && Distance(ps->origin, eta_edge.stoppedFrom) < ETA_EDGE_AGAIN_NEAR
++		         && fabsf(AngleNormalize180(vectoyaw(flat) - eta_edge.stoppedYaw)) < 70.0f)
++		{
++			/* Below, off the edge just stopped at, the way it was
++			   faced: the drop is the way. The train yard's way on goes
++			   down eight metres from a ledge - deeper than the way-finder
++			   drops, as it hurts a little - and O, pressed there, gave
++			   the way on up and led off elsewhere. */
++			int dropMeters = (int)(eta_edge.drop * ETA_QU_TO_METERS + 0.5f);
++
++			ETA_HudNarrator_HoldPassive(cg.time);
++			ETA_Speech_Say(va("The way on is down this drop, %d meters: W again goes over%s", dropMeters,
++			                  eta_edge.drop >= ETA_HudNarrator_FallHeightForDelta(ETA_FALL_DELTA_HURT, (float)ps->gravity)
++			                  ? ". The landing hurts a little" : ""));
++			return;
++		}
+ 		else
+ 		{
+ 			/* Up or down, with no way there: the level's way on let go

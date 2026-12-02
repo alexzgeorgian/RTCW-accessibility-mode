@@ -6610,3 +6610,26 @@ and fire: it reached the warehouse objective as before, and four times
 O led on through the next opening toward the lift where before it went
 off to the nearest place not explored. The run then stopped at the
 office's glass, as the last one did: the test player had only a knife.
+
+## 0361 - A door locked still is not offered as a way not yet tried
+
+Toward the train yard's lift, with no way of its own there, O led the
+test player from one locked door to the next - "The way not yet tried
+toward it: Locked door, behind left, 19 meters" - and they stood at the
+last for the rest of the run. A locked door found as a way is now passed
+over while its door is locked, by the door's state now: unlocked since,
+by its switch, it is a way again.
+
+Checked with a train yard run from the warehouse: O led on toward the
+lift by a corridor, a ladder and a slope, and never to a locked door.
+
+## 0362 - O at a drop just stopped at: the drop is the way
+
+The train yard's way on goes down eight metres from a ledge, deeper than
+the way-finder drops, as the landing hurts a little. Stopped at its edge
+("Edge. Drop 8 meters. W again goes over"), O said "No way from here to
+the level's way on, on another floor" and led off elsewhere. Stopped at
+a drop in the last fifteen seconds, the level's way on below in the
+direction faced, and the fall not one that kills, O now says "The way on
+is down this drop, 8 meters: W again goes over. The landing hurts a
+little", and keeps the marker on it.

@@ -1,0 +1,45 @@
+diff --git a/SP/code/cgame/cg_accessibility_ways.c b/SP/code/cgame/cg_accessibility_ways.c
+index e85f20be..7dc0c9c0 100644
+--- a/SP/code/cgame/cg_accessibility_ways.c
++++ b/SP/code/cgame/cg_accessibility_ways.c
+@@ -1551,6 +1551,28 @@ qboolean CG_AccessibilityNewWayToward(const vec3_t goal, vec3_t lead, char *name
+ 	return ETA_NewWayBest(goal, lead, name, nameSize, text, textSize);
+ }
+ 
++/* A locked door found as a way, locked still: its door by the place it
++   was found at, as it is now - unlocked since, it is a way again. */
++static qboolean ETA_FrontierStillLocked(const eta_frontier_t *way)
++{
++	int model;
++
++	if (way->kind != ETA_WAY_LOCKED_DOOR)
++	{
++		return qfalse;
++	}
++	for (model = 1; model < MAX_MODELS; model++)
++	{
++		qboolean opens;
++
++		if (CG_AccessibilityDoorModel(model, &opens) && Distance(cgs.inlineModelMidpoints[model], way->feature) < 96.0f)
++		{
++			return (qboolean)!opens;
++		}
++	}
++	return qtrue;
++}
++
+ static qboolean ETA_NewWayBest(const vec3_t goal, vec3_t lead, char *name, size_t nameSize, char *text, size_t textSize)
+ {
+ 	const playerState_t *ps = &cg.predictedPlayerState;
+@@ -1563,7 +1585,10 @@ static qboolean ETA_NewWayBest(const vec3_t goal, vec3_t lead, char *name, size_
+ 		const eta_frontier_t *way = &eta_frontier.ways[i];
+ 		float                far;
+ 
+-		if (way->tried)
++		/* A door locked still is no way to try: O led the test player
++		   in the train yard from one locked door to the next, toward the
++		   lift, and they stood at the last for the rest of the run. */
++		if (way->tried || ETA_FrontierStillLocked(way))
+ 		{
+ 			continue;
+ 		}
