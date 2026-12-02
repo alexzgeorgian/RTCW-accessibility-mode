@@ -1,0 +1,20 @@
+diff --git a/SP/code/cgame/cg_accessibility_world.c b/SP/code/cgame/cg_accessibility_world.c
+index 8bd7311d..b9515a1f 100644
+--- a/SP/code/cgame/cg_accessibility_world.c
++++ b/SP/code/cgame/cg_accessibility_world.c
+@@ -7312,7 +7312,14 @@ static void ETA_ReadMapEntities(void)
+ 		          || !Q_stricmp(classname, "func_button") || !Q_stricmp(classname, "func_invisible_user")) )
+ 		    || ( linkCount < (int)ARRAY_LEN(links) && targetname[0] && target[0]
+ 		         && (!Q_stricmp(classname, "target_relay") || !Q_stricmp(classname, "target_delay")
+-		             || !Q_stricmp(classname, "trigger_relay")) ))
++		             || !Q_stricmp(classname, "trigger_relay")
++		             /* A lock, followed as a relay: what fires it unlocks
++		                its door. The train yard's security office has two
++		                buttons, each firing a lock on a door elsewhere;
++		                not followed, the doors were never known to be
++		                theirs, and O, with the way on behind them, sent
++		                the tester round and round. */
++		             || !Q_stricmp(classname, "target_lock")) ))
+ 		{
+ 			links[linkCount].model = model[0] == '*' ? atoi(model + 1) : 0;
+ 			links[linkCount].kind  = !Q_stricmpn(classname, "func_door", 9) ? 'd'

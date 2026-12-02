@@ -1,0 +1,55 @@
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index b62cfb67..e21bd8e7 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -4153,9 +4153,48 @@ static void ETA_GuideFrame(void)
+ 			eta_guide.detour         = qfalse;
+ 			eta_guide.detourDoneDoor = eta_guide.detourDoor;
+ 			eta_guide.detourDoneAt   = cg.time;
+-			CG_AccessibilityMarkerBlocked(eta_guide.detourDoorAt, 56.0f);
+ 			ETA_HudNarrator_HoldPassive(cg.time);
+-			ETA_Speech_Say("Its switch is out of reach from this side. Finding another way");
++			/* Behind something to break - a window: the way to it is
++			   through that. The train yard's door by the security office
++			   opens from a button inside, through the office's glass from
++			   the corridor; "out of reach" sent the tester round. */
++			{
++				vec3_t   glass;
++				char     glassName[64];
++				trace_t  tr;
++				qboolean through = qfalse;
++
++				CG_Trace(&tr, eye, NULL, NULL, eta_guide.detourTo, ps->clientNum, MASK_SOLID);
++				if (tr.fraction < 1.0f && tr.entityNum >= 0 && tr.entityNum < ENTITYNUM_WORLD
++				    && cg_entities[tr.entityNum].currentState.eType == ET_EXPLOSIVE)
++				{
++					VectorCopy(tr.endpos, glass);
++					Q_strncpyz(glassName, "something to break", sizeof(glassName));
++					through = qtrue;
++				}
++				else if (CG_AccessibilityThingsBreakableNear(320.0f, glass, glassName, sizeof(glassName))
++				         && Distance(glass, eta_guide.detourTo) < Distance(eye, eta_guide.detourTo)
++				         && !Q_stristr(glassName, "explodes"))
++				{
++					through = qtrue;
++				}
++				if (through)
++				{
++					int meters = (int)( Distance(eye, glass) * ETA_QU_TO_METERS + 0.5f );
++
++					CG_AccessibilityChoose(glass, glassName);
++					CG_AccessibilityChosenIsThing();
++					ETA_Speech_Say(va("Its switch is on the far side of %s, %d %s, %s. Break it, then go through to "
++					                  "the switch: F turns you to it", glassName, meters < 1 ? 1 : meters,
++					                  meters == 1 ? "meter" : "meters",
++					                  ETA_HudNarrator_RelativeDirection(CG_AccessibilityLeftOfView(glass))));
++				}
++				else
++				{
++					CG_AccessibilityMarkerBlocked(eta_guide.detourDoorAt, 56.0f);
++					ETA_Speech_Say("Its switch is out of reach from this side. Finding another way");
++				}
++			}
+ 		}
+ 		else
+ 		{

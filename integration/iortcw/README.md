@@ -6395,3 +6395,29 @@ says "Too close: step back a few meters, then shoot it".
 
 Checked in the train yard's sitting room, three metres from the box: T
 and F said so.
+
+## 0350: a lock followed to its door
+
+The train yard's security office has two buttons, each firing a relay
+that fires a target_lock on a door elsewhere. The mode followed relays
+from switches to doors, not locks, so neither button was known to open
+anything: T called them "Button", and O, with the way to the lift behind
+those doors, never sent the tester to them. A target_lock is now
+followed as a relay is: what fires it unlocks its door. The buttons are
+"Button for a door", and the doors know their switches.
+
+## 0351: a door's switch behind something to break
+
+Led to the locked door beside the security office, O went for its
+switch - "The door opens with a switch. Going to it" - and, getting no
+nearer, gave up: "Its switch is out of reach from this side. Finding
+another way". The switch is in the office, through the office's glass
+from the corridor. Now, giving up, a thing to break between - one the
+line to the switch meets, or one come across within eight metres and
+nearer the switch than the player, not one that explodes - is said and
+chosen: "Its switch is on the far side of Breakable glass, 2 meters,
+behind right. Break it, then go through to the switch: F turns you to
+it".
+
+Checked with the tester's save, from the corridor outside the office:
+O led to the locked door, then said so.
