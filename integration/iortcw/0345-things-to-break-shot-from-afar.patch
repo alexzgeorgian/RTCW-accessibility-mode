@@ -1,0 +1,108 @@
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index cc2c20da..9bc0bd04 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -2784,6 +2784,37 @@ void CG_AccessibilityActivateDown_f(void)
+ 			return;
+ 		}
+ 	}
++	/* A thing to break, in sight: turned to it from here, to shoot it,
++	   as an alarm box is - led up to it, the tester lost health breaking
++	   metal that bursts as it goes. Close by, F turns to it as before. */
++	if (cg.snap && cg.predictedPlayerState.pm_type == PM_NORMAL)
++	{
++		vec3_t   chosenAt, center;
++		char     chosenName[64];
++		qboolean chosenPending;
++
++		if (CG_AccessibilityThingChoice(chosenAt, chosenName, sizeof(chosenName), &chosenPending)
++		    && !Q_stricmpn(chosenName, "breakable", 9)
++		    && Distance(cg.predictedPlayerState.origin, chosenAt) * ETA_QU_TO_METERS > ETA_F_CLOSE_METERS
++		    && CG_AccessibilityThingsShootFromHere(chosenAt, center))
++		{
++			etaAimTarget_t target;
++
++			memset(&target, 0, sizeof(target));
++			target.entityNum = -1;
++			target.locked    = qtrue;
++			VectorCopy(center, target.point);
++			target.meters = Distance(cg.predictedPlayerState.origin, center) * ETA_QU_TO_METERS;
++			Q_strncpyz(target.name, chosenName, sizeof(target.name));
++			target.name[0] = (char)toupper((unsigned char)target.name[0]);
++			ETA_HudNarrator_HoldPassive(cg.time);
++			ETA_AimStartSnap(&target, NULL);
++			eta_aim.precise = qtrue;
++			eta_use.pending = qfalse;
++			ETA_AimSayThen(target.name, center, "Shoot it from here");
++			return;
++		}
++	}
+ 
+ 
+ 	/* The game's ladder icon is not something the use key does anything
+diff --git a/SP/code/cgame/cg_accessibility_things.c b/SP/code/cgame/cg_accessibility_things.c
+index 0ecd395d..07e81ff0 100644
+--- a/SP/code/cgame/cg_accessibility_things.c
++++ b/SP/code/cgame/cg_accessibility_things.c
+@@ -1131,6 +1131,33 @@ void CG_AccessibilityThingUsed(int entityNum, const vec3_t point)
+ 	}
+ }
+ 
++/*
++ * A thing to break, chosen on T, in sight from here: shot from where it
++ * is seen, as an alarm box is, rather than walked up to. Breakable metal
++ * can burst as it breaks, and the tester, led up to such things to break
++ * them, lost health each time. Not one that needs explosives: a gun does
++ * nothing to it.
++ */
++qboolean CG_AccessibilityThingsShootFromHere(const vec3_t chosenAt, vec3_t center)
++{
++	int i;
++
++	for (i = 0; i < eta_things.count; i++)
++	{
++		const eta_thing_t *thing = &eta_things.things[i];
++
++		if (thing->kind != ETA_THING_BREAKABLE || thing->done || Q_stricmpn(thing->name, "Breakable", 9)
++		    || Q_stristr(thing->name, "needs ") || Distance(thing->point, chosenAt) > 32.0f
++		    || !ETA_ThingInSight(thing))
++		{
++			continue;
++		}
++		VectorCopy(thing->point, center);
++		return qtrue;
++	}
++	return qfalse;
++}
++
+ /* The nearest thing to break come across, within so far and in sight:
+    its place and name. */
+ qboolean CG_AccessibilityThingsBreakableNear(float within, vec3_t out, char *name, size_t size)
+@@ -1676,6 +1703,15 @@ static void ETA_ThingsStep(int step)
+ 		                  why, ETA_HudNarrator_RelativeDirection(CG_AccessibilityLeftOfView(thing->point)), meters,
+ 		                  meters == 1 ? "meter" : "meters", high, action));
+ 	}
++	else if (thing->kind == ETA_THING_BREAKABLE && !Q_stricmpn(thing->name, "Breakable", 9)
++	         && !Q_stristr(thing->name, "needs ") && ETA_ThingInSight(thing))
++	{
++		/* In sight: shot from here, not walked up to - breaking some of
++		   them hurts whoever stands close. */
++		ETA_Speech_Say(va("%d of %d, %s%s, %s, %d %s%s. F turns you to it, to shoot it from here", eta_things.listPos + 1,
++		                  eta_things.listCount, shown, why, ETA_HudNarrator_RelativeDirection(CG_AccessibilityLeftOfView(thing->point)),
++		                  meters, meters == 1 ? "meter" : "meters", high));
++	}
+ 	else if (thing->kind == ETA_THING_BREAKABLE && !Q_stricmp(thing->name, "Alarm box"))
+ 	{
+ 		/* Shot from where it is seen, not walked up to: by the gate its
+diff --git a/SP/code/cgame/cg_local.h b/SP/code/cgame/cg_local.h
+index 4512d1e9..8ad0f5e8 100644
+--- a/SP/code/cgame/cg_local.h
++++ b/SP/code/cgame/cg_local.h
+@@ -2550,6 +2550,7 @@ qboolean CG_AccessibilityTrapNear( vec3_t mins, vec3_t maxs, float *margin, floa
+ void CG_AccessibilityCrossTrap( void );
+ int CG_AccessibilityPuzzleSwitchAt( const vec3_t point, int *place, int *places, char *state, size_t stateSize );
+ qboolean CG_AccessibilityThingPressedAt( const vec3_t point );
++qboolean CG_AccessibilityThingsShootFromHere( const vec3_t chosenAt, vec3_t center );
+ qboolean CG_AccessibilityThingKnownAt( const vec3_t point );
+ qboolean CG_AccessibilityThingsBreakableNear( float within, vec3_t out, char *name, size_t size );
+ qboolean CG_AccessibilityDoorOwnSwitch( int model, const vec3_t doorAt, vec3_t out );

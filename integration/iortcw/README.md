@@ -6295,3 +6295,22 @@ side of it: it is now said to be out of sight from here.
 Checked with the tester's own save in the security office: T listed
 "2 switches", F pressed the first, T then offered the second, "ahead, 2
 meters", and F pressed it; both were then said pressed.
+
+## 0345: things to break shot from where they are seen
+
+Breakable metal can burst as it breaks, and the tester, led up to such
+things with T and O to break them, lost health each time and asked to
+hit them from far away. An alarm box was already shot from wherever it
+is seen; now any thing to break that a gun breaks is too.
+
+- T, on a thing to break more than four metres off and in sight, says
+  "F turns you to it, to shoot it from here" rather than "O leads
+  there".
+- F, with it chosen, turns precisely to it from where the player stands
+  and says "Shoot it from here" (CG_AccessibilityThingsShootFromHere).
+  Close by, F turns to it as before. One that needs explosives or
+  dynamite is still led to, as a gun does nothing to it.
+
+Checked in the train yard's security office: T said "Breakable glass,
+behind, 8 meters. F turns you to it, to shoot it from here", and F
+turned to it: "Breakable glass, behind, 8 meters. Shoot it from here".
