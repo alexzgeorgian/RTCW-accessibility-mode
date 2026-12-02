@@ -1,0 +1,39 @@
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index 3fb966e6..70c3420e 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -9344,17 +9344,29 @@ static void ETA_FaceTheWayUnreachable(void)
+ 		vec3_t lead;
+ 
+ 		ETA_HudNarrator_HoldPassive(cg.time);
+-		(void)lead; (void)name; (void)text;
++		/* First the next opening into a place not explored, the one on
++		   the shortest way round toward it: one area at a time, through
++		   the openings. The tester found O, led by the soldiers' map
++		   straight at the objective, no longer took them on through the
++		   openings into new areas - going on through them reaches the
++		   objective anyway. The soldiers' map only when no opening is
++		   left toward it. */
++		if (CG_AccessibilityNewWayToward(origin, lead, name, sizeof(name), text, sizeof(text)))
++		{
++			CG_AccessibilityChoose(lead, name);
++			CG_AccessibilityWayOut();
++			ETA_Speech_Say(va("No way found to %s from here yet. %s. O leads there", what, text));
++			return;
++		}
+ 		ETA_AasWayAsk(origin, what);
+ 		return;
+ 	}
+ 	/* A stretch of the soldiers' way O's own finder finds no way along -
+-	   a door, a jump it cannot see: straight toward it. */
++	   a door, a jump it cannot see: on through the next opening toward
++	   it, never turned straight at it through the walls. */
+ 	if (!Q_stricmp(what, "the way there"))
+ 	{
+-		ETA_HudNarrator_HoldPassive(cg.time);
+-		ETA_AimSayThen("The way there: turned straight toward it", origin,
+-		               "a door or a jump may be between: F opens a door");
++		ETA_ExploreOn(eta_aasWay.what[0] ? eta_aasWay.what : "your next objective");
+ 		return;
+ 	}
+ 	CG_AccessibilityThingsNoWay(origin);   /* T lists it last, saying so */

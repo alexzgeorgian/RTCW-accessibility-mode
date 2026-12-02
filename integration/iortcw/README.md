@@ -6586,3 +6586,27 @@ Rewritten to their gaps:
 Checked by logging each character's voice and each line said, with
 their times: in all three, every line ends before the next voice
 starts, and none was cut.
+
+## 0360 - O: with no way to the objective, the next opening toward it
+
+The tester found O no longer took them on through the openings into new
+areas: with no way of its own to the objective, O asked the level's
+soldiers' map and led along it, and where that had no way either it
+turned them straight at the objective. Going on through the openings
+reaches the objective anyway. Asked which they wanted, they chose the
+next opening toward it.
+
+- With no way to the objective, O now leads to the next opening into a
+  place not explored that lies on the shortest way round toward it, one
+  area at a time: "No way found to your next objective from here yet.
+  The way not yet tried toward it: Stairs up, ahead right, 24 meters. O
+  leads there". The soldiers' map is asked only when no opening is left
+  toward it.
+- A stretch of the soldiers' way with no way along it goes on to such an
+  opening too, never turning the player straight at the objective.
+
+Checked with a train yard playthrough from its start, driven by O, W, F
+and fire: it reached the warehouse objective as before, and four times
+O led on through the next opening toward the lift where before it went
+off to the nearest place not explored. The run then stopped at the
+office's glass, as the last one did: the test player had only a knife.
