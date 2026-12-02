@@ -6532,3 +6532,25 @@ Checked on the map: T listed "Breakable metal, ahead, 6 meters"; F
 turned to it, the submachine gun blew the cylinders and the wall; with
 C to crouch, O and W went under the bars, and "You found a secret
 area, 1 of 4 secret areas".
+
+## 0358 - X-Labs and Super Soldier cutscenes: who is there with the place, and how they end
+
+The tester asked for these two as for the Secret Weapons Facility's:
+the place, the people, then the end.
+
+- X-Labs: the talking runs from the end of the first shot to the last
+  with no gap, and the people's lines came late or never. The first
+  shot's quiet now holds the hall, Deathshead (bald and gaunt, a monocle,
+  a black leather coat with a red armband) and the bearded officer in a
+  pale coat and black cap coming up to him; "The officer runs off, and
+  Deathshead walks away through the laboratory" is said as it happens.
+- Super Soldier: "Deathshead's voice fills the hall", Blazkowicz walking
+  in, the steel door sliding open on a lit chamber, the super soldier
+  standing there as it wakes, and it coming down the corridor toward
+  you, in that order.
+- A cutscene's own lines now go before what a kind of enemy looks like,
+  from whichever shot: the Lopers' look had taken the X-Labs' ending.
+
+Checked by recording each cutscene's speech, and the Secret Weapons
+Facility's again: each in the order above, ending before "Cutscene
+over".

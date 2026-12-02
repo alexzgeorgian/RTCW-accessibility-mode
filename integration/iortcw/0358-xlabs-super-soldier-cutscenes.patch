@@ -1,0 +1,63 @@
+diff --git a/SP/code/cgame/cg_accessibility.c b/SP/code/cgame/cg_accessibility.c
+index 61339fc9..4aa8decb 100644
+--- a/SP/code/cgame/cg_accessibility.c
++++ b/SP/code/cgame/cg_accessibility.c
+@@ -1188,13 +1188,13 @@ static void CG_AccessibilityDescribe( void ) {
+ 			person = qtrue;
+ 		}
+ 	}
+-	/* What a kind of enemy looks like waits for the shot now playing to
+-	   be described: the Secret Weapons Facility's last shot, Deathshead
+-	   walking away, has the only gap after the talking, and the
+-	   soldiers' look took it. */
++	/* What a kind of enemy looks like waits for the scene's own lines:
++	   the Secret Weapons Facility's last shot, Deathshead walking away,
++	   has the only gap after the talking, and the soldiers' look took
++	   it; in the X-Labs, the Lopers' took Deathshead's leaving. */
+ 	if ( next >= 0 && eta.pending[next].kind ) {
+ 		for ( i = 0; i < eta.numPending; i++ ) {
+-			if ( !eta.pending[i].kind && eta.pending[i].due <= cg.time && eta.pending[i].shot == eta.cameraCount ) {
++			if ( !eta.pending[i].kind && eta.pending[i].due <= cg.time ) {
+ 				next = i;
+ 				break;
+ 			}
+diff --git a/SP/code/cgame/cg_accessibility_cutscenes.h b/SP/code/cgame/cg_accessibility_cutscenes.h
+index b0231c16..44d0d95b 100644
+--- a/SP/code/cgame/cg_accessibility_cutscenes.h
++++ b/SP/code/cgame/cg_accessibility_cutscenes.h
+@@ -110,12 +110,14 @@ static const struct {
+ 	{ "swf", 0, "cs10_03d", 0, "Deathshead walks away, and the picture fades to black" },
+ 
+ 	/* Mission 5, the X-Labs. */
+-	{ "xlabs", 0, "xlabs01", 0, "A laboratory hall: tiled floors, catwalks above. On the tables, body parts and machines. Technicians in blue coats, and Deathshead, the bald officer in black" },
+-	{ "xlabs", 0, "xlabs04", 0, "@Scientists in blue work round dissection tables, an officer in a pale coat among them" },
+-	{ "xlabs", 0, "xlabs07", 0, "Deathshead, monocle in his eye, raises a finger as he speaks" },
+-	{ "xlabs", 0, "xlabs_10", 0, "@A bearded officer in a pale coat and a black cap" },
+-	{ "xlabs", 0, "xlabs05", 0, "A technician works a wall of dials while the others bend over the tables" },
+-	{ "xlabs", 0, "xlabs12", 0, "Deathshead walks away through the laboratory" },
++	/* The talking runs from the end of the first shot, sixteen seconds in, to the
++	   last, with no gap: who is there goes with the place, in the first
++	   shot's quiet, and the last shot says how it ends. */
++	{ "xlabs", 0, "xlabs01", 0, "A laboratory hall: tiled floors, catwalks above, dissection tables of body parts and machines, technicians in blue coats. At a table stands Deathshead: bald and gaunt, a monocle in his eye, a long black leather coat with a red armband. An officer in a pale coat and a black cap, bearded, comes up to him" },
++	/* As they go, in the last shot of the officer's questions: the
++	   camera shows the same places again after, and a place is said
++	   the first time. */
++	{ "xlabs", 0, "xlabs05", 7200, "The officer runs off, and Deathshead walks away through the laboratory" },
+ 
+ 	/* Mission 6 opens: the dam. */
+ 	{ "dam", 0, "damb25_01", 0, "A bomber" },
+@@ -159,8 +161,12 @@ static const struct {
+ 	{ "assault", 0, "cs08_01", 0, "Looking up a tall shaft of red-lit panels to a hatch far above" },
+ 	{ "assault", 0, "cs08_02", 0, "From high above, a square hatch open in a grassy hillside" },
+ 	{ "swf", 0, "swfend2", 0, "Through wire mesh, a bare concrete room with two crates" },
+-	{ "boss2", 0, "xss01", 0, "A tiled laboratory: walkways along the walls, windows behind wire mesh" },
+-	{ "boss2", 0, "xss02", 0, "A great riveted steel door with an eagle crest, set in a tiled wall" },
++	/* The super soldier woken: Deathshead talks through most of it. */
++	{ "boss2", 0, "xss01", 0, "A tiled laboratory: walkways along the walls, windows behind wire mesh. Deathshead's voice fills the hall" },
++	{ "boss2", 0, "xss01", 7500, "Below, Blazkowicz walks in" },
++	{ "boss2", 0, "xss02", 0, "A great riveted steel door with an eagle crest, set in a tiled wall. It slides open on a lit chamber" },
++	{ "boss2", 0, "xss03", 2500, "In the chamber the super soldier stands, a Venom gun in its hand, its fingers twitching as it wakes" },
++	{ "boss2", 0, "xss05", 0, "The super soldier steps out of its chamber and comes down the corridor toward you" },
+ 	{ "dam", 0, "dam_08", 0, "At the dam's gate, a man in an olive flying suit stands by a truck, the guard tower above" },
+ 	{ "dam", 0, "dam_09", 0, "The dam's buildings through the pines, a searchlight sweeping over them" },
+ 	{ "dam", 0, "dam_10", 0, "The road along the dam: a truck by the gate, the tower, lamps along the top" },
