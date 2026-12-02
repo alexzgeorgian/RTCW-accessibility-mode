@@ -6421,3 +6421,29 @@ it".
 
 Checked with the tester's save, from the corridor outside the office:
 O led to the locked door, then said so.
+
+## 0352: multiplayer, aim by sound
+
+The tester asked how a blind player could be helped to shoot in
+multiplayer without it being cheating. The rule taken: what a sighted
+player gets from the screen, and nothing more, with the aiming and the
+firing left to the player.
+
+- An enemy in front - within the screen's width and height, about 75
+  metres, nothing between the eye and its chest - and in sight a moment
+  (300 ms, as an eye takes it in) is heard as a short tone placed where
+  it stands, so left and right are heard. Of several, the one nearest
+  the crosshair.
+- Six tones, rising as the crosshair nears it, every 120 to 720 ms, more
+  often the nearer; a higher one, every 180 ms, when the line of the
+  crosshair meets the enemy, or within two and a half degrees: fire.
+- The tones are written once, as small wave files, to the home folder
+  (sound/accessibility/), and the file system lets that folder be read
+  under Pure Server: they are heard by their player alone, and change
+  nothing the server checks.
+- eta_aimSound (1, saved) 0 turns it off.
+
+Checked with two players on mp_beach on a pure server of this build:
+the mode's player on the Allies, a plain 64-bit client on the Axis three
+metres off. Turned toward the Axis player, the tones came, rising; with
+the crosshair on them, the higher tone.

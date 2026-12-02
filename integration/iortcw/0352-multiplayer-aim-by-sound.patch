@@ -1,0 +1,227 @@
+diff --git a/MP/code/cgame/cg_accessibility.c b/MP/code/cgame/cg_accessibility.c
+index f16dc389..de87da53 100644
+--- a/MP/code/cgame/cg_accessibility.c
++++ b/MP/code/cgame/cg_accessibility.c
+@@ -597,12 +597,197 @@ static void CG_AccessibilityHudFrame( playerState_t *ps ) {
+ 	}
+ }
+ 
++/*
++ * Aim by sound. An enemy on screen - in front, in plain sight, nothing
++ * between - is heard as a short tone from where it stands, left or
++ * right; the tone rises, and comes faster, as the crosshair nears it, and
++ * a higher one says the crosshair is on it: fire. The player turns and
++ * aims; nothing is aimed or fired for them, and nothing out of sight or
++ * behind is told. A sighted player sees as much. The tones start only
++ * once an enemy has been in sight a moment, as an eye takes it in.
++ * eta_aimSound 0 turns it off.
++ */
++#define ETA_AIM_STEPS      6
++#define ETA_AIM_RANGE      3000.0f   /* about 75 meters */
++#define ETA_AIM_YAW        50.0f     /* the screen's half width, near enough */
++#define ETA_AIM_PITCH      40.0f
++#define ETA_AIM_ON         2.5f      /* degrees off: on it */
++#define ETA_AIM_NOTICE_MS  300
++
++static vmCvar_t eta_aimSound;
++
++static struct {
++	sfxHandle_t step[ETA_AIM_STEPS];
++	sfxHandle_t on;
++	qboolean    ready;
++	int         nextAt;
++	int         seenAt[MAX_CLIENTS];
++	int         lastSeen[MAX_CLIENTS];
++} etaAim;
++
++/* A tone written as a small wave file, once, to the home folder: the
++   mode carries no sound of its own into a pure game. */
++static void CG_AccessibilityAimTone( const char *path, float hz, int ms ) {
++	fileHandle_t f;
++	int          rate = 22050, count = rate * ms / 1000, i, fade = rate / 200;
++	static short data[22050];
++	unsigned char head[44];
++	int          bytes;
++
++	if ( trap_FS_FOpenFile( path, &f, FS_READ ) > 0 ) {
++		trap_FS_FCloseFile( f );
++		return;
++	}
++	if ( count > (int)ARRAY_LEN( data ) ) {
++		count = ARRAY_LEN( data );
++	}
++	for ( i = 0; i < count; i++ ) {
++		float amp = 0.45f;
++
++		if ( i < fade ) {
++			amp *= (float)i / fade;
++		} else if ( count - i < fade ) {
++			amp *= (float)( count - i ) / fade;
++		}
++		data[i] = (short)( amp * 32767.0f * sin( 2.0 * M_PI * hz * i / rate ) );
++	}
++	bytes = count * 2;
++	memcpy( head, "RIFF", 4 );
++	head[4] = ( 36 + bytes ) & 255; head[5] = ( ( 36 + bytes ) >> 8 ) & 255;
++	head[6] = ( ( 36 + bytes ) >> 16 ) & 255; head[7] = ( ( 36 + bytes ) >> 24 ) & 255;
++	memcpy( head + 8, "WAVEfmt ", 8 );
++	head[16] = 16; head[17] = head[18] = head[19] = 0;
++	head[20] = 1; head[21] = 0;                       /* PCM */
++	head[22] = 1; head[23] = 0;                       /* mono */
++	head[24] = rate & 255; head[25] = ( rate >> 8 ) & 255; head[26] = head[27] = 0;
++	head[28] = ( rate * 2 ) & 255; head[29] = ( ( rate * 2 ) >> 8 ) & 255; head[30] = ( ( rate * 2 ) >> 16 ) & 255; head[31] = 0;
++	head[32] = 2; head[33] = 0;                       /* block align */
++	head[34] = 16; head[35] = 0;                      /* bits */
++	memcpy( head + 36, "data", 4 );
++	head[40] = bytes & 255; head[41] = ( bytes >> 8 ) & 255; head[42] = ( bytes >> 16 ) & 255; head[43] = ( bytes >> 24 ) & 255;
++	if ( trap_FS_FOpenFile( path, &f, FS_WRITE ) < 0 || !f ) {
++		return;
++	}
++	trap_FS_Write( head, sizeof( head ), f );
++	trap_FS_Write( data, bytes, f );
++	trap_FS_FCloseFile( f );
++}
++
++static void CG_AccessibilityAimInit( void ) {
++	static const float hz[ETA_AIM_STEPS] = { 330.0f, 440.0f, 587.0f, 784.0f, 1047.0f, 1397.0f };
++	int i;
++
++	trap_Cvar_Register( &eta_aimSound, "eta_aimSound", "1", CVAR_ARCHIVE );
++	memset( &etaAim, 0, sizeof( etaAim ) );
++	for ( i = 0; i < ETA_AIM_STEPS; i++ ) {
++		CG_AccessibilityAimTone( va( "sound/accessibility/aim_%d.wav", i ), hz[i], 45 );
++		etaAim.step[i] = trap_S_RegisterSound( va( "sound/accessibility/aim_%d.wav", i ) );
++	}
++	CG_AccessibilityAimTone( "sound/accessibility/aim_on.wav", 1865.0f, 90 );
++	etaAim.on    = trap_S_RegisterSound( "sound/accessibility/aim_on.wav" );
++	etaAim.ready = qtrue;
++}
++
++static void CG_AccessibilityAimFrame( void ) {
++	const playerState_t *ps = &cg.snap->ps;
++	int                  myTeam = ps->persistant[PERS_TEAM];
++	int                  i, best = -1;
++	float                bestOff = 1.0e9f;
++	vec3_t               bestDir, eye;
++	qboolean             onIt = qfalse;
++
++	trap_Cvar_Update( &eta_aimSound );
++	if ( !etaAim.ready || !eta_aimSound.integer || ps->stats[STAT_HEALTH] <= 0 || ( ps->pm_flags & PMF_LIMBO )
++		 || ( myTeam != TEAM_RED && myTeam != TEAM_BLUE ) ) {
++		return;
++	}
++	VectorCopy( cg.refdef.vieworg, eye );
++
++	for ( i = 0; i < cg.snap->numEntities; i++ ) {
++		const entityState_t *es = &cg.snap->entities[i];
++		const centity_t     *cent = &cg_entities[es->number];
++		int                  cn = es->clientNum;
++		vec3_t               chest, dir, ang;
++		float                yawOff, pitchOff, off;
++		trace_t              tr;
++
++		if ( es->eType != ET_PLAYER || cn < 0 || cn >= MAX_CLIENTS || cn == ps->clientNum
++			 || ( es->eFlags & EF_DEAD ) || !cgs.clientinfo[cn].infoValid
++			 || cgs.clientinfo[cn].team == myTeam
++			 || ( cgs.clientinfo[cn].team != TEAM_RED && cgs.clientinfo[cn].team != TEAM_BLUE ) ) {
++			continue;
++		}
++		VectorCopy( cent->lerpOrigin, chest );
++		chest[2] += ( es->eFlags & EF_CROUCHING ) ? 4.0f : 16.0f;
++		VectorSubtract( chest, eye, dir );
++		if ( VectorLength( dir ) > ETA_AIM_RANGE ) {
++			continue;
++		}
++		vectoangles( dir, ang );
++		yawOff   = AngleNormalize180( ang[YAW] - cg.refdefViewAngles[YAW] );
++		pitchOff = AngleNormalize180( ang[PITCH] - cg.refdefViewAngles[PITCH] );
++		if ( fabs( yawOff ) > ETA_AIM_YAW || fabs( pitchOff ) > ETA_AIM_PITCH ) {
++			etaAim.seenAt[cn] = 0;
++			continue;
++		}
++		CG_Trace( &tr, eye, NULL, NULL, chest, ps->clientNum, MASK_SHOT );
++		if ( tr.fraction < 1.0f && tr.entityNum != es->number ) {
++			etaAim.seenAt[cn] = 0;
++			continue;
++		}
++		/* Taken in by the eye first: a moment in sight before any tone. */
++		if ( !etaAim.seenAt[cn] || cg.time - etaAim.lastSeen[cn] > 500 ) {
++			etaAim.seenAt[cn] = cg.time;
++		}
++		etaAim.lastSeen[cn] = cg.time;
++		if ( cg.time - etaAim.seenAt[cn] < ETA_AIM_NOTICE_MS ) {
++			continue;
++		}
++		off = sqrt( yawOff * yawOff + pitchOff * pitchOff );
++		if ( off < bestOff ) {
++			bestOff = off;
++			best    = es->number;
++			VectorNormalize2( dir, bestDir );
++		}
++	}
++	if ( best < 0 || cg.time < etaAim.nextAt ) {
++		return;
++	}
++
++	/* On it: the crosshair's line meets the enemy, or nearly. */
++	{
++		vec3_t  forward, end;
++		trace_t tr;
++
++		AngleVectors( cg.refdefViewAngles, forward, NULL, NULL );
++		VectorMA( eye, ETA_AIM_RANGE, forward, end );
++		CG_Trace( &tr, eye, NULL, NULL, end, ps->clientNum, MASK_SHOT );
++		onIt = (qboolean)( tr.entityNum == best || bestOff < ETA_AIM_ON );
++	}
++	{
++		vec3_t at;
++		int    step = ETA_AIM_STEPS - 1 - (int)( bestOff / 6.0f );
++
++		/* From where the enemy is, close by the ear: heard left or right. */
++		VectorMA( eye, 48.0f, bestDir, at );
++		if ( onIt ) {
++			trap_S_StartSound( at, ENTITYNUM_WORLD, CHAN_AUTO, etaAim.on );
++			etaAim.nextAt = cg.time + 180;
++		} else {
++			step = step < 0 ? 0 : step;
++			trap_S_StartSound( at, ENTITYNUM_WORLD, CHAN_AUTO, etaAim.step[step] );
++			etaAim.nextAt = cg.time + 120 + (int)( bestOff * 12.0f > 600.0f ? 600.0f : bestOff * 12.0f );
++		}
++	}
++}
++
+ void CG_AccessibilityFrame( void ) {
+ 	if ( !cg.snap || cg.snap->ps.pm_type == PM_INTERMISSION ) {
+ 		return;
+ 	}
+ 	CG_AccessibilityHudFrame( &cg.snap->ps );
+ 	CG_AccessibilityTurnFrame();
++	CG_AccessibilityAimFrame();
+ }
+ 
+ void CG_AccessibilityInit( void ) {
+@@ -618,6 +803,7 @@ void CG_AccessibilityInit( void ) {
+ 	trap_AddCommand( "accessibilityMarkerObjective" );
+ 	trap_AddCommand( "accessibilityUseNext" );
+ 	trap_AddCommand( "accessibilityUsePrev" );
++	CG_AccessibilityAimInit();
+ }
+ 
+ void CG_AccessibilityShutdown( void ) {
+diff --git a/MP/code/qcommon/files.c b/MP/code/qcommon/files.c
+index 1e5e9462..3493f263 100644
+--- a/MP/code/qcommon/files.c
++++ b/MP/code/qcommon/files.c
+@@ -1407,6 +1407,12 @@ long FS_FOpenFileReadDir(const char *filename, searchpath_t *search, fileHandle_
+ 			   !FS_IsExt(filename, ".menu", len) &&		// menu files
+ 			   !FS_IsExt(filename, ".game", len) &&		// menu files
+ 			   !FS_IsExt(filename, ".dat", len) &&		// for journal files
++#ifdef FEATURE_ACCESSIBILITY
++			   /* The accessibility mode's own cue sounds, which it writes
++			      to the home folder itself: heard by its player alone,
++			      changing nothing anyone else sees or the server checks. */
++			   Q_stricmpn(filename, "sound/accessibility/", 20) &&
++#endif
+ 			   !FS_IsDemoExt(filename, len))			// demos
+ 			{
+ 				*file = 0;

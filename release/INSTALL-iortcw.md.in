@@ -411,6 +411,14 @@ multiplayer game opens, with its own menus spoken in the same way.
   Lieutenant. A weapon, for a Soldier or Lieutenant: Left and Right go
   through them by name. CLOSE joins the fight.
 
+Aim by sound: an enemy in front of you, in plain sight, is heard as a
+short tone from where it stands, left or right. The tone rises, and
+comes faster, as your crosshair nears it; a higher tone means the
+crosshair is on it: fire. You turn and aim yourself; nothing is aimed or
+fired for you, and nothing out of sight or behind you is told, so it is
+fair on any server. In the console, eta_aimSound 0 turns it off and 1
+back on.
+
 Pure Server: a server of this build, yours or a friend's, keeps Pure
 Server's check on every player's game files, but lets in any game built
 from RTCW's open source code - 64-bit, Mac, Linux, with or without the
