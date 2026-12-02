@@ -411,15 +411,17 @@ multiplayer game opens, with its own menus spoken in the same way.
   Lieutenant. A weapon, for a Soldier or Lieutenant: Left and Right go
   through them by name. CLOSE joins the fight.
 
-Pure Server: a server of this build, yours or a friend's, lets you in
-with Pure Server on. It counts the accessibility mode as an aid for a
-blind player, not a change to the game, and tells everyone: "plays with
-the accessibility mode for blind players: it reads the game aloud. The
-rules of the game are the same for everyone." Everyone else is still
-held to the pure check. A server owner who wants the mode held to it too
-sets sv_pureAccessibility to 0. A pure server running another build of
-the game does not know the mode, and turns you away: join one of those
-with Pure Server off.
+Pure Server: a server of this build, yours or a friend's, keeps Pure
+Server's check on every player's game files, but lets in any game built
+from RTCW's open source code - 64-bit, Mac, Linux, with or without the
+accessibility mode - whose own game code is not packed in the original
+files. Friends join with whatever RTCW they have. When you join, it
+tells everyone: "plays with the accessibility mode for blind players: it
+reads the game aloud. The rules of the game are the same for everyone."
+A server owner who wants the stock check sets sv_pureNativeModules to 0,
+and sv_pureAccessibility to 0 to hold the mode to it too. A pure server
+running another build of the game does not know any of this, and may
+turn you away: join one of those with Pure Server off.
 
 In a match, what happens is said: the team you join, spawning with your
 class, weapon and ammo, your health as it falls and comes back, each

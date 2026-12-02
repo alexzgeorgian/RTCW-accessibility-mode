@@ -1,0 +1,115 @@
+diff --git a/MP/code/server/sv_client.c b/MP/code/server/sv_client.c
+index 8dac3328..6b5f7888 100644
+--- a/MP/code/server/sv_client.c
++++ b/MP/code/server/sv_client.c
+@@ -1299,6 +1299,7 @@ static void SV_VerifyPaks_f( client_t *cl ) {
+ 	int nServerChkSum[1024];
+ 	const char *pPaks, *pArg;
+ 	qboolean bGood = qtrue;
++	qboolean nativeModules = qfalse;
+ 
+ 	// if we are pure, we "expect" the client to load certain things from
+ 	// certain pk3 files, namely we want the client to have loaded the
+@@ -1327,6 +1328,43 @@ static void SV_VerifyPaks_f( client_t *cl ) {
+ 		// we basically use this while loop to avoid using 'goto' :)
+ 		while ( bGood ) {
+ 
++#ifdef FEATURE_ACCESSIBILITY
++			/* The cgame and ui the client loaded, each by the pk3 it came
++			   from - or none, before the "@", for a game built from the
++			   open source code whose cgame and ui are its own libraries
++			   (a 64-bit one, a Mac one, one with the accessibility mode):
++			   such a game has no pk3 to name for them. Its pk3s are still
++			   checked below, as anyone's. sv_pureNativeModules 0 turns it
++			   away as the stock check did. */
++			{
++				int vm;
++
++				for ( vm = 0; vm < 2 && bGood; vm++ ) {
++					pArg = Cmd_Argv( nCurArg );
++					if ( !pArg || !*pArg ) {
++						bGood = qfalse;
++						break;
++					}
++					if ( *pArg == '@' ) {
++						nativeModules = qtrue;
++						break;
++					}
++					nCurArg++;
++					for ( i = 0; i < sv_numPureVMPaths; i++ ) {
++						if ( FS_FileIsInPAK( va( sv_pureVMPaths[i], vm ? "ui" : "cgame" ), &nChkSum1 ) == 1
++							 && atoi( pArg ) == nChkSum1 ) {
++							break;
++						}
++					}
++					if ( i == sv_numPureVMPaths ) {
++						nativeModules = qtrue;
++					}
++				}
++				if ( !bGood ) {
++					break;
++				}
++			}
++#else
+ 			// must be at least 6: "cl_paks cgame ui @ firstref ... numChecksums"
+ 			// numChecksums is encoded
+ 			if ( nClientPaks < 6 ) {
+@@ -1367,6 +1405,7 @@ static void SV_VerifyPaks_f( client_t *cl ) {
+ 				break;
+ 			}
+ 
++#endif
+ 			// should be sitting at the delimeter now
+ 			pArg = Cmd_Argv( nCurArg++ );
+ 			if ( *pArg != '@' ) {
+@@ -1446,19 +1485,25 @@ static void SV_VerifyPaks_f( client_t *cl ) {
+ 
+ 		cl->gotCP = qtrue;
+ 
+-		/* A player with the accessibility mode for blind players: its
+-		   cgame and ui are its own, so the check above fails, but they
+-		   only read the game aloud and help aim and move - the rules
+-		   are the same for everyone. Let in, and everyone told so, once
+-		   a map. sv_pureAccessibility 0 holds them to the check. */
+-		if ( !bGood && Cvar_VariableIntegerValue( "sv_pureAccessibility" )
+-			 && atoi( Info_ValueForKey( cl->userinfo, "cl_accessibility" ) ) ) {
+-			bGood = qtrue;
+-			if ( !cl->pureAuthentic ) {
++#ifdef FEATURE_ACCESSIBILITY
++		/* Its own cgame and ui, its pk3s all the server's: let in, unless
++		   the server holds such games out. A player with the accessibility
++		   mode for blind players is let in by sv_pureAccessibility on its
++		   own, and everyone is told, once a map, that it reads the game
++		   aloud and the rules are the same for everyone. */
++		if ( bGood && nativeModules ) {
++			qboolean blind = (qboolean)( atoi( Info_ValueForKey( cl->userinfo, "cl_accessibility" ) ) != 0 );
++
++			if ( blind ? !Cvar_VariableIntegerValue( "sv_pureAccessibility" )
++				 && !Cvar_VariableIntegerValue( "sv_pureNativeModules" )
++				 : !Cvar_VariableIntegerValue( "sv_pureNativeModules" ) ) {
++				bGood = qfalse;
++			} else if ( blind && !cl->pureAuthentic ) {
+ 				SV_SendServerCommand( NULL, "print \"%s^7 plays with the accessibility mode for blind players: "
+ 									  "it reads the game aloud. The rules of the game are the same for everyone.\n\"", cl->name );
+ 			}
+ 		}
++#endif
+ 
+ 		if ( bGood ) {
+ 			cl->pureAuthentic = 1;
+diff --git a/MP/code/server/sv_init.c b/MP/code/server/sv_init.c
+index 232e3d02..03191a0a 100644
+--- a/MP/code/server/sv_init.c
++++ b/MP/code/server/sv_init.c
+@@ -873,6 +873,11 @@ void SV_Init( void ) {
+ 	   Pure Server: its own game code reads the game aloud and changes no
+ 	   rule. 0 holds them to the pure check like anyone else. */
+ 	Cvar_Get( "sv_pureAccessibility", "1", CVAR_ARCHIVE );
++	/* Games built from the open source code - 64-bit, Mac - whose cgame
++	   and ui are their own libraries, with no pk3 to name for them, let in
++	   under Pure Server so long as their pk3s are the server's. 0 holds
++	   them to the stock check. */
++	Cvar_Get( "sv_pureNativeModules", "1", CVAR_ARCHIVE );
+ #ifdef USE_VOIP
+ 	sv_voip = Cvar_Get("sv_voip", "1", CVAR_LATCH);
+ 	Cvar_CheckRange(sv_voip, 0, 1, qtrue);

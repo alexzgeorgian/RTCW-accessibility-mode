@@ -6358,3 +6358,25 @@ foot and top are then set on the face that is climbed.
 Checked in the train yard: from the north side of the store room's
 ladder, F said "Climbing up, 7 meters", then "Top of the ladder", and
 the player stood on the floor above.
+
+## 0348: Pure Server lets open source games in, whatever the platform
+
+The tester asked for friends to join with whatever RTCW they have:
+every game built from the open source code - 64-bit, Mac, Linux - has
+its cgame and ui as libraries of its own, never in mp_bin.pk3, which
+holds only the original 32-bit Windows ones. Under the stock pure check
+such a game names no pk3 for them, and is turned away like the mode was.
+
+A server of this build now reads the cgame and ui checksums leniently:
+none named, before the "@", or one that is not the pure one, marks the
+game as having its own libraries, and the check goes on to its pk3s,
+which must all be the server's as before. Such a game is let in while
+sv_pureNativeModules (new, 1 by default, saved) is on; a player with the
+accessibility mode also while sv_pureAccessibility is, and everyone is
+told so, as in 0346. 0346's blanket pass for the mode is replaced: its
+pk3s are now checked too.
+
+Checked: a server of this build, dedicated, on mp_beach with sv_pure 1;
+a plain 64-bit client built without the mode joined it and began
+(ClientBegin) without being dropped. The mode's own client hosting with
+sv_pure 1 came in, and the line to everyone was printed.
