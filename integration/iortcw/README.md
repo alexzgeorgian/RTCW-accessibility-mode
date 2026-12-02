@@ -6490,3 +6490,45 @@ Checked: in the main menu and in a match on mp_beach, the page read
 "Aim by sound, Yes", the volumes, and each key ("Health, H", "Stop
 speech, F8"); Enter toggled Aim by sound, saved to the config; Escape
 went back to the main menu, or in a match to the game.
+
+## 0356 - Secret Weapons Facility cutscene: the place and who is there first, Deathshead named
+
+The tester heard the opening cutscene out of order, and Deathshead was
+missing. The people were keyed to the last shot, which is faded to
+black, and their line was lost when the cutscene ended; nobody was named.
+
+- The talking leaves one gap before it starts and one after it. The
+  first now holds the place and who is there: "A concrete pen, a grey
+  submarine moored. On the dock, Deathshead, bald and gaunt in a long
+  black leather coat, talks with a major in goggles and a black
+  uniform".
+- The last holds the end: "Deathshead walks away, and the picture fades
+  to black". A line for the shot playing now goes before what a kind of
+  enemy looks like, which had taken that gap.
+- Deathshead is named in the X-Labs cutscene too.
+
+Checked by recording the cutscene's speech: the place and the people
+first, Deathshead walking away next, then the soldiers' look, then
+"Cutscene over".
+
+## 0357 - Things to break by a secret area listed, and turned to where a shot hits them
+
+The Secret Weapons Facility's first secret area is behind a wall with
+five gas cylinders strapped in front of it: shot, they blow the wall
+open, and bent bars are left that only a crouch gets under. T never
+listed the cylinders.
+
+- A secret area is never taken for a thing beside it: the cylinders,
+  within a metre of the secret's mark, had been merged into it.
+- A thing to break whose middle is hidden in a wall's outline is seen
+  by its nearest part.
+- F turns to a point on a thing to break that a shot hits: the
+  cylinders' middle is a gap between two of them, and every shot went
+  into the wall.
+- A secret area whose way in is not found says "Its way in is hidden
+  close by: something to break, or a gap low enough to crouch through".
+
+Checked on the map: T listed "Breakable metal, ahead, 6 meters"; F
+turned to it, the submachine gun blew the cylinders and the wall; with
+C to crouch, O and W went under the bars, and "You found a secret
+area, 1 of 4 secret areas".

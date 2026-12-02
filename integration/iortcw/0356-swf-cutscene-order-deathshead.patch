@@ -1,0 +1,76 @@
+diff --git a/SP/code/cgame/cg_accessibility.c b/SP/code/cgame/cg_accessibility.c
+index 0d46c490..61339fc9 100644
+--- a/SP/code/cgame/cg_accessibility.c
++++ b/SP/code/cgame/cg_accessibility.c
+@@ -204,6 +204,7 @@ static struct {
+ 		int due;                 /* cg.time it may be said from */
+ 		int shot;                /* the shot it belongs to */
+ 		qboolean person;         /* someone appearing: said first, at the first gap */
++		qboolean kind;           /* what a kind of enemy looks like: after the shot's own line */
+ 	} pending[ETA_PENDING_LINES]; /* descriptions waiting their moment */
+ 	int numPending;
+ 	qboolean announceCutscene;   /* "Cutscene. Escape skips it" still to say */
+@@ -1187,6 +1188,18 @@ static void CG_AccessibilityDescribe( void ) {
+ 			person = qtrue;
+ 		}
+ 	}
++	/* What a kind of enemy looks like waits for the shot now playing to
++	   be described: the Secret Weapons Facility's last shot, Deathshead
++	   walking away, has the only gap after the talking, and the
++	   soldiers' look took it. */
++	if ( next >= 0 && eta.pending[next].kind ) {
++		for ( i = 0; i < eta.numPending; i++ ) {
++			if ( !eta.pending[i].kind && eta.pending[i].due <= cg.time && eta.pending[i].shot == eta.cameraCount ) {
++				next = i;
++				break;
++			}
++		}
++	}
+ 	if ( cg.time < eta.voiceUntil + ETA_DESCRIBE_GAP_MS || cg.time < eta.describingUntil ) {
+ 		/* Someone is speaking. A start not yet announced still is, after
+ 		   a moment, so the player knows the keys have stopped. */
+@@ -1262,6 +1275,7 @@ void CG_AccessibilityCamera( const char *name ) {
+ 			etaCutsceneSaid[i] = qtrue;
+ 			/* "@" before a line: someone appearing, said first. */
+ 			eta.pending[eta.numPending].person = (qboolean)( etaCutsceneLines[i].text[0] == '@' );
++			eta.pending[eta.numPending].kind = qfalse;
+ 			Q_strncpyz( eta.pending[eta.numPending].text,
+ 						etaCutsceneLines[i].text + ( etaCutsceneLines[i].text[0] == '@' ),
+ 						sizeof( eta.pending[eta.numPending].text ) );
+@@ -1287,6 +1301,7 @@ void CG_AccessibilityCutscenePerson( const char *text ) {
+ 	eta.pending[eta.numPending].due = cg.time + 1000;
+ 	eta.pending[eta.numPending].shot = eta.cameraCount;
+ 	eta.pending[eta.numPending].person = qtrue;
++	eta.pending[eta.numPending].kind = qtrue;
+ 	eta.numPending++;
+ }
+ 
+diff --git a/SP/code/cgame/cg_accessibility_cutscenes.h b/SP/code/cgame/cg_accessibility_cutscenes.h
+index 4cd37236..b0231c16 100644
+--- a/SP/code/cgame/cg_accessibility_cutscenes.h
++++ b/SP/code/cgame/cg_accessibility_cutscenes.h
+@@ -103,16 +103,19 @@ static const struct {
+ 	{ "boss1", 0, "cs05_03", 8900, "Through iron railings: the man in glasses lies still on the ground, Helga standing over him" },
+ 
+ 	/* Mission 4 opens: the secret weapons facility. */
+-	{ "swf", 0, "cs10_01", 0, "A concrete pen, a grey submarine moored" },
+-	{ "swf", 0, "cs10_03d", 0, "@A pilot in goggles, and a bald officer with a monocle in a black leather coat" },
++	/* Who is in it goes with the place, in the one gap before the talking:
++	   from the first line to the last it leaves none, and the tester
++	   heard the people after everything else, Deathshead not named. */
++	{ "swf", 0, "cs10_01", 0, "A concrete pen, a grey submarine moored. On the dock, Deathshead, bald and gaunt in a long black leather coat, talks with a major in goggles and a black uniform" },
++	{ "swf", 0, "cs10_03d", 0, "Deathshead walks away, and the picture fades to black" },
+ 
+ 	/* Mission 5, the X-Labs. */
+-	{ "xlabs", 0, "xlabs01", 0, "A laboratory hall: tiled floors, catwalks above. On the tables, body parts and machines. Technicians in blue coats, and the bald officer in black" },
++	{ "xlabs", 0, "xlabs01", 0, "A laboratory hall: tiled floors, catwalks above. On the tables, body parts and machines. Technicians in blue coats, and Deathshead, the bald officer in black" },
+ 	{ "xlabs", 0, "xlabs04", 0, "@Scientists in blue work round dissection tables, an officer in a pale coat among them" },
+-	{ "xlabs", 0, "xlabs07", 0, "The bald officer, monocle in his eye, raises a finger as he speaks" },
++	{ "xlabs", 0, "xlabs07", 0, "Deathshead, monocle in his eye, raises a finger as he speaks" },
+ 	{ "xlabs", 0, "xlabs_10", 0, "@A bearded officer in a pale coat and a black cap" },
+ 	{ "xlabs", 0, "xlabs05", 0, "A technician works a wall of dials while the others bend over the tables" },
+-	{ "xlabs", 0, "xlabs12", 0, "The bald officer walks away through the laboratory" },
++	{ "xlabs", 0, "xlabs12", 0, "Deathshead walks away through the laboratory" },
+ 
+ 	/* Mission 6 opens: the dam. */
+ 	{ "dam", 0, "damb25_01", 0, "A bomber" },
