@@ -6380,3 +6380,18 @@ Checked: a server of this build, dedicated, on mp_beach with sv_pure 1;
 a plain 64-bit client built without the mode joined it and began
 (ClientBegin) without being dropped. The mode's own client hosting with
 sv_pure 1 came in, and the line to everyone was printed.
+
+## 0349: a thing to break that explodes is said so
+
+The train yard's sitting room has a small metal box, a func_explosive
+with dmg 160: broken, it bursts and hurts whoever stands near. The
+tester broke it up close and lost health for nothing; it is on no way.
+
+A thing to break whose dmg is 50 or more, and which a gun breaks, is now
+named "Breakable, explodes: shoot it from afar". Within four metres T
+says "Too close: step back a few meters first, then F turns you to it,
+to shoot it"; F turns to it from any distance, and within six metres
+says "Too close: step back a few meters, then shoot it".
+
+Checked in the train yard's sitting room, three metres from the box: T
+and F said so.

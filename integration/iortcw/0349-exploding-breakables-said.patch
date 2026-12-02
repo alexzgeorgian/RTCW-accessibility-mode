@@ -1,0 +1,90 @@
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index 9bc0bd04..b62cfb67 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -2795,7 +2795,8 @@ void CG_AccessibilityActivateDown_f(void)
+ 
+ 		if (CG_AccessibilityThingChoice(chosenAt, chosenName, sizeof(chosenName), &chosenPending)
+ 		    && !Q_stricmpn(chosenName, "breakable", 9)
+-		    && Distance(cg.predictedPlayerState.origin, chosenAt) * ETA_QU_TO_METERS > ETA_F_CLOSE_METERS
++		    && ( Distance(cg.predictedPlayerState.origin, chosenAt) * ETA_QU_TO_METERS > ETA_F_CLOSE_METERS
++		         || Q_stristr(chosenName, "explodes") )
+ 		    && CG_AccessibilityThingsShootFromHere(chosenAt, center))
+ 		{
+ 			etaAimTarget_t target;
+@@ -2811,7 +2812,11 @@ void CG_AccessibilityActivateDown_f(void)
+ 			ETA_AimStartSnap(&target, NULL);
+ 			eta_aim.precise = qtrue;
+ 			eta_use.pending = qfalse;
+-			ETA_AimSayThen(target.name, center, "Shoot it from here");
++			/* Its burst reaches about as far as its damage, in units:
++			   160 for the train yard's box. */
++			ETA_AimSayThen(target.name, center,
++			               Q_stristr(chosenName, "explodes") && target.meters < 6.0f
++			               ? "Too close: step back a few meters, then shoot it" : "Shoot it from here");
+ 			return;
+ 		}
+ 	}
+diff --git a/SP/code/cgame/cg_accessibility_things.c b/SP/code/cgame/cg_accessibility_things.c
+index 07e81ff0..561ac04f 100644
+--- a/SP/code/cgame/cg_accessibility_things.c
++++ b/SP/code/cgame/cg_accessibility_things.c
+@@ -1668,7 +1668,9 @@ static void ETA_ThingsStep(int step)
+ 		};
+ 		const char *action;
+ 
+-		action = thing->ride ? CG_AccessibilityRideAction()
++		action = thing->kind == ETA_THING_BREAKABLE && Q_stristr(thing->name, "explodes")
++		                  ? "Too close: step back a few meters first, then F turns you to it, to shoot it"
++		                  : thing->ride ? CG_AccessibilityRideAction()
+ 		                  : trapUnder ? "Walk up to it, and the moment you have it, step straight back"
+ 		                  : Q_stristr(thing->name, "button, objective ")
+ 		                  ? va("F presses it: %s", CG_AccessibilityObjectiveText(atoi(Q_stristr(thing->name, "button, objective ") + 18))[0]
+diff --git a/SP/code/cgame/cg_accessibility_world.c b/SP/code/cgame/cg_accessibility_world.c
+index 79c79c58..8bd7311d 100644
+--- a/SP/code/cgame/cg_accessibility_world.c
++++ b/SP/code/cgame/cg_accessibility_world.c
+@@ -6972,7 +6972,7 @@ static void ETA_ReadMapEntities(void)
+ 	char token[MAX_TOKEN_CHARS];
+ 	char key[MAX_TOKEN_CHARS];
+ 	char classname[64], model[MAX_QPATH], lock[16], origin[64], target[64], ainame[64], scriptname[64];
+-	char targetname[64], hint[32], health[16], spawnflags[16], material[16];
++	char targetname[64], hint[32], health[16], spawnflags[16], material[16], dmg[16];
+ 	int  i;
+ 
+ 	/* An invisible trigger's target may come later in the list than the
+@@ -7081,7 +7081,7 @@ static void ETA_ReadMapEntities(void)
+ 		}
+ 
+ 		classname[0] = model[0] = lock[0] = origin[0] = target[0] = ainame[0] = scriptname[0] = '\0';
+-		targetname[0] = hint[0] = health[0] = spawnflags[0] = material[0] = '\0';
++		targetname[0] = hint[0] = health[0] = spawnflags[0] = material[0] = dmg[0] = '\0';
+ 		for (;;)
+ 		{
+ 			if (!trap_GetEntityToken(key, sizeof(key)) || key[0] == '}')
+@@ -7140,6 +7140,10 @@ static void ETA_ReadMapEntities(void)
+ 			{
+ 				Q_strncpyz(material, token, sizeof(material));
+ 			}
++			else if (!Q_stricmp(key, "dmg"))
++			{
++				Q_strncpyz(dmg, token, sizeof(dmg));
++			}
+ 		}
+ 
+ 		CG_AccessibilityUnlockEntity(classname, model, targetname, target, ainame, lock, spawnflags, origin);
+@@ -7415,7 +7419,13 @@ static void ETA_ReadMapEntities(void)
+ 
+ 			if (index > 0 && index < MAX_MODELS)
+ 			{
+-				eta_breakModel[index] = (flags & 64) ? "Breakable, needs dynamite"
++				/* One that bursts as it breaks, hurting whoever is close:
++				   the train yard's metal box does 160, and the tester,
++				   breaking it up close, lost health for nothing. Said, so
++				   it is shot from afar, or left. */
++				eta_breakModel[index] = atoi(dmg) >= 50 && !(flags & (32 | 64))
++				                        ? "Breakable, explodes: shoot it from afar"
++				                        : (flags & 64) ? "Breakable, needs dynamite"
+ 				                        : (flags & 32) ? "Breakable, needs explosives"
+ 				                        : !Q_stricmp(material, "glass") ? "Breakable glass"
+ 				                        : !Q_stricmp(material, "metal") ? "Breakable metal"
