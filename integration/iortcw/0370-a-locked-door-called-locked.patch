@@ -1,0 +1,33 @@
+diff --git a/SP/code/cgame/cg_accessibility.c b/SP/code/cgame/cg_accessibility.c
+index 466276be..86b9acf8 100644
+--- a/SP/code/cgame/cg_accessibility.c
++++ b/SP/code/cgame/cg_accessibility.c
+@@ -322,7 +322,28 @@ static const char *CG_AccessibilityAmmoText( playerState_t *ps, int weapon ) {
+  * What the crosshair is on, by the icon the game shows for it. Only the
+  * ones that mean something to do; a reticle over nothing says nothing.
+  */
++/* Whether the door the crosshair is on is one the game has locked: the
++   game gives a door that only the soldiers or the story open - "key" -1 -
++   the hint of one that opens by hand. At the Secret Weapons Facility the
++   double door the soldiers come through was "Door, F opens it", and F
++   there did nothing. */
++static qboolean ETA_CrosshairDoorLocked( void ) {
++	trace_t trace;
++	vec3_t  end;
++
++	VectorMA( cg.refdef.vieworg, 128.0f, cg.refdef.viewaxis[0], end );
++	CG_Trace( &trace, cg.refdef.vieworg, NULL, NULL, end, cg.snap ? cg.snap->ps.clientNum : -1, MASK_SHOT );
++	if ( trace.entityNum <= 0 || trace.entityNum >= ENTITYNUM_WORLD
++		 || cg_entities[trace.entityNum].currentState.eType != ET_MOVER ) {
++		return qfalse;
++	}
++	return (qboolean)( CG_AccessibilityDoorLive( cg_entities[trace.entityNum].currentState.modelindex ) == 'L' );
++}
++
+ static const char *CG_AccessibilityHintName( int hint ) {
++	if ( ( hint == HINT_DOOR || hint == HINT_DOOR_ROTATING ) && ETA_CrosshairDoorLocked() ) {
++		return "Locked door";
++	}
+ 	switch ( hint ) {
+ 	case HINT_ACTIVATE:             return "Something to use";
+ 	/* With what to do: a test player walking into a closed door heard

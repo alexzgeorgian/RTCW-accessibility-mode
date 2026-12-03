@@ -6710,3 +6710,12 @@ and again while its door, behind them, was the way out. A script's
 solid mover too tall to be a barricade - a lift's car, its weight - now
 blocks the way by its own brush where it stands still: walked in, not
 through. A full test run then left the car by its door.
+
+## 0370 - A door the game has locked is called locked, whatever its hint
+
+The game gives a door that only the soldiers or the story open - "key"
+-1 in the map - the crosshair hint of one that opens by hand. At the
+Secret Weapons Facility the double door the soldiers come through, which
+a trigger past it unlocks for good, was said as "Door, F opens it", and
+F there did nothing. A door hint on a door the game reports locked is
+now said "Locked door". Checked there: "Locked door".
