@@ -6719,3 +6719,14 @@ Secret Weapons Facility the double door the soldiers come through, which
 a trigger past it unlocks for good, was said as "Door, F opens it", and
 F there did nothing. A door hint on a door the game reports locked is
 now said "Locked door". Checked there: "Locked door".
+
+## 0371 - O at a door only the soldiers open: wait by it, go through while it is open
+
+The Secret Weapons Facility's way on goes through two doors the game
+keeps locked ("key" -1) with no switch to them: soldiers come through
+them from the far side. O said "A door: F opens it" and "A shut door is
+the way out of here: F opens it" there, and a test player pressed F at
+one nineteen times over. At a door the game reports locked with no
+switch, O now says "A locked door: soldiers open it from the other side.
+Wait by it, ready to fight, and go through while it is open". Checked
+at the second door: said so, turned to it.

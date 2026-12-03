@@ -1,0 +1,39 @@
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index 7b364b6f..8c15034e 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -8710,6 +8710,15 @@ static qboolean ETA_ShutInByDoor(void)
+ 			{
+ 				const char *named = CG_AccessibilityScriptDoorName(cg_entities[ETA_DoorTowardLast()].currentState.modelindex);
+ 
++				/* One only the soldiers open: said so, not "F opens it". */
++				if (CG_AccessibilityDoorLive(cg_entities[ETA_DoorTowardLast()].currentState.modelindex) == 'L')
++				{
++					ETA_Speech_Say(va("A locked door, %s, is the way out of here: soldiers open it from the other side. "
++					                  "Wait by it, ready to fight, and go through while it is open",
++					                  ETA_HudNarrator_RelativeDirection(AngleNormalize180(yaw - ps->viewangles[YAW]))));
++					ETA_AimStartSnap(&way, NULL);
++					return qtrue;
++				}
+ 				ETA_Speech_Say(va("%s, %s, is the way out of here. Turning you to it: F opens it",
+ 				                  named ? "The truck's tailgate" : "A shut door",
+ 				                  ETA_HudNarrator_RelativeDirection(AngleNormalize180(yaw - ps->viewangles[YAW]))));
+@@ -9783,6 +9792,18 @@ static void ETA_FaceTheWayNowInner(void)
+ 					                  ETA_HudNarrator_RelativeDirection(CG_AccessibilityLeftOfView(opener))));
+ 					return;
+ 				}
++				/* Locked by the game with no switch to it: one only the
++				   soldiers open. Two at the Secret Weapons Facility, the
++				   way on going through both; at one a test player heard
++				   "A door: F opens it" nineteen times over, F doing
++				   nothing. The soldiers come through it, and it is open
++				   while they do. */
++				if (CG_AccessibilityDoorLive(model) == 'L')
++				{
++					ETA_Speech_Say("Facing the way. A locked door: soldiers open it from the other side. "
++					               "Wait by it, ready to fight, and go through while it is open");
++					return;
++				}
+ 				ETA_Speech_Say(CG_AccessibilityScriptDoorName(model) ? "Facing the way. The truck's tailgate: F opens it"
+ 				               : "Facing the way. A door: F opens it");
+ 				return;
