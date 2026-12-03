@@ -1,0 +1,104 @@
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index 904e8633..7b364b6f 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -298,6 +298,19 @@ static struct
+ 	int    entityNum;
+ } eta_useAgain;
+ 
++/*
++ * The switch through a broken window, turned to: O stays on it until it
++ * is pressed. Turned through the train yard's office window to the
++ * button, the test player pressed O again before walking, and O went back
++ * to the objective and led away, round and round.
++ */
++static struct
++{
++	int    until;
++	int    setAt;
++	vec3_t at;
++} eta_windowSwitch;
++
+ /* Something F has just used is not used again by the next F: a button
+    pressed twice works its door twice, and the tester, pressing F again
+    near the button, heard the door they had opened lock again. Within
+@@ -4261,6 +4274,9 @@ static void ETA_GuideFrame(void)
+ 						ETA_AimSayThen(va("The switch, %d %s, through the window", swMeters < 1 ? 1 : swMeters,
+ 						                  swMeters == 1 ? "meter" : "meters"), eta_guide.detourTo,
+ 						               "walk through to it: F presses it there");
++						eta_windowSwitch.until = cg.time + 60000;
++						eta_windowSwitch.setAt = cg.time;
++						VectorCopy(eta_guide.detourTo, eta_windowSwitch.at);
+ 					}
+ 					else if (broken)
+ 					{
+@@ -10908,3 +10924,32 @@ void CG_AccessibilityAhead_f(void)
+ }
+ 
+ #endif
++
++
++/* O, with a switch through a broken window turned to and not pressed
++   yet: turned to it again. qtrue if so. */
++qboolean CG_AccessibilityWindowSwitchAgain(void)
++{
++	const playerState_t *ps = &cg.predictedPlayerState;
++	vec3_t              eye;
++	int                 meters;
++
++	if (!eta_windowSwitch.until || cg.time > eta_windowSwitch.until || cg.time < eta_windowSwitch.setAt)
++	{
++		return qfalse;
++	}
++	if (( eta_use.usedAt >= eta_windowSwitch.setAt && Distance(eta_use.usedPoint, eta_windowSwitch.at) < 64.0f )
++	    || Distance(ps->origin, eta_windowSwitch.at) > 400.0f)
++	{
++		eta_windowSwitch.until = 0;
++		return qfalse;
++	}
++	VectorCopy(ps->origin, eye);
++	eye[2] += ps->viewheight;
++	meters = (int)( Distance(eye, eta_windowSwitch.at) * ETA_QU_TO_METERS + 0.5f );
++	ETA_HudNarrator_HoldPassive(cg.time);
++	ETA_AimSayThen(va("The switch, %d %s", meters < 1 ? 1 : meters, meters == 1 ? "meter" : "meters"), eta_windowSwitch.at,
++	               Distance(eye, eta_windowSwitch.at) <= ETA_GUIDE_SWITCH_REACH ? "in reach: F presses it"
++	               : "through the window: walk through to it, F presses it there");
++	return qtrue;
++}
+diff --git a/SP/code/cgame/cg_accessibility_world.c b/SP/code/cgame/cg_accessibility_world.c
+index a30f3f84..5d31bc2d 100644
+--- a/SP/code/cgame/cg_accessibility_world.c
++++ b/SP/code/cgame/cg_accessibility_world.c
+@@ -9265,7 +9265,20 @@ void CG_AccessibilityWayOutSkipObjective(void)
+ 	eta_wayOutSkipObjective = qtrue;
+ }
+ 
++static void ETA_WayOutInner(void);
++
+ void CG_AccessibilityWayOut(void)
++{
++	/* A switch through a broken window turned to and not pressed yet:
++	   O stays on it. */
++	if (CG_AccessibilityWindowSwitchAgain())
++	{
++		return;
++	}
++	ETA_WayOutInner();
++}
++
++static void ETA_WayOutInner(void)
+ {
+ 	const playerState_t *ps = &cg.predictedPlayerState;
+ 	vec3_t              point, delta, best;
+diff --git a/SP/code/cgame/cg_local.h b/SP/code/cgame/cg_local.h
+index 649363c0..7ea273de 100644
+--- a/SP/code/cgame/cg_local.h
++++ b/SP/code/cgame/cg_local.h
+@@ -2555,6 +2555,7 @@ qboolean CG_AccessibilityThingKnownAt( const vec3_t point );
+ qboolean CG_AccessibilityThingsBreakableNear( float within, vec3_t out, char *name, size_t size );
+ qboolean CG_AccessibilityBreakableNearPoint( const vec3_t at, float within, vec3_t out, char *name, size_t size );
+ qboolean CG_AccessibilityThingsBrokenNear( const vec3_t at, float within );
++qboolean CG_AccessibilityWindowSwitchAgain( void );
+ qboolean CG_AccessibilityDoorOwnSwitch( int model, const vec3_t doorAt, vec3_t out );
+ qboolean CG_AccessibilityHatchSwitchAbove( vec3_t out );
+ 

@@ -6689,3 +6689,13 @@ door covers a button: opening it, then pressing the button".
 
 Checked at the lift panel: one F said that, and "Objective done: Locate
 the primary lift and proceed to the SWF" followed.
+
+## 0368 - O stays on the switch through a broken window until it is pressed
+
+Turned through the train yard's office window to the button (0366), the
+test player pressed O again before walking through, and O went back to
+the objective and led away; back at the window it was turned to the
+button again, round and round. For a minute after, and while within a
+dozen metres, O now turns to that switch again until something is used
+there: "The switch, 4 meters: through the window: walk through to it, F
+presses it there", or once close, "in reach: F presses it".
