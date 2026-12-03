@@ -1,0 +1,47 @@
+diff --git a/SP/code/cgame/cg_accessibility_route.c b/SP/code/cgame/cg_accessibility_route.c
+index 08b9c322..80e4bce9 100644
+--- a/SP/code/cgame/cg_accessibility_route.c
++++ b/SP/code/cgame/cg_accessibility_route.c
+@@ -1003,6 +1003,42 @@ static void ETA_RouteLockedDoors(void)
+ 		eta_routeLockedCount++;
+ 	}
+ 
++	/* A lift's car, standing still, and the weight that runs beside it:
++	   solid where they are now. The way went through them, as if they
++	   were not there: at the Secret Weapons Facility the lift comes down
++	   with the player in it, and the way to the U-boat pen went on
++	   through the car's floor into the shaft below it, so O turned the
++	   tester back into the car again and again, its door behind them.
++	   Too tall for the outline above, which would fill the shaft and
++	   shut the player in the car: by the brush itself, walked in but not
++	   through. */
++	for (n = 0; cg.snap && n < cg.snap->numEntities && eta_routeLockedCount < ETA_ROUTE_LOCKED_MAX; n++)
++	{
++		const entityState_t *es = &cg.snap->entities[n];
++
++		if (es->eType != ET_MOVER || es->solid != SOLID_BMODEL || es->pos.trType != TR_STATIONARY
++		    || es->apos.trType != TR_STATIONARY || VectorLength(es->apos.trBase) > 1.0f
++		    || es->modelindex <= 0 || es->modelindex >= cgs.numInlineModels
++		    || !cgs.inlineDrawModel[es->modelindex] || !CG_AccessibilityModelScriptMover(es->modelindex))
++		{
++			continue;
++		}
++		trap_R_ModelBounds(cgs.inlineDrawModel[es->modelindex], mins, maxs);
++		if (maxs[2] - mins[2] <= 128.0f)
++		{
++			continue;
++		}
++		VectorCopy(cg_entities[es->number].lerpOrigin, origin);
++		eta_routeLocked[eta_routeLockedCount].clip = trap_CM_InlineModel(es->modelindex);
++		VectorCopy(origin, eta_routeLocked[eta_routeLockedCount].origin);
++		for (k = 0; k < 3; k++)
++		{
++			eta_routeLocked[eta_routeLockedCount].mins[k] = origin[k] + mins[k] - 32.0f;
++			eta_routeLocked[eta_routeLockedCount].maxs[k] = origin[k] + maxs[k] + 32.0f;
++		}
++		eta_routeLockedCount++;
++	}
++
+ 	eta_routeBreakables = 0;
+ 	for (n = 0; !eta_routeOpenBreakables && cg.snap && n < cg.snap->numEntities
+ 	     && eta_routeLockedCount < ETA_ROUTE_LOCKED_MAX; n++)

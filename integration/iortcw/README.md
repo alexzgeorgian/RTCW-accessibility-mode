@@ -6699,3 +6699,14 @@ button again, round and round. For a minute after, and while within a
 dozen metres, O now turns to that switch again until something is used
 there: "The switch, 4 meters: through the window: walk through to it, F
 presses it there", or once close, "in reach: F presses it".
+
+## 0369 - A lift's car and its weight solid where they stand, for the way
+
+The Secret Weapons Facility begins in a lift that comes down with the
+player in it. The way to the U-boat pen was found as if the car and the
+counterweight beside it were not there, down through the car's floor
+into the shaft below, so O turned the player back into the car again
+and again while its door, behind them, was the way out. A script's
+solid mover too tall to be a barricade - a lift's car, its weight - now
+blocks the way by its own brush where it stands still: walked in, not
+through. A full test run then left the car by its door.
