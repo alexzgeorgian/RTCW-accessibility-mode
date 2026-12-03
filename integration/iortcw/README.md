@@ -6664,3 +6664,15 @@ wall, again and again. Once the thing to break by the switch has been
 come across and is gone, the marker goes on the window itself: "Its
 switch is through the broken window, 3 meters, ahead right. O leads
 there; then on to the switch, and F presses it".
+
+## 0366 - At the broken window, O turns through it to the switch
+
+Led to the office's broken window and no further, the test player was
+sent back to the window again and again. At the window, O now turns the
+player through it to the switch, which W walks straight to: "The switch,
+3 meters, through the window: walk through to it: F presses it there".
+
+Checked in a train yard run from the start: O led round from the door
+east of the office to the glass ("Its switch is behind breakable glass,
+15 meters, behind"), F turned to it and it was shot out, and O then led
+to the broken window ("Its switch is through the broken window").

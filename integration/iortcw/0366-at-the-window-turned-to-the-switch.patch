@@ -1,0 +1,26 @@
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index e7360bbf..234c15cd 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -4202,7 +4202,20 @@ static void ETA_GuideFrame(void)
+ 
+ 					CG_AccessibilityMarkerBlocked(eta_guide.detourDoorAt, 56.0f);
+ 					glassName[0] = (char)tolower((unsigned char)glassName[0]);
+-					if (broken)
++					if (broken && Distance(eye, glass) < 128.0f)
++					{
++						/* At the window: turned through it to the switch,
++						   which W walks straight to. Led to the window and no
++						   further, the test player was sent back to it again
++						   and again. */
++						int swMeters = (int)( Distance(eye, eta_guide.detourTo) * ETA_QU_TO_METERS + 0.5f );
++
++						CG_AccessibilityChoose(eta_guide.detourTo, "the switch");
++						ETA_AimSayThen(va("The switch, %d %s, through the window", swMeters < 1 ? 1 : swMeters,
++						                  swMeters == 1 ? "meter" : "meters"), eta_guide.detourTo,
++						               "walk through to it: F presses it there");
++					}
++					else if (broken)
+ 					{
+ 						CG_AccessibilityChoose(glass, "the broken window");
+ 						ETA_Speech_Say(va("Its switch is through the broken window, %d %s, %s. O leads there; "
