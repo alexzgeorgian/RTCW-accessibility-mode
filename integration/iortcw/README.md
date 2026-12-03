@@ -6737,3 +6737,17 @@ at the second door: said so, turned to it.
 pointed out that a sighted player does not wait there but moves on and
 looks round, and the soldiers come through in their own time. O now
 says "Look round meanwhile: once it opens, the way goes through it".
+
+## 0373 - Flat movers - shut hatches, trapdoors - are floor to the way
+
+The way-finder looks for floor in the map's own brushes only. In the
+Secret Weapons Facility a corridor in the south of the level runs over
+two trapdoors - hatches on hinges with a four-metre drop below - so the
+way could never cross them, shut or open, though the level's soldiers
+walk over them; everything past them could not be reached. Found while
+checking a self-test of that level run on the tester's Mac. Movers that
+lie flat and are at rest are now floor where they are and as they are
+turned: a hatch hanging open is still no floor. The self-test's single
+route check also takes "open" now, and lists those floors. Checked:
+across the hatches shut, the way goes straight over; hanging open, as at
+the level's start until a switch shuts them, it does not.

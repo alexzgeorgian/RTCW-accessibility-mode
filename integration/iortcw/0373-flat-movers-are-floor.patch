@@ -1,0 +1,149 @@
+diff --git a/SP/code/cgame/cg_accessibility_route.c b/SP/code/cgame/cg_accessibility_route.c
+index 80e4bce9..751e3093 100644
+--- a/SP/code/cgame/cg_accessibility_route.c
++++ b/SP/code/cgame/cg_accessibility_route.c
+@@ -290,6 +290,87 @@ static qboolean ETA_RouteRoom(const float from[3], float to[3], float lift, floa
+ 	return qfalse;
+ }
+ 
++/* Floors that are movers, lying flat where they are now. The traces
++   see only the map's own brushes: at the Secret Weapons Facility a
++   corridor in the south of the level runs over two trapdoors - hatches
++   on hinges, with a drop of four metres below - and the way could never
++   cross them, shut or not, though the level's soldiers walk over them.
++   Found for each search where they are and how they are turned, so a
++   hatch hanging open is still no floor. */
++#define ETA_ROUTE_FLOORS_MAX 32
++
++static struct
++{
++	clipHandle_t clip;
++	vec3_t       origin, angles;
++	float        reach;   /* how far from its origin it can be, turned any way, and a body's width */
++} eta_routeFloors[ETA_ROUTE_FLOORS_MAX];
++static int eta_routeFloorCount;
++
++/* Not moving: still, or done moving - a door that has swung shut keeps
++   the move it made, finished. */
++static qboolean ETA_RouteAtRest(const trajectory_t *tr)
++{
++	return (qboolean)( tr->trType == TR_STATIONARY
++	                   || (( tr->trType == TR_LINEAR_STOP || tr->trType == TR_LINEAR_STOP_BACK )
++	                       && cg.time >= tr->trTime + tr->trDuration ));
++}
++
++static void ETA_RouteFloorsNow(void)
++{
++	vec3_t mins, maxs;
++	int    n;
++
++	eta_routeFloorCount = 0;
++	for (n = 0; cg.snap && n < cg.snap->numEntities && eta_routeFloorCount < ETA_ROUTE_FLOORS_MAX; n++)
++	{
++		const entityState_t *es = &cg.snap->entities[n];
++
++		if (es->eType != ET_MOVER || es->solid != SOLID_BMODEL || !ETA_RouteAtRest(&es->pos) || !ETA_RouteAtRest(&es->apos)
++		    || es->modelindex <= 0 || es->modelindex >= cgs.numInlineModels || !cgs.inlineDrawModel[es->modelindex])
++		{
++			continue;
++		}
++		trap_R_ModelBounds(cgs.inlineDrawModel[es->modelindex], mins, maxs);
++		if (maxs[2] - mins[2] > 24.0f || maxs[0] - mins[0] < 48.0f || maxs[1] - mins[1] < 48.0f)
++		{
++			continue;
++		}
++		eta_routeFloors[eta_routeFloorCount].clip = trap_CM_InlineModel(es->modelindex);
++		VectorCopy(cg_entities[es->number].lerpOrigin, eta_routeFloors[eta_routeFloorCount].origin);
++		VectorCopy(cg_entities[es->number].lerpAngles, eta_routeFloors[eta_routeFloorCount].angles);
++		eta_routeFloors[eta_routeFloorCount].reach = RadiusFromBounds(mins, maxs) + 32.0f;
++		eta_routeFloorCount++;
++	}
++}
++
++/* Down onto a floor: the map's, or one of the flat movers above. */
++static void ETA_RouteFloorTrace(trace_t *trace, const float start[3], const float end[3], const vec3_t mins, const vec3_t maxs)
++{
++	trace_t mover;
++	int     i;
++
++	trap_CM_BoxTrace(trace, start, end, mins, maxs, 0, MASK_PLAYERSOLID);
++	for (i = 0; i < eta_routeFloorCount && !trace->startsolid; i++)
++	{
++		const float *at = eta_routeFloors[i].origin;
++		float        r  = eta_routeFloors[i].reach;
++
++		/* Only those it could touch: a search steps down thousands of times. */
++		if (fabs(start[0] - at[0]) > r || fabs(start[1] - at[1]) > r || MIN(start[2], end[2]) > at[2] + r
++		    || MAX(start[2], end[2]) < at[2] - r)
++		{
++			continue;
++		}
++		trap_CM_TransformedBoxTrace(&mover, start, end, mins, maxs, eta_routeFloors[i].clip, MASK_PLAYERSOLID,
++		                            eta_routeFloors[i].origin, eta_routeFloors[i].angles);
++		if (!mover.startsolid && !mover.allsolid && mover.fraction < trace->fraction)
++		{
++			*trace = mover;
++		}
++	}
++}
++
+ /**
+  * @brief Can a player walk one square, and at what height do they land.
+  */
+@@ -395,7 +476,7 @@ static int ETA_RouteMoveExact(void *context, const float from[3], float to[3])
+ 	   rifle on the walkway. */
+ 	down[2] -= 18.0f + lift + ( eta_route.jumps ? ETA_ROUTE_SEARCH_DROP : ETA_ROUTE_MAX_DROP );
+ 
+-	trap_CM_BoxTrace(&trace, start, down, footMins, footMaxs, 0, MASK_PLAYERSOLID);
++	ETA_RouteFloorTrace(&trace, start, down, footMins, footMaxs);
+ 
+ 	if (trace.startsolid || trace.allsolid || trace.fraction >= 1.0f
+ 	    || trace.plane.normal[2] < 0.7f)
+@@ -857,6 +938,7 @@ static void ETA_RouteLockedDoors(void)
+ 	vec3_t origin, mins, maxs;
+ 	int    index, model, n, k;
+ 
++	ETA_RouteFloorsNow();
+ 	eta_routeLockedCount = 0;
+ 	for (index = 0; eta_routeLockedCount < ETA_ROUTE_LOCKED_MAX && CG_AccessibilityLockedDoor(index, &model, origin);
+ 	     index++)
+@@ -1463,7 +1545,7 @@ static int ETA_RouteLeap(void *context, const float from[3], float to[3])
+ 	VectorCopy(end, start);
+ 	VectorCopy(end, down);
+ 	down[2] = from[2] - 48.0f;
+-	trap_CM_BoxTrace(&trace, start, down, footMins, footMaxs, 0, MASK_PLAYERSOLID);
++	ETA_RouteFloorTrace(&trace, start, down, footMins, footMaxs);
+ 	if (trace.startsolid || trace.allsolid || trace.fraction >= 1.0f || trace.plane.normal[2] < 0.7f
+ 	    || trace.endpos[2] > from[2] + 8.0f)
+ 	{
+@@ -1722,6 +1804,12 @@ void CG_AccessibilityNavSweep_f(void)
+ 			goal[k] = (float)atof(num);
+ 		}
+ 		ETA_RouteLockedDoors();
++		/* "... open": every door taken as open, as the sweep's "open". */
++		trap_Argv(8, num, sizeof(num));
++		if (!Q_stricmp(num, "open"))
++		{
++			eta_routeLockedCount = 0;
++		}
+ 		ETA_RouteStartAt(from, start);
+ 		ETA_PathFinder_Begin(start, goal, ETA_ROUTE_CELL, ETA_MARKER_ARRIVE_METERS / ETA_QU_TO_METERS, qfalse);
+ 		began = trap_Milliseconds();
+@@ -1733,9 +1821,15 @@ void CG_AccessibilityNavSweep_f(void)
+ 		}
+ 		while (state == ETA_PATH_SEARCHING && trap_Milliseconds() - began < 4000);
+ 		count = ETA_PathFinder_PointCount();
+-		CG_Printf("ETASWEEP route state %d start %.0f %.0f %.0f points %d locked %d breakables %d alltried %d ms %d\n",
+-		          state, start[0], start[1], start[2], count, eta_routeLockedCount, eta_routeBreakables,
++		CG_Printf("ETASWEEP route state %d start %.0f %.0f %.0f points %d locked %d breakables %d floors %d alltried %d ms %d\n",
++		          state, start[0], start[1], start[2], count, eta_routeLockedCount, eta_routeBreakables, eta_routeFloorCount,
+ 		          ETA_PathFinder_AllTried(), trap_Milliseconds() - began);
++		for (k = 0; k < eta_routeFloorCount; k++)
++		{
++			CG_Printf("ETASWEEP floor %d at %.0f %.0f %.0f turned %.0f %.0f %.0f\n", k, eta_routeFloors[k].origin[0],
++			          eta_routeFloors[k].origin[1], eta_routeFloors[k].origin[2], eta_routeFloors[k].angles[0],
++			          eta_routeFloors[k].angles[1], eta_routeFloors[k].angles[2]);
++		}
+ 		for (k = 0; k < count; k++)
+ 		{
+ 			ETA_PathFinder_Point(k, point);
