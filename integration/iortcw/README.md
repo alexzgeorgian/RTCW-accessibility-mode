@@ -6751,3 +6751,31 @@ turned: a hatch hanging open is still no floor. The self-test's single
 route check also takes "open" now, and lists those floors. Checked:
 across the hatches shut, the way goes straight over; hanging open, as at
 the level's start until a switch shuts them, it does not.
+
+## 0374 - To the switch that shuts trapdoors on the way, first
+
+At the Secret Weapons Facility the way to the U-boat pens crosses two
+trapdoors that drop open as the level starts; a lever in a guard booth
+below them shuts them. With no way to the objective, O now looks for a
+trapdoor hanging open whose switch is not pressed, and leads there:
+"No way to your next objective yet: the way crosses trapdoors that hang
+open. A switch shuts them, 50 meters, ahead. O again leads to it, and F
+presses it there". With it:
+
+- The no-way verdict is kept for half a minute for the same marker. The
+  way is looked for again as the player walks, and meanwhile O faced the
+  old way's end, a wall - "Facing the way" twenty times over.
+- A switch is pressed from in front of it, at hand height, where a
+  player has room to stand: the lever was seen through the booth's
+  window from the corridor outside, and once from inside the booth's
+  side wall.
+- The place to press a switch from is reached on it, on its floor - not
+  three metres off through a window.
+- The booth's door stays locked until the two lopers next door are
+  dead; when the switch itself has no way to it yet, O does not lead
+  there again for a minute and a half, and sends the player round the
+  level instead of between the switch and the way out.
+
+Checked in short walks from saves: O leaves the rooms past the lift,
+where it circled before, crosses the south of the level and leads to the
+booth; there it says the door is locked and sends the player on.

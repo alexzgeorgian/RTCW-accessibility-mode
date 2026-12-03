@@ -1,0 +1,272 @@
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index 15c3ede1..69937234 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -9096,6 +9096,10 @@ static void ETA_FaceTheWayUnreachable(void)
+ 	char        what[48];
+ 
+ 	Q_strncpyz(what, CG_AccessibilityMarkerInfo(origin, &name) && name ? name : "there", sizeof(what));
++	if (!Q_stricmp(what, "the switch that shuts the trapdoors"))
++	{
++		CG_AccessibilityHatchSwitchNoWay(origin);
++	}
+ 
+ 	/* A step of a level's hidden way, or a hidden place: outdoors, open
+ 	   ground, and no worked-out way to it from here - from inside a
+@@ -9188,6 +9192,31 @@ static void ETA_FaceTheWayUnreachable(void)
+ 		return;
+ 	}
+ 
++	/* Trapdoors on the way hanging open, and the switch that shuts them
++	   not pressed: to the switch first. */
++	if (!Q_stricmp(what, "your next objective") || !Q_stricmp(what, "the way out"))
++	{
++		vec3_t lever, aim;
++
++		if (CG_AccessibilityHatchSwitch(lever, aim))
++		{
++			vec3_t toLever;
++			int    meters;
++
++			VectorSubtract(lever, cg.predictedPlayerState.origin, toLever);
++			meters = (int)(VectorLength(toLever) * ETA_QU_TO_METERS + 0.5f);
++			ETA_HudNarrator_HoldPassive(cg.time);
++			CG_AccessibilityChoose(lever, "the switch that shuts the trapdoors");
++			CG_AccessibilityChosenIsThing();
++			CG_AccessibilityChosenAimAt(aim);
++			ETA_Speech_Say(va("No way to %s yet: the way crosses trapdoors that hang open. A switch shuts them, "
++			                  "%d %s, %s. O again leads to it, and F presses it there", what,
++			                  meters < 1 ? 1 : meters, meters == 1 ? "meter" : "meters",
++			                  ETA_HudNarrator_RelativeDirection(CG_AccessibilityLeftOfView(lever))));
++			return;
++		}
++	}
++
+ 	/* The next objective, or the way out, with no way on foot: on by a
+ 	   lift or the train, the nearest not just ridden. */
+ 	/* Only for a place on another floor, more than four metres up or
+diff --git a/SP/code/cgame/cg_accessibility_route.c b/SP/code/cgame/cg_accessibility_route.c
+index 751e3093..0b92dda6 100644
+--- a/SP/code/cgame/cg_accessibility_route.c
++++ b/SP/code/cgame/cg_accessibility_route.c
+@@ -1710,6 +1710,15 @@ static void ETA_RoutePlanWith(qboolean jumps)
+ 	{
+ 		ETA_PathFinder_Begin(start, goal, ETA_ROUTE_CELL, ETA_ROUTE_CELL, eta_marker.square);
+ 	}
++	/* The place to press a switch from: that very spot. Within three
++	   metres was "found" - the Secret Weapons Facility's trapdoor lever,
++	   inside its guard booth, from the corridor outside the booth's
++	   window - and the switch, which works only from inside, was never
++	   pressed. */
++	else if (!Q_stricmpn(eta_marker.name, "the switch that", 15))
++	{
++		ETA_PathFinder_Begin(start, goal, ETA_ROUTE_CELL, ETA_ROUTE_CELL, eta_marker.square);
++	}
+ 	/* The floor beside an objective's item up on furniture: the way to
+ 	   that very spot. Within three metres was "found" - the factory's book,
+ 	   from the roof outside its office, three metres off through the
+@@ -2746,6 +2755,9 @@ static void ETA_RouteTestedLine(const vec3_t here)
+ 	}
+ }
+ 
++static int    eta_routeUnreachableAt = -100000;
++static vec3_t eta_routeUnreachableGoal;
++
+ static void ETA_RouteFrame(void)
+ {
+ 	ETA_PathState state;
+@@ -2840,6 +2852,18 @@ static void ETA_RouteFrame(void)
+ 		}
+ 	}
+ 
++	/* Every way tried, jumps too, and none to the marker: kept a while,
++	   for O. The way is looked for again as the player walks, and while
++	   it is looked for, O took the old way's end for a way, and faced
++	   it: at the Secret Weapons Facility "Facing the way" twenty times
++	   over, before a wall, and never the switch that shuts the trapdoors
++	   on the way. */
++	if (eta_route.jumps && state == ETA_PATH_PARTIAL && ETA_PathFinder_AllTried())
++	{
++		eta_routeUnreachableAt = cg.time;
++		VectorCopy(eta_marker.origin, eta_routeUnreachableGoal);
++	}
++
+ 	/* Through something to break, and only when that way is found: at
+ 	   the lower station it was said, and then no way was found at all. */
+ 	if (eta_routeBreakSay && state != ETA_PATH_SEARCHING)
+@@ -4125,6 +4149,18 @@ void CG_AccessibilityMarkerFrame(void)
+ 		arrived = (qboolean)( VectorLength(flat) <= 40.0f );
+ 	}
+ 
++	/* The place to press a switch from: on it, on its floor - not
++	   outside a window it is seen through. */
++	if (arrived && !Q_stricmpn(eta_marker.name, "the switch that", 15))
++	{
++		vec3_t flat;
++
++		VectorSubtract(eta_marker.origin, cg.predictedPlayerState.origin, flat);
++		arrived = (qboolean)( fabsf(flat[2]) < 32.0f );
++		flat[2] = 0.0f;
++		arrived = (qboolean)( arrived && VectorLength(flat) <= 48.0f );
++	}
++
+ 	/* An objective's place, where the level's script meets it: an
+ 	   invisible trigger, often a thin strip across a doorway. Reached
+ 	   two metres short of it, the objective was not met - the rocket
+@@ -4856,8 +4892,18 @@ qboolean CG_AccessibilityMarkerPartial(void)
+ 
+ qboolean CG_AccessibilityMarkerUnreachable(void)
+ {
+-	return (qboolean)(eta_marker.active && eta_route.done && eta_route.jumps
+-	                  && ETA_PathFinder_State() == ETA_PATH_PARTIAL && ETA_PathFinder_AllTried());
++	if (!eta_marker.active)
++	{
++		return qfalse;
++	}
++	if (eta_route.done && eta_route.jumps && ETA_PathFinder_State() == ETA_PATH_PARTIAL && ETA_PathFinder_AllTried())
++	{
++		return qtrue;
++	}
++	/* Found so a little while ago, for this marker, and no way since. */
++	return (qboolean)( ETA_PathFinder_State() != ETA_PATH_FOUND && cg.time >= eta_routeUnreachableAt
++	                   && cg.time - eta_routeUnreachableAt < 30000
++	                   && Distance(eta_marker.origin, eta_routeUnreachableGoal) < 64.0f );
+ }
+ 
+ /**
+diff --git a/SP/code/cgame/cg_accessibility_world.c b/SP/code/cgame/cg_accessibility_world.c
+index 5d31bc2d..acc10dc3 100644
+--- a/SP/code/cgame/cg_accessibility_world.c
++++ b/SP/code/cgame/cg_accessibility_world.c
+@@ -14922,7 +14922,28 @@ qboolean CG_AccessibilitySwitchStand(const vec3_t at, vec3_t out)
+ 		{
+ 			continue;
+ 		}
+-		rise = at[2] - trace.endpos[2];
++		/* Room there for the player standing: beside the Secret Weapons
++		   Facility's trapdoor lever the spot chosen was in the booth's
++		   side wall. */
++		{
++			static const vec3_t bodyMins = { -15.0f, -15.0f, -24.0f }, bodyMaxs = { 15.0f, 15.0f, 32.0f };
++			trace_t             body;
++			vec3_t              stand;
++
++			VectorCopy(trace.endpos, stand);
++			stand[2] += 24.0f + 1.0f;
++			trap_CM_BoxTrace(&body, stand, stand, bodyMins, bodyMaxs, 0, MASK_PLAYERSOLID);
++			if (body.startsolid || body.allsolid)
++			{
++				continue;
++			}
++		}
++		/* The side where it is at hand, about a metre and a quarter up:
++		   the Secret Weapons Facility's trapdoor lever is on the inside
++		   of a guard booth, and seen through the booth's window from the
++		   corridor outside, at the corridor's floor, that side was
++		   chosen. The lever works only once the booth is walked into. */
++		rise = fabsf(at[2] - trace.endpos[2] - 48.0f);
+ 		if (rise < bestRise)
+ 		{
+ 			bestRise = rise;
+@@ -15093,6 +15114,88 @@ qboolean CG_AccessibilityWayOutSwitch(const vec3_t wayOut, vec3_t out, vec3_t ai
+ 	return qtrue;
+ }
+ 
++/*
++ * A trapdoor hanging open with a switch that shuts it, the switch not
++ * pressed yet: the nearest such switch, within 60 metres, and where to
++ * stand to press it. At the Secret Weapons Facility the way to the
++ * U-boat pens crosses two trapdoors that drop open as the level starts;
++ * a lever in the guard booth below them shuts them. The way-finder saw
++ * no floor there, and O led the tester round the rooms past the lift
++ * for minutes. A hatch: a door lying flat, as thin as a floor.
++ */
++#define ETA_HATCH_SWITCH_NEAR 2400.0f
++#define ETA_HATCH_SWITCH_SHUT_MS 90000
++
++/* The switch itself found to have no way to it yet - the booth's door is
++   locked until its guard walks out, once the two lopers next door are
++   dead: for a while, not led to again. O went from the switch to the
++   way out and back to the switch, both through the trapdoors; the
++   player is sent round the level instead, where the fight that opens
++   the booth is. */
++static int    eta_hatchSwitchShutAt = -1000000;
++static vec3_t eta_hatchSwitchShutWhere;
++
++void CG_AccessibilityHatchSwitchNoWay(const vec3_t at)
++{
++	eta_hatchSwitchShutAt = cg.time;
++	VectorCopy(at, eta_hatchSwitchShutWhere);
++}
++
++qboolean CG_AccessibilityHatchSwitch(vec3_t out, vec3_t aim)
++{
++	int    model, best = 0;
++	float  bestFar = ETA_HATCH_SWITCH_NEAR;
++	vec3_t bestAt  = { 0.0f, 0.0f, 0.0f };
++
++	ETA_WorldRead();
++	for (model = 1; model < MAX_MODELS && model < cgs.numInlineModels; model++)
++	{
++		vec3_t   mins, maxs, size, mid, at;
++		qboolean opens;
++		float    far;
++
++		if (!eta_doorOpener[model] || !cgs.inlineDrawModel[model] || !CG_AccessibilityDoorBox(model, mins, maxs, &opens)
++		    || CG_AccessibilityDoorShutNow(model) != 0)
++		{
++			continue;
++		}
++		trap_R_ModelBounds(cgs.inlineDrawModel[model], size, mid);
++		VectorSubtract(mid, size, size);
++		if (size[2] > 24.0f || size[0] < 48.0f || size[1] < 48.0f)
++		{
++			continue;
++		}
++		VectorAdd(mins, maxs, mid);
++		VectorScale(mid, 0.5f, mid);
++		if (!CG_AccessibilityDoorOpener(model, mid, at) || CG_AccessibilityThingPressedAt(at))
++		{
++			continue;
++		}
++		far = Distance(at, cg.predictedPlayerState.origin);
++		if (far < bestFar)
++		{
++			best    = model;
++			bestFar = far;
++			VectorCopy(at, bestAt);
++		}
++	}
++	if (!best)
++	{
++		return qfalse;
++	}
++	VectorCopy(bestAt, aim);
++	if (!CG_AccessibilitySwitchStand(bestAt, out))
++	{
++		VectorCopy(bestAt, out);
++	}
++	if (cg.time >= eta_hatchSwitchShutAt && cg.time - eta_hatchSwitchShutAt < ETA_HATCH_SWITCH_SHUT_MS
++	    && Distance(out, eta_hatchSwitchShutWhere) < 64.0f)
++	{
++		return qfalse;
++	}
++	return qtrue;
++}
++
+ /**
+  * @brief The door the player is walking into, if it is one the server
+  * sends: its brush model and where it stands. 0 for none.
+diff --git a/SP/code/cgame/cg_local.h b/SP/code/cgame/cg_local.h
+index 7ea273de..1ff52941 100644
+--- a/SP/code/cgame/cg_local.h
++++ b/SP/code/cgame/cg_local.h
+@@ -2516,6 +2516,8 @@ qboolean CG_AccessibilityDoorAhead( void );
+ int CG_AccessibilityDoorAheadModel( vec3_t doorAt );
+ qboolean CG_AccessibilityDoorOpener( int model, const vec3_t doorAt, vec3_t out );
+ qboolean CG_AccessibilityWayOutSwitch( const vec3_t wayOut, vec3_t out, vec3_t aim );
++qboolean CG_AccessibilityHatchSwitch( vec3_t out, vec3_t aim );
++void CG_AccessibilityHatchSwitchNoWay( const vec3_t at );
+ qboolean CG_AccessibilityShutInSwitch( vec3_t out, vec3_t aim );
+ qboolean CG_AccessibilitySeenDoorSwitch( vec3_t out, vec3_t aim, float *doorFar );
+ void CG_AccessibilityChosenAimAt( const vec3_t at );
