@@ -6730,3 +6730,10 @@ one nineteen times over. At a door the game reports locked with no
 switch, O now says "A locked door: soldiers open it from the other side.
 Wait by it, ready to fight, and go through while it is open". Checked
 at the second door: said so, turned to it.
+
+## 0372 - At a door only the soldiers open, O says to look round, not to wait
+
+0371 told the player to wait by such a door, ready to fight. The tester
+pointed out that a sighted player does not wait there but moves on and
+looks round, and the soldiers come through in their own time. O now
+says "Look round meanwhile: once it opens, the way goes through it".

@@ -1,0 +1,30 @@
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index 8c15034e..15c3ede1 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -8714,7 +8714,7 @@ static qboolean ETA_ShutInByDoor(void)
+ 				if (CG_AccessibilityDoorLive(cg_entities[ETA_DoorTowardLast()].currentState.modelindex) == 'L')
+ 				{
+ 					ETA_Speech_Say(va("A locked door, %s, is the way out of here: soldiers open it from the other side. "
+-					                  "Wait by it, ready to fight, and go through while it is open",
++					                  "Look round meanwhile: once it opens, the way goes through it",
+ 					                  ETA_HudNarrator_RelativeDirection(AngleNormalize180(yaw - ps->viewangles[YAW]))));
+ 					ETA_AimStartSnap(&way, NULL);
+ 					return qtrue;
+@@ -9796,12 +9796,13 @@ static void ETA_FaceTheWayNowInner(void)
+ 				   soldiers open. Two at the Secret Weapons Facility, the
+ 				   way on going through both; at one a test player heard
+ 				   "A door: F opens it" nineteen times over, F doing
+-				   nothing. The soldiers come through it, and it is open
+-				   while they do. */
++				   nothing. The soldiers come through it; a sighted player
++				   does not wait for them but looks round, and the tester
++				   asked for the same. */
+ 				if (CG_AccessibilityDoorLive(model) == 'L')
+ 				{
+ 					ETA_Speech_Say("Facing the way. A locked door: soldiers open it from the other side. "
+-					               "Wait by it, ready to fight, and go through while it is open");
++					               "Look round meanwhile: once it opens, the way goes through it");
+ 					return;
+ 				}
+ 				ETA_Speech_Say(CG_AccessibilityScriptDoorName(model) ? "Facing the way. The truck's tailgate: F opens it"
