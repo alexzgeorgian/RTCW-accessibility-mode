@@ -1,0 +1,132 @@
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index 234c15cd..904e8633 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -283,6 +283,21 @@ static struct
+ 	int      fAt;       /* F last pressed */
+ } eta_use;
+ 
++/*
++ * A switch behind a door of its own: the train yard's lift button is in a
++ * panel whose small door slides up when used and shuts after four
++ * seconds. F's press met the door, opened it, and pressed nothing; "Nothing
++ * moved yet" was said, and the tester's next F came after it had shut. The
++ * press that opens it is followed, once it is up, by the press on the
++ * switch.
++ */
++static struct
++{
++	int    at;          /* when to press again, or 0 */
++	vec3_t point;
++	int    entityNum;
++} eta_useAgain;
++
+ /* Something F has just used is not used again by the next F: a button
+    pressed twice works its door twice, and the tester, pressing F again
+    near the button, heard the door they had opened lock again. Within
+@@ -3433,6 +3448,38 @@ void CG_AccessibilityActivateDown_f(void)
+ 			CG_Trace(&trace, eye, NULL, NULL, end, cg.predictedPlayerState.clientNum, MASK_SHOT);
+ 			ETA_UseRemember(trace.fraction < 1.0f && trace.entityNum < ENTITYNUM_WORLD ? trace.entityNum : -1,
+ 			                trace.endpos);
++			/* A button's mark, and a door of its own in the way - the
++			   train yard's lift panel: this press opens the door, and
++			   the next, once it is up, the button behind it. */
++			if (trace.fraction < 1.0f && trace.entityNum < ENTITYNUM_WORLD
++			    && cg_entities[trace.entityNum].currentState.eType == ET_MOVER)
++			{
++				const entityState_t *door = &cg_entities[trace.entityNum].currentState;
++				qboolean            opens;
++
++				if (door->modelindex > 0 && door->modelindex < MAX_MODELS && CG_AccessibilityDoorModel(door->modelindex, &opens)
++				    && opens)
++				{
++					etaAimTarget_t behind[16];
++					int            n = CG_AccessibilityUseTargets(behind, 16), k;
++
++					for (k = 0; k < n; k++)
++					{
++						if (behind[k].entityNum != trace.entityNum && !behind[k].ladder && !behind[k].stairs && !behind[k].enemy
++						    && ( !Q_stricmpn(behind[k].name, "Button", 6) || !Q_stricmpn(behind[k].name, "Switch", 6)
++						         || !Q_stricmpn(behind[k].name, "Lever", 5) )
++						    && Distance(behind[k].point, trace.endpos) < 32.0f)
++						{
++							eta_useAgain.at        = cg.time + 1500;
++							eta_useAgain.entityNum = behind[k].entityNum;
++							VectorCopy(behind[k].point, eta_useAgain.point);
++							ETA_HudNarrator_HoldPassive(cg.time);
++							ETA_Speech_Say("A small door covers a button: opening it, then pressing the button");
++							break;
++						}
++					}
++				}
++			}
+ 		}
+ 		ETA_UseKey(qtrue);
+ 		return;
+@@ -9985,8 +10032,32 @@ static void ETA_EnemyCueFrame(void)
+ 	}
+ }
+ 
++
++static void ETA_UseAgainFrame(void)
++{
++	etaAimTarget_t again;
++
++	if (!eta_useAgain.at || cg.time < eta_useAgain.at)
++	{
++		return;
++	}
++	eta_useAgain.at = 0;
++	if (!cg.snap || cg.predictedPlayerState.pm_type != PM_NORMAL
++	    || Distance(cg.predictedPlayerState.origin, eta_useAgain.point) > 160.0f)
++	{
++		return;
++	}
++	memset(&again, 0, sizeof(again));
++	again.entityNum = eta_useAgain.entityNum;
++	VectorCopy(eta_useAgain.point, again.point);
++	Q_strncpyz(again.name, "Switch", sizeof(again.name));
++	ETA_AimStartSnap(&again, NULL);
++	eta_use.pending = qtrue;
++}
++
+ void CG_AccessibilityAimFrame(void)
+ {
++	ETA_UseAgainFrame();
+ 	/* The lock pressed for with U turns the player as a sighted player
+ 	   already looking at the enemy: the game is told, and the turn does
+ 	   not throw the aim off (WBUTTON_STEADYAIM, bg_pmove.c). Let go when
+@@ -10238,6 +10309,33 @@ void CG_AccessibilityAimFrame(void)
+ 				return;
+ 			}
+ 
++			/* A door of its own in front of the switch: this press opens
++			   it, and the next, once it is up, presses the switch. */
++			if (use)
++			{
++				trace_t        tr;
++				vec3_t         eye;
++				const centity_t *hit;
++				qboolean       opens;
++
++				VectorCopy(cg.predictedPlayerState.origin, eye);
++				eye[2] += cg.predictedPlayerState.viewheight;
++				CG_Trace(&tr, eye, NULL, NULL, eta_aim.point, cg.predictedPlayerState.clientNum, MASK_SHOT);
++				hit = ( tr.fraction < 1.0f && tr.entityNum >= 0 && tr.entityNum < ENTITYNUM_WORLD )
++				      ? &cg_entities[tr.entityNum] : NULL;
++				if (hit && tr.entityNum != body && hit->currentState.eType == ET_MOVER
++				    && hit->currentState.modelindex > 0 && hit->currentState.modelindex < MAX_MODELS
++				    && CG_AccessibilityDoorModel(hit->currentState.modelindex, &opens) && opens
++				    && Distance(tr.endpos, eta_aim.point) < 24.0f)
++				{
++					eta_useAgain.at        = cg.time + 1500;
++					eta_useAgain.entityNum = body;
++					VectorCopy(eta_aim.point, eta_useAgain.point);
++					ETA_HudNarrator_HoldPassive(cg.time);
++					ETA_Speech_Say("A small door covers it: opening it, then pressing it");
++				}
++			}
++
+ 			ETA_AimStop();
+ 
+ 			/* Used: what was chosen has done its job - a switch with no

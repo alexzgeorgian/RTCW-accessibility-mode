@@ -6676,3 +6676,16 @@ Checked in a train yard run from the start: O led round from the door
 east of the office to the glass ("Its switch is behind breakable glass,
 15 meters, behind"), F turned to it and it was shot out, and O then led
 to the broken window ("Its switch is through the broken window").
+
+## 0367 - A button behind a small door of its own: F opens the door, then presses the button
+
+The train yard's lift button is in a panel whose small door slides up
+when used and shuts after four seconds. F, with the door's mark in
+view, opened it and pressed nothing; "Nothing moved yet" was said, and
+the next F came after the door had shut, so the lift was never called.
+A door F opens with a button, switch or lever just behind it is now
+followed, once it is up, by the press on what is behind it: "A small
+door covers a button: opening it, then pressing the button".
+
+Checked at the lift panel: one F said that, and "Objective done: Locate
+the primary lift and proceed to the SWF" followed.
