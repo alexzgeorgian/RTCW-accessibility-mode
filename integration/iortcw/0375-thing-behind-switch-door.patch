@@ -1,0 +1,43 @@
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index 69937234..ff55cb54 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -9192,6 +9192,38 @@ static void ETA_FaceTheWayUnreachable(void)
+ 		return;
+ 	}
+ 
++	/* A thing chosen - a weapon, an item, a place - behind a door that
++	   opens with a switch: to the switch first. At the Secret Weapons
++	   Facility the Venom lies in a room past a sliding double door
++	   whose button is on the wall beside it; O found no way to the gun,
++	   and said nothing of the button. The way out and the objective
++	   have their own cases below and above; a switch is never sent on
++	   to another switch. */
++	if (Q_stricmp(what, "the way out") && Q_stricmp(what, "your next objective") && Q_stricmpn(what, "the switch that", 15))
++	{
++		vec3_t opener, aim;
++
++		if (CG_AccessibilityWayOutSwitch(origin, opener, aim))
++		{
++			vec3_t toSwitch;
++			int    meters;
++			char   thing[48];
++
++			Q_strncpyz(thing, what, sizeof(thing));
++			VectorSubtract(opener, cg.predictedPlayerState.origin, toSwitch);
++			meters = (int)(VectorLength(toSwitch) * ETA_QU_TO_METERS + 0.5f);
++			ETA_HudNarrator_HoldPassive(cg.time);
++			CG_AccessibilityChoose(opener, "the switch that opens the door on the way");
++			CG_AccessibilityChosenIsThing();
++			CG_AccessibilityChosenAimAt(aim);
++			ETA_Speech_Say(va("The way to %s is through a door that opens with a switch, %d %s, %s. O again leads to it, "
++			                  "and F presses it there. Once the door is open, choose %s again", thing,
++			                  meters < 1 ? 1 : meters, meters == 1 ? "meter" : "meters",
++			                  ETA_HudNarrator_RelativeDirection(CG_AccessibilityLeftOfView(opener)), thing));
++			return;
++		}
++	}
++
+ 	/* Trapdoors on the way hanging open, and the switch that shuts them
+ 	   not pressed: to the switch first. */
+ 	if (!Q_stricmp(what, "your next objective") || !Q_stricmp(what, "the way out"))

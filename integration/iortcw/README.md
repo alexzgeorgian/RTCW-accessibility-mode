@@ -6779,3 +6779,15 @@ presses it there". With it:
 Checked in short walks from saves: O leaves the rooms past the lift,
 where it circled before, crosses the south of the level and leads to the
 booth; there it says the door is locked and sends the player on.
+
+## 0375 - A thing chosen behind a door a switch opens: to the switch first
+
+At the Secret Weapons Facility the tester chose the Venom and O found no
+way to it: the gun lies past a sliding double door that opens with a
+button on the wall beside it. With no way to a chosen weapon, item or
+place, O now looks for a shut door near it that a switch opens, and
+leads to the switch: "The way to the Venom is through a door that opens
+with a switch, 11 meters, left. O again leads to it, and F presses it
+there. Once the door is open, choose the Venom again". Checked from the
+corridor south of the door: led to the button, F opened the door, and
+with the Venom chosen again O found the way, through a thing to break.
