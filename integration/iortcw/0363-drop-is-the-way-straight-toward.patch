@@ -1,0 +1,75 @@
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index f3d7ad07..6a370b04 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -4916,6 +4916,35 @@ static struct
+ 	qboolean deadly;
+ } eta_edge;
+ 
++/*
++ * The way on below, off the edge just stopped at, the way it was faced:
++ * the drop is the way. The train yard's way on goes down eight metres
++ * from a ledge - deeper than the way-finder drops, as it hurts a little
++ * - and O, pressed there, gave it up or said no way was found. qtrue and
++ * said so.
++ */
++static qboolean ETA_EdgeDropIsTheWay(const vec3_t way)
++{
++	const playerState_t *ps = &cg.predictedPlayerState;
++	vec3_t              flat;
++	int                 meters;
++
++	VectorSubtract(way, ps->origin, flat);
++	if (flat[2] >= -96.0f || !eta_edge.stoppedAt || cg.time < eta_edge.stoppedAt
++	    || cg.time - eta_edge.stoppedAt >= 15000 || eta_edge.deadly
++	    || Distance(ps->origin, eta_edge.stoppedFrom) >= ETA_EDGE_AGAIN_NEAR
++	    || fabsf(AngleNormalize180(vectoyaw(flat) - eta_edge.stoppedYaw)) >= 70.0f)
++	{
++		return qfalse;
++	}
++	meters = (int)(eta_edge.drop * ETA_QU_TO_METERS + 0.5f);
++	ETA_HudNarrator_HoldPassive(cg.time);
++	ETA_Speech_Say(va("The way on is down this drop, %d meters: W again goes over%s", meters < 1 ? 1 : meters,
++	                  eta_edge.drop >= ETA_HudNarrator_FallHeightForDelta(ETA_FALL_DELTA_HURT, (float)ps->gravity)
++	                  ? ". The landing hurts a little" : ""));
++	return qtrue;
++}
++
+ /*
+  * The jump on the way, left to the player. The tester, faced across the
+  * spike pit in the catacombs, held W and jumped, and fell in: the edge
+@@ -8341,6 +8370,10 @@ static void ETA_FacePendingFrame(void)
+ 		}
+ 		/* Near: turned straight to it, with how far and how high - "7
+ 		   meters above you" says it is another floor. Far: what to do. */
++		if (CG_AccessibilityMarkerInfo(origin, &name) && ETA_EdgeDropIsTheWay(origin))
++		{
++			return;
++		}
+ 		if (CG_AccessibilityMarkerInfo(origin, &name) && Distance(cg.predictedPlayerState.origin, origin) < 1000.0f)
+ 		{
+ 			etaAimTarget_t aim;
+@@ -9016,22 +9049,8 @@ static void ETA_FaceTheWayUnreachable(void)
+ 				return;
+ 			}
+ 		}
+-		else if (flat[2] < -96.0f && eta_edge.stoppedAt && cg.time >= eta_edge.stoppedAt
+-		         && cg.time - eta_edge.stoppedAt < 15000 && !eta_edge.deadly
+-		         && Distance(ps->origin, eta_edge.stoppedFrom) < ETA_EDGE_AGAIN_NEAR
+-		         && fabsf(AngleNormalize180(vectoyaw(flat) - eta_edge.stoppedYaw)) < 70.0f)
++		else if (ETA_EdgeDropIsTheWay(origin))
+ 		{
+-			/* Below, off the edge just stopped at, the way it was
+-			   faced: the drop is the way. The train yard's way on goes
+-			   down eight metres from a ledge - deeper than the way-finder
+-			   drops, as it hurts a little - and O, pressed there, gave
+-			   the way on up and led off elsewhere. */
+-			int dropMeters = (int)(eta_edge.drop * ETA_QU_TO_METERS + 0.5f);
+-
+-			ETA_HudNarrator_HoldPassive(cg.time);
+-			ETA_Speech_Say(va("The way on is down this drop, %d meters: W again goes over%s", dropMeters,
+-			                  eta_edge.drop >= ETA_HudNarrator_FallHeightForDelta(ETA_FALL_DELTA_HURT, (float)ps->gravity)
+-			                  ? ". The landing hurts a little" : ""));
+ 			return;
+ 		}
+ 		else

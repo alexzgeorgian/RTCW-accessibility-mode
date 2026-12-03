@@ -6633,3 +6633,11 @@ a drop in the last fifteen seconds, the level's way on below in the
 direction faced, and the fall not one that kills, O now says "The way on
 is down this drop, 8 meters: W again goes over. The landing hurts a
 little", and keeps the marker on it.
+
+## 0363 - The drop is the way, where O turns straight toward the way on too
+
+At the train yard's eight-metre drop the test player heard the other
+answer O gives near the way on: "No way found to the way on. Turned
+straight toward it". With the drop just stopped at and the way on below
+in the direction faced, that answer is now "The way on is down this
+drop" too, by the same check as 0362.
