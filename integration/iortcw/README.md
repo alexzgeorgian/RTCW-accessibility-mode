@@ -6641,3 +6641,16 @@ answer O gives near the way on: "No way found to the way on. Turned
 straight toward it". With the drop just stopped at and the way on below
 in the direction faced, that answer is now "The way on is down this
 drop" too, by the same check as 0362.
+
+## 0364 - A door's switch out of reach: the thing to break by it, further off, led round to
+
+The train yard's door east of the security office opens from a button
+inside the office, reached through the office's glass on its far side,
+some twenty metres round. Coming to the door first, the glass was too
+far to have been come across, and O said "Its switch is out of reach
+from this side. Finding another way" and led back to the same door -
+twenty times in one test run. The map's thing to break nearest the
+switch, within twelve metres of it, is now chosen and led to: "Its
+switch is behind breakable glass, 22 meters, left. O leads there: break
+it, then go through to the switch". Not one that explodes, nor one that
+only explosives break.

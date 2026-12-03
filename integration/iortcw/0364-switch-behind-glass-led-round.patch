@@ -1,0 +1,86 @@
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index 6a370b04..3d413391 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -4189,6 +4189,21 @@ static void ETA_GuideFrame(void)
+ 					                  meters == 1 ? "meter" : "meters",
+ 					                  ETA_HudNarrator_RelativeDirection(CG_AccessibilityLeftOfView(glass))));
+ 				}
++				else if (CG_AccessibilityBreakableNearPoint(eta_guide.detourTo, 400.0f, glass, glassName, sizeof(glassName))
++				         && Distance(glass, eta_guide.detourTo) < Distance(eye, eta_guide.detourTo))
++				{
++					/* Further off, by the switch: led round to it. */
++					int meters = (int)( Distance(eye, glass) * ETA_QU_TO_METERS + 0.5f );
++
++					CG_AccessibilityMarkerBlocked(eta_guide.detourDoorAt, 56.0f);
++					glassName[0] = (char)tolower((unsigned char)glassName[0]);
++					CG_AccessibilityChoose(glass, glassName);
++					CG_AccessibilityChosenIsThing();
++					ETA_Speech_Say(va("Its switch is behind %s, %d %s, %s. O leads there: break it, then go "
++					                  "through to the switch", glassName, meters < 1 ? 1 : meters,
++					                  meters == 1 ? "meter" : "meters",
++					                  ETA_HudNarrator_RelativeDirection(CG_AccessibilityLeftOfView(glass))));
++				}
+ 				else
+ 				{
+ 					CG_AccessibilityMarkerBlocked(eta_guide.detourDoorAt, 56.0f);
+diff --git a/SP/code/cgame/cg_accessibility_world.c b/SP/code/cgame/cg_accessibility_world.c
+index 1b378dfd..a30f3f84 100644
+--- a/SP/code/cgame/cg_accessibility_world.c
++++ b/SP/code/cgame/cg_accessibility_world.c
+@@ -5241,6 +5241,43 @@ static char eta_plateWall[MAX_MODELS];   /* 0 not yet found; 'n' 's' 'e' 'w' the
+    made of. 0: not one to break; else what it is called. */
+ static const char *eta_breakModel[MAX_MODELS];
+ 
++/*
++ * The map's thing to break nearest a place - a switch out of reach -
++ * within so far of it, seen or not: the train yard's door east of the
++ * security office opens from a button inside, through the office's glass
++ * on its far side, twenty metres round; from the door, the glass was too
++ * far to have been come across, and O led back to the door again and
++ * again. Not one that explodes, nor one that only explosives break.
++ */
++qboolean CG_AccessibilityBreakableNearPoint(const vec3_t at, float within, vec3_t out, char *name, size_t size)
++{
++	int   m, best = -1;
++	float bestFar = within;
++
++	for (m = 1; m < MAX_MODELS; m++)
++	{
++		float far;
++
++		if (!eta_breakModel[m] || Q_stristr(eta_breakModel[m], "explodes") || Q_stristr(eta_breakModel[m], "needs "))
++		{
++			continue;
++		}
++		far = Distance(cgs.inlineModelMidpoints[m], at);
++		if (far < bestFar)
++		{
++			best    = m;
++			bestFar = far;
++		}
++	}
++	if (best < 0)
++	{
++		return qfalse;
++	}
++	VectorCopy(cgs.inlineModelMidpoints[best], out);
++	Q_strncpyz(name, eta_breakModel[best], size);
++	return qtrue;
++}
++
+ /* The switches and levers a map hides in an invisible trigger
+    (func_invisible_user), which the server never sends: where each is,
+    by brush model, and what it is called - by its "cursorhint" if the
+diff --git a/SP/code/cgame/cg_local.h b/SP/code/cgame/cg_local.h
+index 8ad0f5e8..8a82f0e0 100644
+--- a/SP/code/cgame/cg_local.h
++++ b/SP/code/cgame/cg_local.h
+@@ -2553,6 +2553,7 @@ qboolean CG_AccessibilityThingPressedAt( const vec3_t point );
+ qboolean CG_AccessibilityThingsShootFromHere( const vec3_t chosenAt, vec3_t center );
+ qboolean CG_AccessibilityThingKnownAt( const vec3_t point );
+ qboolean CG_AccessibilityThingsBreakableNear( float within, vec3_t out, char *name, size_t size );
++qboolean CG_AccessibilityBreakableNearPoint( const vec3_t at, float within, vec3_t out, char *name, size_t size );
+ qboolean CG_AccessibilityDoorOwnSwitch( int model, const vec3_t doorAt, vec3_t out );
+ qboolean CG_AccessibilityHatchSwitchAbove( vec3_t out );
+ 
