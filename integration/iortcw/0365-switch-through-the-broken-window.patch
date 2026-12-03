@@ -1,0 +1,85 @@
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index 3d413391..e7360bbf 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -4192,17 +4192,33 @@ static void ETA_GuideFrame(void)
+ 				else if (CG_AccessibilityBreakableNearPoint(eta_guide.detourTo, 400.0f, glass, glassName, sizeof(glassName))
+ 				         && Distance(glass, eta_guide.detourTo) < Distance(eye, eta_guide.detourTo))
+ 				{
+-					/* Further off, by the switch: led round to it. */
+-					int meters = (int)( Distance(eye, glass) * ETA_QU_TO_METERS + 0.5f );
++					/* Further off, by the switch: led round to it - or, once
++					   broken, through where it was. Broken, the office's
++					   glass still read as in the way, and the walk to the
++					   button went straight at it from the locked door beside
++					   the window, into the wall. */
++					int      meters = (int)( Distance(eye, glass) * ETA_QU_TO_METERS + 0.5f );
++					qboolean broken = CG_AccessibilityThingsBrokenNear(glass, 96.0f);
+ 
+ 					CG_AccessibilityMarkerBlocked(eta_guide.detourDoorAt, 56.0f);
+ 					glassName[0] = (char)tolower((unsigned char)glassName[0]);
+-					CG_AccessibilityChoose(glass, glassName);
+-					CG_AccessibilityChosenIsThing();
+-					ETA_Speech_Say(va("Its switch is behind %s, %d %s, %s. O leads there: break it, then go "
+-					                  "through to the switch", glassName, meters < 1 ? 1 : meters,
+-					                  meters == 1 ? "meter" : "meters",
+-					                  ETA_HudNarrator_RelativeDirection(CG_AccessibilityLeftOfView(glass))));
++					if (broken)
++					{
++						CG_AccessibilityChoose(glass, "the broken window");
++						ETA_Speech_Say(va("Its switch is through the broken window, %d %s, %s. O leads there; "
++						                  "then on to the switch, and F presses it", meters < 1 ? 1 : meters,
++						                  meters == 1 ? "meter" : "meters",
++						                  ETA_HudNarrator_RelativeDirection(CG_AccessibilityLeftOfView(glass))));
++					}
++					else
++					{
++						CG_AccessibilityChoose(glass, glassName);
++						CG_AccessibilityChosenIsThing();
++						ETA_Speech_Say(va("Its switch is behind %s, %d %s, %s. O leads there: break it, then go "
++						                  "through to the switch", glassName, meters < 1 ? 1 : meters,
++						                  meters == 1 ? "meter" : "meters",
++						                  ETA_HudNarrator_RelativeDirection(CG_AccessibilityLeftOfView(glass))));
++					}
+ 				}
+ 				else
+ 				{
+diff --git a/SP/code/cgame/cg_accessibility_things.c b/SP/code/cgame/cg_accessibility_things.c
+index 3e1fea14..1ec4e34c 100644
+--- a/SP/code/cgame/cg_accessibility_things.c
++++ b/SP/code/cgame/cg_accessibility_things.c
+@@ -1252,6 +1252,22 @@ qboolean CG_AccessibilityThingsShootFromHere(const vec3_t chosenAt, vec3_t cente
+ 
+ /* The nearest thing to break come across, within so far and in sight:
+    its place and name. */
++/* A thing to break come across and broken, this near a place. */
++qboolean CG_AccessibilityThingsBrokenNear(const vec3_t at, float within)
++{
++	int i;
++
++	for (i = 0; i < eta_things.count; i++)
++	{
++		if (eta_things.things[i].kind == ETA_THING_BREAKABLE && eta_things.things[i].done
++		    && Distance(eta_things.things[i].point, at) < within)
++		{
++			return qtrue;
++		}
++	}
++	return qfalse;
++}
++
+ qboolean CG_AccessibilityThingsBreakableNear(float within, vec3_t out, char *name, size_t size)
+ {
+ 	int   i, best = -1;
+diff --git a/SP/code/cgame/cg_local.h b/SP/code/cgame/cg_local.h
+index 8a82f0e0..649363c0 100644
+--- a/SP/code/cgame/cg_local.h
++++ b/SP/code/cgame/cg_local.h
+@@ -2554,6 +2554,7 @@ qboolean CG_AccessibilityThingsShootFromHere( const vec3_t chosenAt, vec3_t cent
+ qboolean CG_AccessibilityThingKnownAt( const vec3_t point );
+ qboolean CG_AccessibilityThingsBreakableNear( float within, vec3_t out, char *name, size_t size );
+ qboolean CG_AccessibilityBreakableNearPoint( const vec3_t at, float within, vec3_t out, char *name, size_t size );
++qboolean CG_AccessibilityThingsBrokenNear( const vec3_t at, float within );
+ qboolean CG_AccessibilityDoorOwnSwitch( int model, const vec3_t doorAt, vec3_t out );
+ qboolean CG_AccessibilityHatchSwitchAbove( vec3_t out );
+ 

@@ -6654,3 +6654,13 @@ switch, within twelve metres of it, is now chosen and led to: "Its
 switch is behind breakable glass, 22 meters, left. O leads there: break
 it, then go through to the switch". Not one that explodes, nor one that
 only explosives break.
+
+## 0365 - A door's switch through a broken window: led to the window
+
+The office's glass broken, the guide still said the switch was behind
+it ("Its switch is behind breakable glass"), and the walk to the button
+went straight at it from the locked door beside the window, into the
+wall, again and again. Once the thing to break by the switch has been
+come across and is gone, the marker goes on the window itself: "Its
+switch is through the broken window, 3 meters, ahead right. O leads
+there; then on to the switch, and F presses it".
