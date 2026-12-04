@@ -1,0 +1,36 @@
+diff --git a/SP/code/cgame/cg_accessibility_route.c b/SP/code/cgame/cg_accessibility_route.c
+index 5aea4f06..a7407b75 100644
+--- a/SP/code/cgame/cg_accessibility_route.c
++++ b/SP/code/cgame/cg_accessibility_route.c
+@@ -532,6 +532,31 @@ static int ETA_RouteMoveExact(void *context, const float from[3], float to[3])
+ 
+ 	to[2] = trace.endpos[2];
+ 
++	/* Water over the head standing there: swum at its top, where it has
++	   one within a stretch up; with none, a way under water, where the
++	   player drowns - no way. In the Secret Weapons Facility the way to
++	   the U-boat pens went along the floor of a flooded channel, and the
++	   test player drowned on it. */
++	{
++		vec3_t eye;
++
++		VectorSet(eye, to[0], to[1], to[2] + 36.0f);   /* the eyes, a little under them */
++		if (CG_PointContents(eye, -1) & CONTENTS_WATER)
++		{
++			trace_t water;
++			vec3_t  above;
++
++			VectorSet(above, to[0], to[1], eye[2] + 128.0f);
++			trap_CM_BoxTrace(&water, above, eye, NULL, NULL, 0, CONTENTS_WATER);
++			if (water.startsolid || water.fraction >= 1.0f)
++			{
++				return ETA_PATH_NONE;
++			}
++			to[2] = water.endpos[2] - 24.0f;
++			return crouch ? ETA_PATH_CROUCH : ETA_PATH_WALK;
++		}
++	}
++
+ 	/* Two stair risers in one square, each a step: stairs, walked, not
+ 	   a ledge to jump. The tester was told to jump up stairs it was
+ 	   simpler to walk up. A step between, at the square's middle, no

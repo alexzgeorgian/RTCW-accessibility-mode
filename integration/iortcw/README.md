@@ -6875,3 +6875,15 @@ doors between the rooms past the lift and the way to the U-boat pens.
 O now finds it for the objective, and leads to it from where there is a
 way to it - from the lower floor beyond the soldiers' door; from the
 rooms past the lift there is none, there or on the soldiers' own map.
+
+## 0382 - Never a way under water
+
+0376 swam deep water at its top, but water standing over the head on a
+floor the way could reach was walked along the bottom: in the Secret
+Weapons Facility the way to the U-boat pens went along the floor of a
+flooded channel, and the test player drowned on it. Where the water is
+over the eyes, the way now swims at its top if it has one within a
+stretch above, and a passage under water with none is no way. Checked:
+the way from the ladder shaft to the pens' side now keeps to the dry
+floor; from the pen's water it still swims to the ladder and climbs
+out. Self-test with every door open: 211 ways found, as before.
