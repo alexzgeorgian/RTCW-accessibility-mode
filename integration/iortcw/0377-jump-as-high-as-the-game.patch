@@ -1,0 +1,36 @@
+diff --git a/SP/code/cgame/cg_accessibility_route.c b/SP/code/cgame/cg_accessibility_route.c
+index 69b22aea..c6426e23 100644
+--- a/SP/code/cgame/cg_accessibility_route.c
++++ b/SP/code/cgame/cg_accessibility_route.c
+@@ -153,7 +153,15 @@ static void ETA_MarkerEye(vec3_t eye)
+ #define ETA_ROUTE_CELL          32.0f
+ #define ETA_ROUTE_HALF_WIDTH    16.0f
+ #define ETA_ROUTE_SLOPE_LIFT    20.0f   /* a second try, higher, for ramps */
+-#define ETA_ROUTE_JUMP_LIFT     24.0f   /* a third, for a ledge to jump onto */
++/* A third, for a ledge to jump onto. The game's jump lifts the feet
++   about 45 units (JUMP_VELOCITY 270 against gravity 800), and from the
++   top of it the game steps the player up 18 more onto what they are
++   pushing into (PM_StepSlideMove steps up in the air once falling): a
++   ledge up to about 60 is reached. At 24 - a ledge of 42 - an ordinary
++   crate, 48 high, was a wall to the way: at the Secret Weapons Facility
++   the tester could not get up onto the crate, and from it the platform,
++   that the way to the first loper goes over. 36 clears a ledge of 54. */
++#define ETA_ROUTE_JUMP_LIFT     36.0f
+ #define ETA_ROUTE_MAX_DROP      96.0f
+ /* What the way may drop off an edge: as deep as a fall does no harm -
+    the game hurts a landing past about six metres (delta 38.75, 242
+@@ -412,10 +420,10 @@ static int ETA_RouteMoveExact(void *context, const float from[3], float to[3])
+ 		ledge = (qboolean)(!trace.startsolid && trace.plane.normal[2] < 0.7f);
+ 
+ 		/* Again a little higher, and then as high as a jump reaches, if
+-		   there is headroom to get there. ET's jump lifts the feet about
+-		   45 units (JUMP_VELOCITY 270 against gravity 800); the probe's
+-		   bottom stands a step above the feet, so a lift of 24 clears a
+-		   ledge of 42 - a little short of the most, to leave room. */
++		   there is headroom to get there. The probe's bottom stands a
++		   step above the feet, so the jump's lift (ETA_ROUTE_JUMP_LIFT,
++		   36) clears a ledge of 54 - the jump and the game's step up at
++		   its top, a little short of the most, to leave room. */
+ 		for (i = 0; i < 2; i++)
+ 		{
+ 			lift = lifts[i];

@@ -6804,3 +6804,16 @@ where before it "joined nothing". Checked: from the pen's water the way
 swims to the ladder, climbs it and goes on along the dock. The level's
 self-test with every door open: 211 ways found where 164 were, and
 none failing outright, where 44 did.
+
+## 0377 - A jump reaches a ledge as high as the game lets it
+
+The way-finder took a jump to reach a ledge of 42 units, about a metre.
+The game's jump lifts the feet about 45, and at its top the game steps
+the player up 18 more onto what they push into (PM_StepSlideMove steps
+up in the air once falling), so a ledge of about 60 is reached. An
+ordinary crate, 48 high, was a wall to the way on every level: at the
+Secret Weapons Facility the tester could not be led up onto the crate,
+and from it the platform, on the way to the first loper. The jump's
+lift is now 36, a ledge of 54. Self-test with every door open: the
+Secret Weapons Facility as many ways found, 83 long detours where 94
+were; the train yard 162 found where 158 were.
