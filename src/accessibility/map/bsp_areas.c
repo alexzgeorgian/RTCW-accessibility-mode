@@ -657,6 +657,122 @@ static float ETA_Aas_ToBox(const float at[3], const float box[6])
     return d2 > 0.0f ? (float)sqrt(d2) : 0.0f;
 }
 
+/* Narrower than this, no one stands in a piece: the player is 30 wide. */
+#define ETA_AAS_DUST_WIDTH  24.0f
+/* Further than this from every room, a dust piece is left as it is. */
+#define ETA_AAS_DUST_REACH  256.0f
+/* With no floor, a piece smaller than this (16 square metres) is dust. */
+#define ETA_AAS_DUST_BOX    ( 16.0f * 39.37f * 39.37f )
+
+/* A piece no one can stand in: a sliver of a doorframe, a ledge a hand
+   wide, or a small box in mid-air with no floor at all. */
+static int ETA_Aas_Dust(const float box[6], float floor)
+{
+    float wide = box[3] - box[0], deep = box[4] - box[1];
+
+    if (wide < ETA_AAS_DUST_WIDTH || deep < ETA_AAS_DUST_WIDTH)
+    {
+        return 1;
+    }
+    return floor <= 0.0f && wide * deep < ETA_AAS_DUST_BOX;
+}
+
+/* How far apart two boxes are, 0 when they touch or overlap. */
+static float ETA_Aas_BoxApart(const float a[6], const float b[6])
+{
+    float d2 = 0.0f;
+    int   k;
+
+    for (k = 0; k < 3; k++)
+    {
+        float gap = a[k] > b[k + 3] ? a[k] - b[k + 3] : b[k] > a[k + 3] ? b[k] - a[k + 3] : 0.0f;
+
+        d2 += gap * gap;
+    }
+    return d2 > 0.0f ? (float)sqrt(d2) : 0.0f;
+}
+
+/* The pieces the small-room merge leaves, being in a doorframe or having
+   no floor or no way out: in the secret weapons facility over a third
+   of the areas, each told as "the small room" or "the corridor", and
+   the self-test's goals in them could never be reached - one 16 units
+   wide floats 2 metres over the floor. Each goes into the nearest piece
+   that is a place, door or no door. */
+static void ETA_Aas_MergeDust(int *root, float *floor, int clusters)
+{
+    float (*box)[6] = (float (*)[6])calloc((size_t)clusters + 1, sizeof(*box));
+    char  *has      = (char *)calloc((size_t)clusters + 1, 1);
+    char  *dust     = (char *)calloc((size_t)clusters + 1, 1);
+    int    i, j, k;
+
+    if (!box || !has || !dust)
+    {
+        free(box);
+        free(has);
+        free(dust);
+        return;
+    }
+    for (i = 1; i < gAasAreaCount; i++)
+    {
+        int c = gAasAreas[i].cluster;
+
+        if (c <= 0 || c > clusters)
+        {
+            continue;
+        }
+        c = ETA_Aas_Root(root, c);
+        for (k = 0; k < 3; k++)
+        {
+            if (!has[c] || gAasAreas[i].mins[k] < box[c][k])
+            {
+                box[c][k] = gAasAreas[i].mins[k];
+            }
+            if (!has[c] || gAasAreas[i].maxs[k] > box[c][k + 3])
+            {
+                box[c][k + 3] = gAasAreas[i].maxs[k];
+            }
+        }
+        has[c] = 1;
+    }
+    for (j = 1; j <= clusters; j++)
+    {
+        dust[j] = has[j] && ETA_Aas_Root(root, j) == j && ETA_Aas_Dust(box[j], floor[j]);
+    }
+    for (j = 1; j <= clusters; j++)
+    {
+        int   into = 0;
+        float near = ETA_AAS_DUST_REACH;
+
+        if (!dust[j])
+        {
+            continue;
+        }
+        for (k = 1; k <= clusters; k++)
+        {
+            float apart;
+
+            if (k == j || !has[k] || dust[k] || ETA_Aas_Root(root, k) != k)
+            {
+                continue;
+            }
+            apart = ETA_Aas_BoxApart(box[j], box[k]);
+            if (apart < near || ( apart == near && into && floor[k] > floor[into] ))
+            {
+                into = k;
+                near = apart;
+            }
+        }
+        if (into)
+        {
+            root[j]      = into;
+            floor[into] += floor[j];
+        }
+    }
+    free(box);
+    free(has);
+    free(dust);
+}
+
 int ETA_BspAreas_MergeSmall(const float (*doors)[6], int doorCount, float minFloor)
 {
     int   *root;
@@ -757,6 +873,8 @@ int ETA_BspAreas_MergeSmall(const float (*doors)[6], int doorCount, float minFlo
         }
     }
 
+    ETA_Aas_MergeDust(root, floor, clusters);
+
     /* Numbered again from 1, in the file's order, with no gaps. */
     {
         int *number = (int *)calloc((size_t)clusters + 1, sizeof(*number));
@@ -838,6 +956,144 @@ static int ETA_Aas_Touch(int a, int b, const float (*doors)[6], int doorCount)
         }
     }
     return 1;
+}
+
+/* Cutting a big room grows a piece from each bit no grown piece reached
+   without crossing a door: a doorframe's slice, a sill a few units deep.
+   In the secret weapons facility these were thirty of its areas, each
+   told as "the corridor" or "the small room". Each goes into the nearest
+   piece of the same room that is a place. */
+static void ETA_Aas_SplitDust(const int *members, int n, int *region, int keep)
+{
+    static float box[ETA_MAX_AREAS][6], floorOf[ETA_MAX_AREAS];
+    static char  has[ETA_MAX_AREAS], dust[ETA_MAX_AREAS];
+    static int   ids[ETA_MAX_AREAS];
+    int          count = 0, j, k, m;
+
+    memset(has, 0, sizeof(has));
+    for (j = 0; j < n; j++)
+    {
+        const ETA_AasArea *a  = &gAasAreas[members[j]];
+        int                id = region[members[j]];
+
+        if (id <= 0 || id >= ETA_MAX_AREAS)
+        {
+            continue;
+        }
+        if (!has[id])
+        {
+            has[id]     = 1;
+            floorOf[id] = 0.0f;
+            ids[count++] = id;
+        }
+        for (k = 0; k < 3; k++)
+        {
+            if (has[id] == 1 || a->mins[k] < box[id][k])
+            {
+                box[id][k] = a->mins[k];
+            }
+            if (has[id] == 1 || a->maxs[k] > box[id][k + 3])
+            {
+                box[id][k + 3] = a->maxs[k];
+            }
+        }
+        has[id] = 2;
+        if (a->flags & 1)
+        {
+            floorOf[id] += ( a->maxs[0] - a->mins[0] ) * ( a->maxs[1] - a->mins[1] );
+        }
+    }
+    for (j = 0; j < count; j++)
+    {
+        dust[ids[j]] = (char)ETA_Aas_Dust(box[ids[j]], floorOf[ids[j]]);
+    }
+    for (j = 0; j < count; j++)
+    {
+        int   id = ids[j], into = 0;
+        float near = ETA_AAS_DUST_REACH;
+
+        if (!dust[id] || id == keep)
+        {
+            continue;   /* the room's own number stays */
+        }
+        for (k = 0; k < count; k++)
+        {
+            float apart;
+
+            if (dust[ids[k]])
+            {
+                continue;
+            }
+            apart = ETA_Aas_BoxApart(box[id], box[ids[k]]);
+            if (apart < near)
+            {
+                into = ids[k];
+                near = apart;
+            }
+        }
+        if (into)
+        {
+            for (m = 0; m < n; m++)
+            {
+                if (region[members[m]] == id)
+                {
+                    region[members[m]] = into;
+                }
+            }
+        }
+    }
+}
+
+/* The numbers SplitLarge gave new pieces, after some went into others:
+   closed up, so no area is left with nothing in it. */
+static void ETA_Aas_SplitCompact(int clusters, int next)
+{
+    int *number, i, j, to = clusters;
+
+    if (next <= clusters)
+    {
+        return;
+    }
+    number = (int *)calloc((size_t)next + 1, sizeof(*number));
+    if (!number)
+    {
+        return;
+    }
+    for (i = 1; i < gAasAreaCount; i++)
+    {
+        int c = gAasAreas[i].cluster;
+
+        if (c > clusters && c <= next)
+        {
+            number[c] = 1;
+        }
+    }
+    for (j = clusters + 1; j <= next; j++)
+    {
+        number[j] = number[j] ? ++to : 0;
+    }
+    for (i = 1; i < gAasAreaCount; i++)
+    {
+        int c = gAasAreas[i].cluster;
+
+        if (c > clusters && c <= next)
+        {
+            gAasAreas[i].cluster = number[c];
+        }
+    }
+    for (i = 0; i < gAasPortalCount; i++)
+    {
+        for (j = 1; j <= 2; j++)
+        {
+            int c = gAasPortals[i * 3 + j];
+
+            if (c > clusters && c <= next)
+            {
+                gAasPortals[i * 3 + j] = number[c];
+            }
+        }
+    }
+    free(number);
 }
 
 int ETA_BspAreas_SplitLarge(const float (*doors)[6], int doorCount, float maxFloor, float maxSpan, float radius)
@@ -954,6 +1210,8 @@ int ETA_BspAreas_SplitLarge(const float (*doors)[6], int doorCount, float maxFlo
             }
         }
 
+        ETA_Aas_SplitDust(members, n, region, c);
+
         /* Each piece its new number; an opening where two pieces touch -
            one for each two, at a floor where they meet. */
         for (j = 0; j < n; j++)
@@ -1006,6 +1264,7 @@ int ETA_BspAreas_SplitLarge(const float (*doors)[6], int doorCount, float maxFlo
         }
     }
     gAasPortalCount += added;
+    ETA_Aas_SplitCompact(clusters, next);
     free(members); free(region); free(queue); free(dist); free(floor);
     ETA_Aas_Boxes();
     return gAreaCount;
