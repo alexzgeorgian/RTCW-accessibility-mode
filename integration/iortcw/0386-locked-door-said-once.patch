@@ -1,0 +1,39 @@
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index 13bd6cbc..c6c7113b 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -9320,11 +9320,18 @@ static void ETA_FaceTheWayUnreachable(void)
+ 	   leads on through it. */
+ 	if (Q_stricmpn(what, "the switch that", 15))
+ 	{
+-		vec3_t doorAt;
+-		int    doorModel = 0;
+-
+-		if (CG_AccessibilityLockedDoorOnWay(origin, doorAt, &doorModel))
+-		{
++		vec3_t     doorAt;
++		int        doorModel = 0;
++		static int saidDoor, saidAt = -1000000;
++
++		/* Said once, then a minute of looking round led by O: said on
++		   every press, the test player stood about the same rooms,
++		   told to look round and led nowhere. */
++		if (CG_AccessibilityLockedDoorOnWay(origin, doorAt, &doorModel)
++		    && ( doorModel != saidDoor || cg.time - saidAt > 60000 || cg.time < saidAt ))
++		{
++			saidDoor = doorModel;
++			saidAt   = cg.time;
+ 			const playerState_t *ps = &cg.predictedPlayerState;
+ 			etaAimTarget_t       way;
+ 			vec3_t               flat;
+@@ -9344,8 +9351,8 @@ static void ETA_FaceTheWayUnreachable(void)
+ 			                  doorAt[2] - ps->origin[2] > 96.0f ? ", on a floor above" : doorAt[2] - ps->origin[2] < -96.0f
+ 			                  ? ", on a floor below" : "",
+ 			                  CG_AccessibilityDoorLive(doorModel) == 'L'
+-			                  ? "Soldiers open it from the other side: look round meanwhile, and come back when you hear "
+-			                    "them" : "Something elsewhere in the level opens it"));
++			                  ? "Soldiers open it from the other side: O leads you round meanwhile, and back when you hear "
++			                    "them" : "Something elsewhere in the level opens it: O leads you round to find it"));
+ 			if (meters <= 20)
+ 			{
+ 				ETA_AimStartSnap(&way, NULL);

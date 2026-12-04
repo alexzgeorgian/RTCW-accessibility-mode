@@ -6925,3 +6925,15 @@ src/accessibility/navigation), and for such a thing it is 32: on its
 own floor. Checked by the store room over the guard booth: the way to a
 thing on a crate there jumps onto the crate, and the test player, W
 held, went up onto it - crouched, under the roof beams over it.
+
+## 0386 - The locked door on the way, said once; then O leads round
+
+0384 named the locked door on the way at every press of O, and led
+nowhere: walked from the tester's own save at the Secret Weapons
+Facility with the Venom chosen, the test player heard it forty times and
+stood about the same rooms. It is now said once, and again only after a
+minute or for another door; the presses between lead round the level to
+the nearest place not explored, as before: "Soldiers open it from the
+other side: O leads you round meanwhile, and back when you hear them".
+Walked again from the same save: the door said once, then on into the
+office, two corridors and two store rooms not seen before.
