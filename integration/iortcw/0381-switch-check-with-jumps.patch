@@ -1,0 +1,24 @@
+diff --git a/SP/code/cgame/cg_accessibility_route.c b/SP/code/cgame/cg_accessibility_route.c
+index 2ffe438e..5aea4f06 100644
+--- a/SP/code/cgame/cg_accessibility_route.c
++++ b/SP/code/cgame/cg_accessibility_route.c
+@@ -1839,6 +1839,10 @@ int CG_AccessibilityRouteReaches(const vec3_t goal)
+ 	ETA_PathState state;
+ 
+ 	ETA_RouteLockedDoors();
++	/* Jumps and the deeper drops let in, as O's own second search does:
++	   from the rooms past the Secret Weapons Facility's lift the way to
++	   the switch of the doors on goes down a five-metre drop. */
++	eta_route.jumps = qtrue;
+ 	ETA_RouteStartAt(cg.predictedPlayerState.origin, start);
+ 	VectorCopy(goal, to);
+ 	ETA_PathFinder_Begin(start, to, ETA_ROUTE_CELL, ETA_ROUTE_CELL * 2.0f, qfalse);
+@@ -1893,6 +1897,8 @@ void CG_AccessibilityNavSweep_f(void)
+ 		{
+ 			eta_routeLockedCount = 0;
+ 		}
++		/* As O's second search: jumps, and the deeper drops. */
++		eta_route.jumps = qtrue;
+ 		ETA_RouteStartAt(from, start);
+ 		ETA_PathFinder_Begin(start, goal, ETA_ROUTE_CELL, ETA_MARKER_ARRIVE_METERS / ETA_QU_TO_METERS, qfalse);
+ 		began = trap_Milliseconds();

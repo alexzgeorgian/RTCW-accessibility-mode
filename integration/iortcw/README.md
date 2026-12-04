@@ -6859,3 +6859,19 @@ yard, the castle escape, the village and the dam - of where the
 way-finder found no way and the level's own soldier map did found no
 kind of move left that the way-finder lacks: what remains are doors and
 scripted events, which the soldiers' map does not go through either.
+
+## 0381 - Whether a switch can be got to, searched as O searches
+
+0380's check of whether there is a way to a switch searched without
+jumps and with only shallow drops, where O's own second search lets
+both in: a switch only reached by a five-metre drop was taken for one
+that cannot be got to. It now searches as that second search does; so
+does the self-test's single route check.
+
+At the Secret Weapons Facility the level's script was read for the
+switch the tester knew was there: at the foot of the ladder shaft in
+the middle of the level, a button (t108) opens the two sliding double
+doors between the rooms past the lift and the way to the U-boat pens.
+O now finds it for the objective, and leads to it from where there is a
+way to it - from the lower floor beyond the soldiers' door; from the
+rooms past the lift there is none, there or on the soldiers' own map.
