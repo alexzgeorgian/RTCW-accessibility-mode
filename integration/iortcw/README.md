@@ -6887,3 +6887,13 @@ stretch above, and a passage under water with none is no way. Checked:
 the way from the ladder shaft to the pens' side now keeps to the dry
 floor; from the pen's water it still swims to the ladder and climbs
 out. Self-test with every door open: 211 ways found, as before.
+
+## 0383 - Short ways under water
+
+0382 made a passage under water no way at all. The tester, who comes up
+for air with the jump key, asked for short ones: a secret at the Secret
+Weapons Facility is reached by swimming. A square with water over the
+eyes is now let in again, each costing six squares' worth, so a way under
+water is taken only where it is short or the only one. Checked: the way
+from the ladder shaft to the U-boat pens' side still keeps to the dry
+floor.

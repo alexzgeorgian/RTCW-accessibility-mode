@@ -1,0 +1,38 @@
+diff --git a/SP/code/cgame/cg_accessibility_route.c b/SP/code/cgame/cg_accessibility_route.c
+index a7407b75..cfb3fe88 100644
+--- a/SP/code/cgame/cg_accessibility_route.c
++++ b/SP/code/cgame/cg_accessibility_route.c
+@@ -548,9 +548,13 @@ static int ETA_RouteMoveExact(void *context, const float from[3], float to[3])
+ 
+ 			VectorSet(above, to[0], to[1], eye[2] + 128.0f);
+ 			trap_CM_BoxTrace(&water, above, eye, NULL, NULL, 0, CONTENTS_WATER);
++			/* None: a passage under water. Gone through only short -
++			   each square of it costs as much as several on dry floor
++			   (ETA_RouteEdgeExtra) - for the player to come up for air
++			   with the jump key; the tester asked for the short ones. */
+ 			if (water.startsolid || water.fraction >= 1.0f)
+ 			{
+-				return ETA_PATH_NONE;
++				return crouch ? ETA_PATH_CROUCH : ETA_PATH_WALK;
+ 			}
+ 			to[2] = water.endpos[2] - 24.0f;
+ 			return crouch ? ETA_PATH_CROUCH : ETA_PATH_WALK;
+@@ -611,6 +615,18 @@ static float ETA_RouteEdgeExtra(const float at[3])
+ 	vec3_t             top, bottom;
+ 	int                i;
+ 
++	/* Under water, eyes and all: six squares' worth each, so a way under
++	   water is taken only where it is short, or the only one. */
++	{
++		vec3_t eye;
++
++		VectorSet(eye, at[0], at[1], at[2] + 36.0f);
++		if (CG_PointContents(eye, -1) & CONTENTS_WATER)
++		{
++			return 6.0f;
++		}
++	}
++
+ 	/* The middle, and half a square to each side: an edge that near is
+ 	   one a step to the side goes over. */
+ 	for (i = 0; i < 5; i++)
