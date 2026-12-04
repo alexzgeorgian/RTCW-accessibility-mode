@@ -1,0 +1,187 @@
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index c6c7113b..cf2bc2bb 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -9100,11 +9100,13 @@ static struct
+ 	char     name[48];
+ 	vec3_t   switchAt;
+ 	int      at;
++	int      door;      /* led to a spot that unlocks this door: done once it is unlocked */
+ } eta_switchLead;
+ 
+ static void ETA_SwitchLeadStart(const vec3_t target, const char *name, const vec3_t switchAt)
+ {
+ 	eta_switchLead.active = qtrue;
++	eta_switchLead.door   = 0;
+ 	VectorCopy(target, eta_switchLead.target);
+ 	Q_strncpyz(eta_switchLead.name, name, sizeof(eta_switchLead.name));
+ 	VectorCopy(switchAt, eta_switchLead.switchAt);
+@@ -9123,11 +9125,26 @@ static qboolean ETA_SwitchLeadBack(void)
+ 		eta_switchLead.active = qfalse;
+ 		return qfalse;
+ 	}
+-	if (!CG_AccessibilityThingPressedAt(eta_switchLead.switchAt))
++	if (eta_switchLead.door ? CG_AccessibilityDoorLive(eta_switchLead.door) == 'L'
++	    : !CG_AccessibilityThingPressedAt(eta_switchLead.switchAt))
+ 	{
+ 		return qfalse;
+ 	}
+ 	eta_switchLead.active = qfalse;
++	if (eta_switchLead.door)
++	{
++		ETA_HudNarrator_HoldPassive(cg.time);
++		if (!Q_stricmp(eta_switchLead.name, "your next objective") || !Q_stricmp(eta_switchLead.name, "the way out"))
++		{
++			CG_AccessibilityMarkerForget();
++			ETA_Speech_Say(va("The door is unlocked. On to %s again: O", eta_switchLead.name));
++			return qtrue;
++		}
++		CG_AccessibilityChoose(eta_switchLead.target, eta_switchLead.name);
++		CG_AccessibilityChosenIsThing();
++		ETA_Speech_Say(va("The door is unlocked. Back on the way to %s: O leads there", eta_switchLead.name));
++		return qtrue;
++	}
+ 	/* The objective and the way out are found again by O itself. */
+ 	if (!Q_stricmp(eta_switchLead.name, "your next objective") || !Q_stricmp(eta_switchLead.name, "the way out"))
+ 	{
+@@ -9314,11 +9331,15 @@ static void ETA_FaceTheWayUnreachable(void)
+ 	}
+ 
+ 	/* A locked door all that is between: named, and where - the tester
+-	   heard "No way found" with a door only the soldiers open in the
+-	   way, and asked to be told which door, and where. Turned toward it;
+-	   what the player was going to is kept, so O once the door is open
+-	   leads on through it. */
+-	if (Q_stricmpn(what, "the switch that", 15))
++	   heard "No way found" with a locked door in the way, and asked to
++	   be told which door, and where. Turned toward it; what the player
++	   was going to is kept, so O once the door is open leads on through
++	   it. A locked door is unlocked by the level - most often by an
++	   unseen spot walked over, beside it on one side - never by the
++	   soldiers: at the Secret Weapons Facility the tester, every soldier
++	   dead, was told to wait for them to open it. So the spot, if there
++	   is a way to it, is led to first. */
++	if (Q_stricmpn(what, "the switch that", 15) && Q_stricmpn(what, "the spot that", 13))
+ 	{
+ 		vec3_t     doorAt;
+ 		int        doorModel = 0;
+@@ -9327,6 +9348,41 @@ static void ETA_FaceTheWayUnreachable(void)
+ 		/* Said once, then a minute of looking round led by O: said on
+ 		   every press, the test player stood about the same rooms,
+ 		   told to look round and led nowhere. */
++		vec3_t     spotAt;
++		int        spotIndex;
++
++		if (CG_AccessibilityLockedDoorOnWay(origin, doorAt, &doorModel)
++		    && CG_AccessibilityUnlockSpotForDoor(doorModel, spotAt, &spotIndex)
++		    && CG_AccessibilityUnlockState(spotIndex) != 0 && CG_AccessibilityRouteReaches(spotAt) != 0)
++		{
++			const playerState_t *ps = &cg.predictedPlayerState;
++			vec3_t               flat;
++			int                  doorMeters, spotMeters;
++			char                 thing[48];
++
++			VectorSubtract(doorAt, ps->origin, flat);
++			flat[2]    = 0.0f;
++			doorMeters = (int)(VectorLength(flat) * ETA_QU_TO_METERS + 0.5f);
++			VectorSubtract(spotAt, ps->origin, flat);
++			flat[2]    = 0.0f;
++			spotMeters = (int)(VectorLength(flat) * ETA_QU_TO_METERS + 0.5f);
++			Q_strncpyz(thing, what, sizeof(thing));
++			ETA_HudNarrator_HoldPassive(cg.time);
++			ETA_SwitchLeadStart(origin, thing, spotAt);
++			eta_switchLead.door = doorModel;
++			CG_AccessibilityChoose(spotAt, "the spot that unlocks the door on the way");
++			CG_AccessibilityChosenIsThing();
++			CG_AccessibilityChosenWalkOnto();
++			ETA_Speech_Say(va("The way to %s is through a locked door, %d %s, %s. Walking over a spot unlocks it, "
++			                  "%d %s, %s%s. O again leads to the spot; then on to %s", thing,
++			                  doorMeters < 1 ? 1 : doorMeters, doorMeters == 1 ? "meter" : "meters",
++			                  ETA_HudNarrator_RelativeDirection(CG_AccessibilityLeftOfView(doorAt)),
++			                  spotMeters < 1 ? 1 : spotMeters, spotMeters == 1 ? "meter" : "meters",
++			                  ETA_HudNarrator_RelativeDirection(CG_AccessibilityLeftOfView(spotAt)),
++			                  spotAt[2] - ps->origin[2] > 96.0f ? ", on a floor above" : spotAt[2] - ps->origin[2] < -96.0f
++			                  ? ", on a floor below" : "", thing));
++			return;
++		}
+ 		if (CG_AccessibilityLockedDoorOnWay(origin, doorAt, &doorModel)
+ 		    && ( doorModel != saidDoor || cg.time - saidAt > 60000 || cg.time < saidAt ))
+ 		{
+@@ -9350,9 +9406,12 @@ static void ETA_FaceTheWayUnreachable(void)
+ 			                  ETA_HudNarrator_RelativeDirection(CG_AccessibilityLeftOfView(doorAt)),
+ 			                  doorAt[2] - ps->origin[2] > 96.0f ? ", on a floor above" : doorAt[2] - ps->origin[2] < -96.0f
+ 			                  ? ", on a floor below" : "",
+-			                  CG_AccessibilityDoorLive(doorModel) == 'L'
+-			                  ? "Soldiers open it from the other side: O leads you round meanwhile, and back when you hear "
+-			                    "them" : "Something elsewhere in the level opens it: O leads you round to find it"));
++			                  CG_AccessibilityDoorNeverOpens(doorModel)
++			                  ? "It stays locked for good: O leads you round to find another way"
++			                  : CG_AccessibilityUnlockSpotForDoor(doorModel, spotAt, &spotIndex)
++			                  ? "A spot walked over unlocks it, and there is no way to the spot from here yet: O leads you "
++			                    "round meanwhile"
++			                  : "Something elsewhere in the level unlocks it: O leads you round to find it"));
+ 			if (meters <= 20)
+ 			{
+ 				ETA_AimStartSnap(&way, NULL);
+diff --git a/SP/code/cgame/cg_accessibility_unlock.c b/SP/code/cgame/cg_accessibility_unlock.c
+index a169b2bf..2059e73d 100644
+--- a/SP/code/cgame/cg_accessibility_unlock.c
++++ b/SP/code/cgame/cg_accessibility_unlock.c
+@@ -1365,8 +1365,26 @@ char CG_AccessibilityDoorLive(int model)
+ 
+ /* The spot that unlocks a door, the first not yet used: for X, and for T
+    with the things of the door's area. qfalse with none. */
++/* A door's middle in the world: a door turning round its hinge is built
++   round its origin, and its model's own middle is near the world's. */
++static void ETA_UnlockDoorMiddle(int model, vec3_t mid)
++{
++	vec3_t   mins, maxs;
++	qboolean opens;
++
++	if (CG_AccessibilityDoorBox(model, mins, maxs, &opens))
++	{
++		VectorAdd(mins, maxs, mid);
++		VectorScale(mid, 0.5f, mid);
++		return;
++	}
++	VectorCopy(cgs.inlineModelMidpoints[model], mid);
++}
++
+ qboolean CG_AccessibilityUnlockSpotForDoor(int model, vec3_t at, int *index)
+ {
++	vec3_t mid, otherMid;
++
+ 	int i, j;
+ 
+ 	for (i = 0; i < eta_unlockSpotCount; i++)
+@@ -1390,6 +1408,30 @@ qboolean CG_AccessibilityUnlockSpotForDoor(int model, vec3_t at, int *index)
+ 		*index = i;
+ 		return qtrue;
+ 	}
++	/* The other half of a double door: one spot is kept for both, under
++	   the half found first. The Secret Weapons Facility's locked double
++	   door on the way to the Venom was said to have no spot, its spot
++	   kept under its other half. */
++	for (i = 0; i < eta_unlockSpotCount; i++)
++	{
++		int other = eta_unlockSpots[i].door;
++
++		if (other <= 0 || other >= MAX_MODELS || other == model || CG_AccessibilityUnlockState(i) == 2
++		    || Q_stricmpn(eta_unlockSpots[i].name, "Spot that unlocks", 17)
++		    || CG_AccessibilityDoorLive(other) != CG_AccessibilityDoorLive(model))
++		{
++			continue;
++		}
++		ETA_UnlockDoorMiddle(model, mid);
++		ETA_UnlockDoorMiddle(other, otherMid);
++		if (Distance(mid, otherMid) > 160.0f)
++		{
++			continue;
++		}
++		VectorCopy(eta_unlockSpots[i].at, at);
++		*index = i;
++		return qtrue;
++	}
+ 	return qfalse;
+ }
+ 

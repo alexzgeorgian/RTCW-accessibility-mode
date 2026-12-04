@@ -6937,3 +6937,20 @@ the nearest place not explored, as before: "Soldiers open it from the
 other side: O leads you round meanwhile, and back when you hear them".
 Walked again from the same save: the door said once, then on into the
 office, two corridors and two store rooms not seen before.
+
+## 0387 - A locked door on the way: O leads to the spot that unlocks it
+
+0384 and 0386 said a locked door on the way was opened by soldiers from
+the other side. That was wrong: the tester, every soldier dead, was told
+to wait for them. In the campaign a locked door is unlocked by the level
+itself, most often by an unseen spot the player walks over beside the
+door. That spot was already known for T's list. Now, when a locked door
+is all that is in the way and there is a way to its spot, O names the
+door and the spot and leads to the spot. Once the door is unlocked, O
+says so and leads back on the way to what was chosen. When the spot has
+no way to it yet, O says so and leads round meanwhile. A door nothing
+unlocks is said to stay locked for good. The other half of a double
+door now finds the spot kept under its first half. Walked from the
+tester's save at the Secret Weapons Facility with the Venom chosen: the
+locked double door on the way now names its spot, on its far side, with
+no way to it from there yet, where before it spoke of soldiers.
