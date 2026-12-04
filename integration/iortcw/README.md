@@ -6897,3 +6897,17 @@ eyes is now let in again, each costing six squares' worth, so a way under
 water is taken only where it is short or the only one. Checked: the way
 from the ladder shaft to the U-boat pens' side still keeps to the dry
 floor.
+
+## 0384 - The locked door on the way, named, and where
+
+With no way to where the player is going, O said "No way found" even
+when a single locked door was all that was in between; the tester asked
+to be told which door, and where. The way is now searched once more with
+every door taken as open; if one is found, the first locked door on it
+is named: "The way to the Venom is through a locked door, 9 meters,
+right. Soldiers open it from the other side: look round meanwhile, and
+come back when you hear them. Once it is open, O leads on through it" -
+or, for a door the game does not keep for soldiers, "Something
+elsewhere in the level opens it". Within 20 metres the player is turned
+toward it; what they were going to is kept. Checked at the Secret
+Weapons Facility from the store room by the guard booth.
