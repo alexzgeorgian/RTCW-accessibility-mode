@@ -1,0 +1,107 @@
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index ff55cb54..99753a24 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -9089,6 +9089,60 @@ static void ETA_ExploreOn(const char *what)
+ 	                  "of here, and T what is left to do; O tries again from wherever you go", what));
+ }
+ 
++/* Sent to a switch on the way to something else - a door it opens, the
++   trapdoors it shuts: what the player was going to, kept, and gone back
++   to once the switch is pressed. The tester, sent to the Venom's door
++   button, had to find the Venom again in T's list afterwards. */
++static struct
++{
++	qboolean active;
++	vec3_t   target;
++	char     name[48];
++	vec3_t   switchAt;
++	int      at;
++} eta_switchLead;
++
++static void ETA_SwitchLeadStart(const vec3_t target, const char *name, const vec3_t switchAt)
++{
++	eta_switchLead.active = qtrue;
++	VectorCopy(target, eta_switchLead.target);
++	Q_strncpyz(eta_switchLead.name, name, sizeof(eta_switchLead.name));
++	VectorCopy(switchAt, eta_switchLead.switchAt);
++	eta_switchLead.at = cg.time;
++}
++
++static qboolean ETA_SwitchLeadBack(void)
++{
++	if (!eta_switchLead.active)
++	{
++		return qfalse;
++	}
++	/* Given up after a long while, or the level changed under it. */
++	if (cg.time < eta_switchLead.at || cg.time - eta_switchLead.at > 600000)
++	{
++		eta_switchLead.active = qfalse;
++		return qfalse;
++	}
++	if (!CG_AccessibilityThingPressedAt(eta_switchLead.switchAt))
++	{
++		return qfalse;
++	}
++	eta_switchLead.active = qfalse;
++	/* The objective and the way out are found again by O itself. */
++	if (!Q_stricmp(eta_switchLead.name, "your next objective") || !Q_stricmp(eta_switchLead.name, "the way out"))
++	{
++		CG_AccessibilityMarkerForget();
++		ETA_HudNarrator_HoldPassive(cg.time);
++		ETA_Speech_Say(va("The switch is pressed. On to %s again: O", eta_switchLead.name));
++		return qtrue;
++	}
++	CG_AccessibilityChoose(eta_switchLead.target, eta_switchLead.name);
++	CG_AccessibilityChosenIsThing();
++	ETA_HudNarrator_HoldPassive(cg.time);
++	ETA_Speech_Say(va("The switch is pressed. Back on the way to %s: O leads there", eta_switchLead.name));
++	return qtrue;
++}
++
+ static void ETA_FaceTheWayUnreachable(void)
+ {
+ 	vec3_t      origin;
+@@ -9199,7 +9253,7 @@ static void ETA_FaceTheWayUnreachable(void)
+ 	   and said nothing of the button. The way out and the objective
+ 	   have their own cases below and above; a switch is never sent on
+ 	   to another switch. */
+-	if (Q_stricmp(what, "the way out") && Q_stricmp(what, "your next objective") && Q_stricmpn(what, "the switch that", 15))
++	if (Q_stricmp(what, "the way out") && Q_stricmpn(what, "the switch that", 15))
+ 	{
+ 		vec3_t opener, aim;
+ 
+@@ -9213,11 +9267,12 @@ static void ETA_FaceTheWayUnreachable(void)
+ 			VectorSubtract(opener, cg.predictedPlayerState.origin, toSwitch);
+ 			meters = (int)(VectorLength(toSwitch) * ETA_QU_TO_METERS + 0.5f);
+ 			ETA_HudNarrator_HoldPassive(cg.time);
++			ETA_SwitchLeadStart(origin, thing, aim);
+ 			CG_AccessibilityChoose(opener, "the switch that opens the door on the way");
+ 			CG_AccessibilityChosenIsThing();
+ 			CG_AccessibilityChosenAimAt(aim);
+ 			ETA_Speech_Say(va("The way to %s is through a door that opens with a switch, %d %s, %s. O again leads to it, "
+-			                  "and F presses it there. Once the door is open, choose %s again", thing,
++			                  "and F presses it there; then O goes on to %s", thing,
+ 			                  meters < 1 ? 1 : meters, meters == 1 ? "meter" : "meters",
+ 			                  ETA_HudNarrator_RelativeDirection(CG_AccessibilityLeftOfView(opener)), thing));
+ 			return;
+@@ -9238,6 +9293,7 @@ static void ETA_FaceTheWayUnreachable(void)
+ 			VectorSubtract(lever, cg.predictedPlayerState.origin, toLever);
+ 			meters = (int)(VectorLength(toLever) * ETA_QU_TO_METERS + 0.5f);
+ 			ETA_HudNarrator_HoldPassive(cg.time);
++			ETA_SwitchLeadStart(origin, what, aim);
+ 			CG_AccessibilityChoose(lever, "the switch that shuts the trapdoors");
+ 			CG_AccessibilityChosenIsThing();
+ 			CG_AccessibilityChosenAimAt(aim);
+@@ -9650,6 +9706,10 @@ static void ETA_FaceTheWayNowInner(void)
+ 	{
+ 		return;
+ 	}
++	if (ETA_SwitchLeadBack())
++	{
++		return;
++	}
+ 	if (ETA_GateLead(ps, qfalse, NULL))
+ 	{
+ 		return;

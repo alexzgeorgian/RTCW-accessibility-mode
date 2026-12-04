@@ -6828,3 +6828,14 @@ are now floor to the way, as 0373's flat movers are, while they stand
 and wherever they are seen. Self-test with every door open on the
 Secret Weapons Facility and the train yard: as many ways found as
 before, none fewer.
+
+## 0379 - Back on the way once the switch is pressed
+
+Sent to a switch on the way to something else - the button of a door
+before the Venom, the lever that shuts trapdoors before the objective -
+the player had to choose where they were going again afterwards: T, the
+Venom, O. What they were going to is now kept, and once the switch is
+pressed O says "The switch is pressed. Back on the way to the Venom: O
+leads there" and goes on. The objective is now also led to a door's
+switch this way, not only a weapon, item or place. Checked: led to the
+Venom door's button, F pressed it, and O went back on to the Venom.
