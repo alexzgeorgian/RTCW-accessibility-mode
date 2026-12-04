@@ -6954,3 +6954,26 @@ door now finds the spot kept under its first half. Walked from the
 tester's save at the Secret Weapons Facility with the Venom chosen: the
 locked double door on the way now names its spot, on its far side, with
 no way to it from there yet, where before it spoke of soldiers.
+
+## 0388 - A trail step inside something solid is passed by; the soldiers' door said rightly
+
+- **The crane's step passed by.** The Secret Weapons Facility's store
+  room has an ambush's trigger inside the load hanging from its crane,
+  solid, three metres up. The level's trail led there as its next step:
+  the test player, walked from the tester's save, was put up on a crate
+  beside it and down again, round and round. A step whose box lies
+  inside something solid, looked at once the player is near, is no
+  longer a step of the trail.
+- **The soldiers' door.** 0387 said of every locked door that a spot
+  unlocks it. The double door the soldiers come through after the player
+  is opened by them, and a spot past it unlocks it for good: a locked
+  door a trigger_aidoor aims at is now said so - "Soldiers open it when
+  they come through it. Once you are through, a spot past it, walked
+  over, unlocks it for good".
+- **Both halves of a double door.** The spot kept under one half of a
+  double door was missed for the other; the half beside it is looked at
+  too, by where the door stands in the world - a door turning on its
+  hinge is built round its origin.
+
+Walked from the tester's save by O alone: past the store room, where
+before it went round the crane for twenty minutes.

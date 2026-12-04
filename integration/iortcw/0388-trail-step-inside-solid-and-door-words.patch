@@ -1,0 +1,125 @@
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index cf2bc2bb..7c3c8957 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -9408,6 +9408,9 @@ static void ETA_FaceTheWayUnreachable(void)
+ 			                  ? ", on a floor below" : "",
+ 			                  CG_AccessibilityDoorNeverOpens(doorModel)
+ 			                  ? "It stays locked for good: O leads you round to find another way"
++			                  : CG_AccessibilitySoldiersOpen(doorModel)
++			                  ? "Soldiers open it when they come through it. Once you are through, a spot past it, walked "
++			                    "over, unlocks it for good. O leads you round meanwhile"
+ 			                  : CG_AccessibilityUnlockSpotForDoor(doorModel, spotAt, &spotIndex)
+ 			                  ? "A spot walked over unlocks it, and there is no way to the spot from here yet: O leads you "
+ 			                    "round meanwhile"
+diff --git a/SP/code/cgame/cg_accessibility_unlock.c b/SP/code/cgame/cg_accessibility_unlock.c
+index 2059e73d..f0585e95 100644
+--- a/SP/code/cgame/cg_accessibility_unlock.c
++++ b/SP/code/cgame/cg_accessibility_unlock.c
+@@ -1320,6 +1320,32 @@ qboolean CG_AccessibilityObjectivePickupPlace(const vec3_t from, vec3_t out, int
+ 	return (qboolean)found;
+ }
+ 
++/* A door soldiers open, coming through: a trigger_aidoor aims at it.
++   The Secret Weapons Facility's locked double door is opened by the
++   soldiers who come through it after the player, and is unlocked for
++   good by a spot past it; its other locked doors only by spots. */
++qboolean CG_AccessibilitySoldiersOpen(int model)
++{
++	int i, j;
++
++	for (i = 0; i < eta_unlockRecordCount; i++)
++	{
++		if (eta_unlockRecords[i].model != model || !eta_unlockRecords[i].targetname[0])
++		{
++			continue;
++		}
++		for (j = 0; j < eta_unlockRecordCount; j++)
++		{
++			if (!Q_stricmp(eta_unlockRecords[j].classname, "trigger_aidoor")
++			    && !Q_stricmp(eta_unlockRecords[j].target, eta_unlockRecords[i].targetname))
++			{
++				return qtrue;
++			}
++		}
++	}
++	return qfalse;
++}
++
+ qboolean CG_AccessibilityDoorNeverOpens(int model)
+ {
+ 	return (qboolean)(model > 0 && model < MAX_MODELS && eta_unlockNever[model]);
+diff --git a/SP/code/cgame/cg_accessibility_world.c b/SP/code/cgame/cg_accessibility_world.c
+index afb7c980..5e24fd7d 100644
+--- a/SP/code/cgame/cg_accessibility_world.c
++++ b/SP/code/cgame/cg_accessibility_world.c
+@@ -8964,12 +8964,56 @@ static qboolean ETA_StepSkipped(const char *event)
+ 	return qfalse;
+ }
+ 
++/* A step no player can be in: inside something solid - the Secret
++   Weapons Facility's store room has an ambush's trigger inside the load
++   hanging from its crane, solid, 3 metres up. Led to it, the test player
++   was put up on a crate beside it and down again, round and round. Only
++   tried with the step near, so the mover it is in is known to the game;
++   kept for a second. */
++static qboolean ETA_StepInsideSolid(int i)
++{
++	static int  checkedAt[MAX_MODELS];
++	static char inside[MAX_MODELS];
++	int         model = eta_playerTriggers[i].model, k;
++	vec3_t      mins, maxs, mid;
++
++	if (checkedAt[model] && cg.time >= checkedAt[model] && cg.time - checkedAt[model] < 1000)
++	{
++		return (qboolean)inside[model];
++	}
++	ETA_StepBox(i, mins, maxs);
++	VectorAdd(mins, maxs, mid);
++	VectorScale(mid, 0.5f, mid);
++	checkedAt[model] = cg.time ? cg.time : 1;
++	inside[model]    = 0;
++	if (Distance(mid, cg.predictedPlayerState.origin) > 2048.0f)
++	{
++		return qfalse;
++	}
++	for (k = 0; k < 5; k++)
++	{
++		vec3_t p;
++		float  inX = ( maxs[0] - mins[0] ) * 0.25f, inY = ( maxs[1] - mins[1] ) * 0.25f;
++
++		p[0] = k == 0 ? mid[0] : k & 1 ? mins[0] + inX : maxs[0] - inX;
++		p[1] = k == 0 ? mid[1] : k & 2 ? mins[1] + inY : maxs[1] - inY;
++		p[2] = mid[2];
++		if (!( CG_PointContents(p, -1) & CONTENTS_SOLID ))
++		{
++			return qfalse;
++		}
++	}
++	inside[model] = 1;
++	return qtrue;
++}
++
+ static qboolean ETA_StepUsable(int i)
+ {
+ 	return (qboolean)( eta_playerTriggers[i].model > 0 && eta_playerTriggers[i].model < MAX_MODELS
+ 	                   && cgs.inlineDrawModel[eta_playerTriggers[i].model]
+ 	                   && ETA_StepOrder(eta_playerTriggers[i].event) >= 0
+-	                   && !ETA_StepSkipped(eta_playerTriggers[i].event) );
++	                   && !ETA_StepSkipped(eta_playerTriggers[i].event)
++	                   && !ETA_StepInsideSolid(i) );
+ }
+ 
+ /* Kept in a cvar by map, so a save loaded again keeps how far it went. */
+diff --git a/SP/code/cgame/cg_local.h b/SP/code/cgame/cg_local.h
+index 41c9b63a..d6d8b803 100644
+--- a/SP/code/cgame/cg_local.h
++++ b/SP/code/cgame/cg_local.h
+@@ -2375,6 +2375,7 @@ void CG_AccessibilityUnlockEntity( const char *classname, const char *model, con
+ void CG_AccessibilityUnlockResolve( void );
+ int CG_AccessibilityUnlockCount( void );
+ qboolean CG_AccessibilityDoorNeverOpens( int model );
++qboolean CG_AccessibilitySoldiersOpen( int model );
+ qboolean CG_AccessibilityUnlockSpot( int index, vec3_t at, char *name, size_t nameSize );
+ int CG_AccessibilityUnlockState( int index );
+ int CG_AccessibilityUnlockSpotAt( const vec3_t at );
