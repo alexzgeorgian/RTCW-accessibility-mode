@@ -1,0 +1,31 @@
+diff --git a/SP/code/cgame/cg_accessibility_route.c b/SP/code/cgame/cg_accessibility_route.c
+index c6426e23..d8d082d0 100644
+--- a/SP/code/cgame/cg_accessibility_route.c
++++ b/SP/code/cgame/cg_accessibility_route.c
+@@ -334,13 +334,24 @@ static void ETA_RouteFloorsNow(void)
+ 	{
+ 		const entityState_t *es = &cg.snap->entities[n];
+ 
+-		if (es->eType != ET_MOVER || es->solid != SOLID_BMODEL || !ETA_RouteAtRest(&es->pos) || !ETA_RouteAtRest(&es->apos)
++		/* And things to break - crates, the usual thing to jump up onto
++		   on the way to a ledge - while they stand: in the way to walk
++		   through, but not stood on, so the way never went up a crate. */
++		qboolean breakable = (qboolean)( es->eType == ET_EXPLOSIVE && es->solid );
++
++		if (( es->eType != ET_MOVER && !breakable ) || ( !breakable && es->solid != SOLID_BMODEL )
++		    || !ETA_RouteAtRest(&es->pos) || !ETA_RouteAtRest(&es->apos)
+ 		    || es->modelindex <= 0 || es->modelindex >= cgs.numInlineModels || !cgs.inlineDrawModel[es->modelindex])
+ 		{
+ 			continue;
+ 		}
+ 		trap_R_ModelBounds(cgs.inlineDrawModel[es->modelindex], mins, maxs);
+-		if (maxs[2] - mins[2] > 24.0f || maxs[0] - mins[0] < 48.0f || maxs[1] - mins[1] < 48.0f)
++		if (!breakable && ( maxs[2] - mins[2] > 24.0f || maxs[0] - mins[0] < 48.0f || maxs[1] - mins[1] < 48.0f ))
++		{
++			continue;
++		}
++		/* Big enough to stand on: a body's width each way. */
++		if (breakable && ( maxs[0] - mins[0] < 24.0f || maxs[1] - mins[1] < 24.0f ))
+ 		{
+ 			continue;
+ 		}

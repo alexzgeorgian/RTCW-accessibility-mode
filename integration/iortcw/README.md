@@ -6817,3 +6817,14 @@ and from it the platform, on the way to the first loper. The jump's
 lift is now 36, a ledge of 54. Self-test with every door open: the
 Secret Weapons Facility as many ways found, 83 long detours where 94
 were; the train yard 162 found where 158 were.
+
+## 0378 - Crates and other things to break are floor while they stand
+
+Things to break - crates above all, the usual thing to jump up onto on
+the way to a ledge - are the game's own movers, not the map's stone.
+The way took them for something in its way, but never for something to
+stand on, so it never went up a crate onto a ledge or a platform. They
+are now floor to the way, as 0373's flat movers are, while they stand
+and wherever they are seen. Self-test with every door open on the
+Secret Weapons Facility and the train yard: as many ways found as
+before, none fewer.
