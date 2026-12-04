@@ -441,6 +441,7 @@ static int           gPathHeapCount;
 static float         gPathGoal[3];
 static float         gPathCell;
 static float         gPathGoalRadius;
+static float         gPathGoalHeight = 64.0f;   /* how far above or below the goal counts as at it */
 static int           gPathFlatGoal;
 static ETA_PathGoalFn gPathGoalFn;      /* a search for a kind of place, not a point */
 static void         *gPathGoalContext;
@@ -650,7 +651,7 @@ static int ETA_Path_AtGoal(const float pos[3])
         return 0;
     }
 
-    return gPathFlatGoal || ETA_Path_Abs(pos[2] - gPathGoal[2]) <= ETA_PATH_LAYER_HEIGHT;
+    return gPathFlatGoal || ETA_Path_Abs(pos[2] - gPathGoal[2]) <= gPathGoalHeight;
 }
 
 static void ETA_Path_Build(int end)
@@ -800,6 +801,14 @@ ETA_PathKind ETA_PathFinder_PointKind(int index)
     return gPathPointKinds[index];
 }
 
+/* A thing taken by touching it, up on a crate or a ledge: at it only on
+   its own floor, not on the floor beside, a crate's height below - set
+   after ETA_PathFinder_Begin, which puts it back to a floor's height. */
+void ETA_PathFinder_SetGoalHeight(float height)
+{
+    gPathGoalHeight = height > 0.0f ? height : ETA_PATH_LAYER_HEIGHT;
+}
+
 void ETA_PathFinder_Reset(void)
 {
     gPathState      = ETA_PATH_IDLE;
@@ -814,6 +823,7 @@ void ETA_PathFinder_Begin(const float start[3], const float goal[3],
     int i, first;
 
     ETA_PathFinder_Reset();
+    gPathGoalHeight  = ETA_PATH_LAYER_HEIGHT;
     gPathGoalFn      = NULL;
     gPathGoalContext = NULL;
 

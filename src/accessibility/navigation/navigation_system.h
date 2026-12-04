@@ -176,6 +176,7 @@ void ETA_PathFinder_Point(int index, float out[3]);
    where the way starts, is ETA_PATH_WALK. */
 ETA_PathKind ETA_PathFinder_PointKind(int index);
 void ETA_PathFinder_Reset(void);
+void ETA_PathFinder_SetGoalHeight(float height);
 
 /*
  * A way between two places the squares do not join - a ladder's foot

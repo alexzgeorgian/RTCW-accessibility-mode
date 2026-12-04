@@ -6911,3 +6911,17 @@ or, for a door the game does not keep for soldiers, "Something
 elsewhere in the level opens it". Within 20 metres the player is turned
 toward it; what they were going to is kept. Checked at the Secret
 Weapons Facility from the store room by the guard booth.
+
+## 0385 - A thing taken by touching it, reached on its own floor
+
+The way's search counted itself at a place from anywhere within a
+floor's height of it, 64 units. A thing taken by touching it - a weapon,
+ammo, health - up on a crate 48 high was "reached" from the floor beside
+the crate: the way never went up the crate, "Marker reached" was said at
+its foot, and nothing was taken. At the Secret Weapons Facility the
+tester, jumping for an MP40 up there alone, fell. The search can now be
+told how far above or below counts (ETA_PathFinder_SetGoalHeight, in
+src/accessibility/navigation), and for such a thing it is 32: on its
+own floor. Checked by the store room over the guard booth: the way to a
+thing on a crate there jumps onto the crate, and the test player, W
+held, went up onto it - crouched, under the roof beams over it.

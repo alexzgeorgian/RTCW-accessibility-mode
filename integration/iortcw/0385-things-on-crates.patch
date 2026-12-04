@@ -1,0 +1,20 @@
+diff --git a/SP/code/cgame/cg_accessibility_route.c b/SP/code/cgame/cg_accessibility_route.c
+index e9407200..bfc9a1b0 100644
+--- a/SP/code/cgame/cg_accessibility_route.c
++++ b/SP/code/cgame/cg_accessibility_route.c
+@@ -1825,6 +1825,15 @@ static void ETA_RoutePlanWith(qboolean jumps)
+ 		                     : eta_marker.walkOnto || ETA_MarkerIsSoldiers() ? ETA_MARKER_ONTO_UNITS
+ 		                                           : ETA_MARKER_ARRIVE_METERS / ETA_QU_TO_METERS,
+ 		                     eta_marker.square);
++		/* A thing to take by touching it: on its own floor. Up on a
++		   crate - the Secret Weapons Facility's MP40 - the floor beside,
++		   a crate's height below, was "at it": the way never went up
++		   the crate, "Marker reached" was said at its foot, and the
++		   tester, jumping for it alone, fell. */
++		if (eta_marker.walkOnto)
++		{
++			ETA_PathFinder_SetGoalHeight(32.0f);
++		}
+ 	}
+ 
+ 	eta_route.planned   = qtrue;
