@@ -6839,3 +6839,23 @@ pressed O says "The switch is pressed. Back on the way to the Venom: O
 leads there" and goes on. The objective is now also led to a door's
 switch this way, not only a weapon, item or place. Checked: led to the
 Venom door's button, F pressed it, and O went back on to the Venom.
+
+## 0380 - O leads only to a switch there is a way to now
+
+The tester, sent to the switch that shuts the Secret Weapons Facility's
+trapdoors, heard "No way to the switch yet": it is in a guard booth that
+stays locked until the lopers next door are dead. They asked that O
+never send them to what cannot be reached. Before O names a switch to
+go to first - one that shuts trapdoors, opens a door on the way, or
+opens the way out - it now searches for a way there, at once, for at
+most 0.4 seconds; with none, the switch is not spoken of, and O goes on
+as it would without it, to the nearest place not explored. Checked: from
+past the Secret Weapons Facility's lift, O says "No way found to your
+next objective from here yet. On to the nearest place not explored", and
+nothing of the locked booth's switch.
+
+A check across five levels - the Secret Weapons Facility, the train
+yard, the castle escape, the village and the dam - of where the
+way-finder found no way and the level's own soldier map did found no
+kind of move left that the way-finder lacks: what remains are doors and
+scripted events, which the soldiers' map does not go through either.

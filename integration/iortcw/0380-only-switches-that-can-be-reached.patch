@@ -1,0 +1,102 @@
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index 99753a24..a0cbfc79 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -9257,7 +9257,8 @@ static void ETA_FaceTheWayUnreachable(void)
+ 	{
+ 		vec3_t opener, aim;
+ 
+-		if (CG_AccessibilityWayOutSwitch(origin, opener, aim))
++		/* Only a switch there is a way to now. */
++		if (CG_AccessibilityWayOutSwitch(origin, opener, aim) && CG_AccessibilityRouteReaches(opener) != 0)
+ 		{
+ 			vec3_t toSwitch;
+ 			int    meters;
+@@ -9285,6 +9286,13 @@ static void ETA_FaceTheWayUnreachable(void)
+ 	{
+ 		vec3_t lever, aim;
+ 
++		/* Only one there is a way to now: the Secret Weapons Facility's
++		   is in a booth locked until the lopers next door are dead, and
++		   is not spoken of until then. */
++		if (CG_AccessibilityHatchSwitch(lever, aim) && CG_AccessibilityRouteReaches(lever) == 0)
++		{
++			CG_AccessibilityHatchSwitchNoWay(lever);
++		}
+ 		if (CG_AccessibilityHatchSwitch(lever, aim))
+ 		{
+ 			vec3_t toLever;
+@@ -9359,7 +9367,7 @@ static void ETA_FaceTheWayUnreachable(void)
+ 		ETA_HudNarrator_HoldPassive(cg.time);
+ 		/* Shut in here by a door a switch close by opens: to that
+ 		   switch first. */
+-		if (CG_AccessibilityShutInSwitch(opener, aim))
++		if (CG_AccessibilityShutInSwitch(opener, aim) && CG_AccessibilityRouteReaches(opener) != 0)
+ 		{
+ 			vec3_t toSwitch;
+ 			int    meters;
+@@ -9375,7 +9383,7 @@ static void ETA_FaceTheWayUnreachable(void)
+ 			return;
+ 		}
+ 		/* Shut behind a door a switch opens: to the switch. */
+-		if (CG_AccessibilityWayOutSwitch(origin, opener, aim))
++		if (CG_AccessibilityWayOutSwitch(origin, opener, aim) && CG_AccessibilityRouteReaches(opener) != 0)
+ 		{
+ 			vec3_t toSwitch;
+ 			int    meters;
+diff --git a/SP/code/cgame/cg_accessibility_route.c b/SP/code/cgame/cg_accessibility_route.c
+index d8d082d0..2ffe438e 100644
+--- a/SP/code/cgame/cg_accessibility_route.c
++++ b/SP/code/cgame/cg_accessibility_route.c
+@@ -1821,6 +1821,39 @@ static void ETA_RouteForget(void)
+ 	memset(&eta_route, 0, sizeof(eta_route));
+ }
+ 
++/*
++ * Whether there is a way from the player to a place now - a search made
++ * there and then, jumps let in, in at most a few frames' time: 1 there
++ * is, 0 there is none, -1 not known in the time. For O to lead only to
++ * what can be got to: the tester was sent to the switch of the Secret
++ * Weapons Facility's trapdoors, heard "No way to the switch yet", and
++ * asked that O never send them to what cannot be reached. The way under
++ * way is dropped, and looked for again on the next frame.
++ */
++#define ETA_ROUTE_REACHES_MS 400
++
++int CG_AccessibilityRouteReaches(const vec3_t goal)
++{
++	float         start[3], to[3];
++	int           began;
++	ETA_PathState state;
++
++	ETA_RouteLockedDoors();
++	ETA_RouteStartAt(cg.predictedPlayerState.origin, start);
++	VectorCopy(goal, to);
++	ETA_PathFinder_Begin(start, to, ETA_ROUTE_CELL, ETA_ROUTE_CELL * 2.0f, qfalse);
++	began = trap_Milliseconds();
++	do
++	{
++		ETA_PathFinder_SetLeap(ETA_RouteLeap);
++		ETA_PathFinder_SetExtra(ETA_RouteEdgeExtra);
++		state = ETA_PathFinder_Step(ETA_ROUTE_BUDGET_STEP, ETA_RouteMove, NULL);
++	}
++	while (state == ETA_PATH_SEARCHING && trap_Milliseconds() - began < ETA_ROUTE_REACHES_MS);
++	ETA_RouteForget();
++	return state == ETA_PATH_FOUND ? 1 : state == ETA_PATH_SEARCHING ? -1 : 0;
++}
++
+ /*
+  * accessibilityNavSweep [max pairs]: for testing the way-finder. From a
+  * place in each area to a place in every other, the way is searched as O
+diff --git a/SP/code/cgame/cg_local.h b/SP/code/cgame/cg_local.h
+index 1ff52941..88529bf0 100644
+--- a/SP/code/cgame/cg_local.h
++++ b/SP/code/cgame/cg_local.h
+@@ -2518,6 +2518,7 @@ qboolean CG_AccessibilityDoorOpener( int model, const vec3_t doorAt, vec3_t out
+ qboolean CG_AccessibilityWayOutSwitch( const vec3_t wayOut, vec3_t out, vec3_t aim );
+ qboolean CG_AccessibilityHatchSwitch( vec3_t out, vec3_t aim );
+ void CG_AccessibilityHatchSwitchNoWay( const vec3_t at );
++int CG_AccessibilityRouteReaches( const vec3_t goal );
+ qboolean CG_AccessibilityShutInSwitch( vec3_t out, vec3_t aim );
+ qboolean CG_AccessibilitySeenDoorSwitch( vec3_t out, vec3_t aim, float *doorFar );
+ void CG_AccessibilityChosenAimAt( const vec3_t at );
