@@ -6791,3 +6791,16 @@ with a switch, 11 meters, left. O again leads to it, and F presses it
 there. Once the door is open, choose the Venom again". Checked from the
 corridor south of the door: led to the button, F opened the door, and
 with the Venom chosen again O found the way, through a thing to break.
+
+## 0376 - Deep water swum at its top; a ladder with its foot in the water joins it
+
+The way-finder knew floors only. Over water deeper than a fall it found
+no floor, so a player in the Secret Weapons Facility's U-boat pen had no
+way anywhere: every search from there failed at once, and O said "No
+way found" or nothing. Water deeper than the floor search reaches is
+now swum across at its top, and a ladder whose foot is in deep water -
+the pen's way up onto the dock - joins the water to the floor above it,
+where before it "joined nothing". Checked: from the pen's water the way
+swims to the ladder, climbs it and goes on along the dock. The level's
+self-test with every door open: 211 ways found where 164 were, and
+none failing outright, where 44 did.

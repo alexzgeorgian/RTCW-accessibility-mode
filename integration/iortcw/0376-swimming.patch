@@ -1,0 +1,65 @@
+diff --git a/SP/code/cgame/cg_accessibility_route.c b/SP/code/cgame/cg_accessibility_route.c
+index 0b92dda6..69b22aea 100644
+--- a/SP/code/cgame/cg_accessibility_route.c
++++ b/SP/code/cgame/cg_accessibility_route.c
+@@ -478,6 +478,28 @@ static int ETA_RouteMoveExact(void *context, const float from[3], float to[3])
+ 
+ 	ETA_RouteFloorTrace(&trace, start, down, footMins, footMaxs);
+ 
++	/* Deep water: swum, at the top of it. The way-finder knew floors
++	   only, and in the Secret Weapons Facility's U-boat pen, its water
++	   deeper than a fall, a player in it had no way anywhere - "No way
++	   found", or nothing at all. A square over water deeper than the
++	   floor search reaches is swum across, at the surface; from the
++	   water the way goes on by the pen's ladders and steps. */
++	if (!trace.startsolid && !trace.allsolid && trace.fraction >= 1.0f)
++	{
++		trace_t water;
++		vec3_t  top;
++
++		VectorSet(top, end[0], end[1], from[2] + 18.0f);
++		trap_CM_BoxTrace(&water, top, down, NULL, NULL, 0, CONTENTS_WATER);
++		if (water.fraction < 1.0f || water.startsolid)
++		{
++			/* Where a swimmer floats: the body under, the head out; in
++			   the water already, at the height they swim at. */
++			to[2] = water.startsolid ? from[2] : MIN(from[2], water.endpos[2] - 24.0f);
++			return crouch ? ETA_PATH_CROUCH : ETA_PATH_WALK;
++		}
++	}
++
+ 	if (trace.startsolid || trace.allsolid || trace.fraction >= 1.0f
+ 	    || trace.plane.normal[2] < 0.7f)
+ 	{
+diff --git a/SP/code/cgame/cg_accessibility_world.c b/SP/code/cgame/cg_accessibility_world.c
+index acc10dc3..afb7c980 100644
+--- a/SP/code/cgame/cg_accessibility_world.c
++++ b/SP/code/cgame/cg_accessibility_world.c
+@@ -1825,9 +1825,26 @@ static void ETA_LadderLinks(void)
+ 			VectorMA(centre, half + 28.0f, face, foot);
+ 			foot[2] = ladder->mins[2] + 24.0f + 8.0f;
+ 
++			/* A foot in deep water: swum to, at the top of the water. The
++			   Secret Weapons Facility's U-boat pen is left by a ladder up
++			   out of its water; with no floor at its foot it joined
++			   nothing, and a player in the water had no way out. */
+ 			if (!ETA_LadderFloor(foot, 56.0f))
+ 			{
+-				continue;
++				trace_t water;
++				vec3_t  above;
++
++				if (!( CG_PointContents(foot, -1) & CONTENTS_WATER ))
++				{
++					continue;
++				}
++				VectorSet(above, foot[0], foot[1], ladder->maxs[2] + 24.0f);
++				trap_CM_BoxTrace(&water, above, foot, NULL, NULL, 0, CONTENTS_WATER);
++				if (water.startsolid || water.fraction >= 1.0f)
++				{
++					continue;
++				}
++				foot[2] = MIN(foot[2], water.endpos[2] - 24.0f);
+ 			}
+ 
+ 			/* Over the head, then on the same side. */
