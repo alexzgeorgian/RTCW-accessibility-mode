@@ -1012,6 +1012,25 @@ ETA_PathState ETA_PathFinder_State(void)
     return gPathState;
 }
 
+/* Every square the search has reached so far, for the test tools: where
+   a player can get to from the start. */
+int ETA_PathFinder_NodeCount(void)
+{
+    return gPathNodeCount;
+}
+
+void ETA_PathFinder_Node(int index, float out[3])
+{
+    if (index < 0 || index >= gPathNodeCount)
+    {
+        out[0] = out[1] = out[2] = 0.0f;
+        return;
+    }
+    out[0] = gPathNodes[index].pos[0];
+    out[1] = gPathNodes[index].pos[1];
+    out[2] = gPathNodes[index].pos[2];
+}
+
 int ETA_PathFinder_PointCount(void)
 {
     return (gPathState == ETA_PATH_FOUND || gPathState == ETA_PATH_PARTIAL) ? gPathPointCount : 0;
