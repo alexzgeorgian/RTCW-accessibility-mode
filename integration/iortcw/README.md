@@ -7028,3 +7028,21 @@ left the duct.
 
 Not yet published: the Secret Weapons Facility's soldiers' double door,
 past the office, still has no way found past it.
+
+## 0391 - The route as the level is really played: recorded, and followed by O
+
+- **Recording.** Slash starts recording the route and slash again saves
+  it ("Recording the route" / "Route saved, N points"): where the player
+  went, a point every metre and a bit, and each jump, crouch, stand,
+  ladder and press of F. Written to eta_routes/<map>.route in the home
+  path.
+- **Following.** With a route for the level, O leads along it a few
+  metres at a time, or to the next thing done on it if that comes
+  sooner, and says it there: "Jump here, as recorded", "Crouch here, as
+  recorded: C", "Ladder here, as recorded: F climbs", "F here, as
+  recorded". Off the route, O leads back onto it; at its end O goes on
+  as before. Where the way-finder sees no way along it - a jump it does
+  not know - O faces it in a straight line.
+
+Rules worked out from the map's objects missed the Secret Weapons
+Facility's way on; what a player did is the route.

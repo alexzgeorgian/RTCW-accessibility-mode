@@ -1,0 +1,495 @@
+diff --git a/SP/Makefile b/SP/Makefile
+index 18c12d08..091a1267 100644
+--- a/SP/Makefile
++++ b/SP/Makefile
+@@ -2582,6 +2582,7 @@ Q3CGOBJ_ = \
+   $(B)/$(BASEGAME)/cgame/cg_accessibility_things.o \
+   $(B)/$(BASEGAME)/cgame/cg_accessibility_areas.o \
+   $(B)/$(BASEGAME)/cgame/cg_accessibility_unlock.o \
++  $(B)/$(BASEGAME)/cgame/cg_accessibility_record.o \
+   $(B)/$(BASEGAME)/ui/ui_shared.o \
+   \
+   $(B)/$(BASEGAME)/qcommon/q_math.o \
+diff --git a/SP/code/cgame/cg_accessibility.c b/SP/code/cgame/cg_accessibility.c
+index 34e20c22..c468e7d8 100644
+--- a/SP/code/cgame/cg_accessibility.c
++++ b/SP/code/cgame/cg_accessibility.c
+@@ -903,6 +903,7 @@ void CG_AccessibilityInit( void ) {
+ 	trap_AddCommand( "accessibilityStatus" );
+ 	trap_AddCommand( "accessibilityNavSweep" );
+ 	trap_AddCommand( "accessibilityDoorPlan" );
++	trap_AddCommand( "accessibilityRouteRecord" );
+ 	trap_AddCommand( "accessibilitySecretJumpTest" );
+ 	trap_AddCommand( "accessibilityAhead" );
+ 	trap_AddCommand( "accessibilityObjectives" );
+@@ -959,6 +960,10 @@ qboolean CG_AccessibilityCommand( const char *cmd ) {
+ 		CG_AccessibilityDoorPlan_f();
+ 		return qtrue;
+ 	}
++	if ( !Q_stricmp( cmd, "accessibilityRouteRecord" ) ) {
++		CG_AccessibilityRouteRecord_f();
++		return qtrue;
++	}
+ 	if ( !Q_stricmp( cmd, "accessibilityAhead" ) ) {
+ 		CG_AccessibilityAhead_f();
+ 		return qtrue;
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index 709faf05..acc0047d 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -9692,7 +9692,7 @@ static void ETA_FaceTheWayUnreachable(void)
+ 	   in a straight line instead, and never sent on to the way out. The
+ 	   tester, in the forest, heard "no way" on hidden way 3 and was
+ 	   turned back toward the tunnel past the gate's guards. */
+-	if (CG_AccessibilityWayPlaceNamed(what))
++	if (CG_AccessibilityWayPlaceNamed(what) || strstr(what, "recorded route"))
+ 	{
+ 		const playerState_t *ps = &cg.predictedPlayerState;
+ 		etaAimTarget_t      way;
+@@ -10836,6 +10836,7 @@ static void ETA_UseAgainFrame(void)
+ void CG_AccessibilityAimFrame(void)
+ {
+ 	ETA_DoorTryFrame();
++	CG_AccessibilityRouteRecordFrame();
+ 	ETA_UseAgainFrame();
+ 	/* The lock pressed for with U turns the player as a sighted player
+ 	   already looking at the enemy: the game is told, and the turn does
+diff --git a/SP/code/cgame/cg_accessibility_record.c b/SP/code/cgame/cg_accessibility_record.c
+new file mode 100644
+index 00000000..7ea6ebe8
+--- /dev/null
++++ b/SP/code/cgame/cg_accessibility_record.c
+@@ -0,0 +1,375 @@
++/*
++ * The route as the level is really played: recorded while someone plays
++ * it through, for O to follow. Rules worked out from the map's objects
++ * missed the Secret Weapons Facility's way on - a jump through a round
++ * opening in a wall, which is no object at all - and the tester was led
++ * to wait at a door no soldier ever opened. What a player did is the
++ * route: where they went, where they jumped, crouched, climbed, and what
++ * they pressed.
++ *
++ * accessibilityRouteRecord start|stop|status. Written as
++ * eta_routes/<map>.route in the home path: one line a point,
++ * "x y z what", what being walk, jump, crouch, ladder or use.
++ */
++
++#include "cg_local.h"
++#include "speech/speech_manager.h"
++
++#define ETA_RECORD_MAX     8192
++#define ETA_RECORD_SPACING 48.0f   /* a point every metre and a bit while walking */
++
++static struct
++{
++	qboolean on;
++	int      count;
++	vec3_t   last;
++	int      lastFlags;
++	qboolean lastGround;
++	int      lastButtons;
++	char     what[ETA_RECORD_MAX][8];
++	vec3_t   at[ETA_RECORD_MAX];
++} eta_record;
++
++static void ETA_RecordPoint(const vec3_t at, const char *what)
++{
++	if (eta_record.count >= ETA_RECORD_MAX)
++	{
++		return;
++	}
++	VectorCopy(at, eta_record.at[eta_record.count]);
++	Q_strncpyz(eta_record.what[eta_record.count], what, sizeof(eta_record.what[0]));
++	eta_record.count++;
++	VectorCopy(at, eta_record.last);
++}
++
++static void ETA_RecordWrite(void)
++{
++	fileHandle_t f;
++	char         name[MAX_QPATH], mapname[MAX_QPATH];
++	int          i;
++
++	COM_StripExtension(COM_SkipPath(cgs.mapname), mapname, sizeof(mapname));
++	Com_sprintf(name, sizeof(name), "eta_routes/%s.route", mapname);
++	if (trap_FS_FOpenFile(name, &f, FS_WRITE) < 0 || !f)
++	{
++		CG_Printf("eta: could not write %s\n", name);
++		return;
++	}
++	for (i = 0; i < eta_record.count; i++)
++	{
++		const char *line = va("%.0f %.0f %.0f %s\n", eta_record.at[i][0], eta_record.at[i][1], eta_record.at[i][2],
++		                      eta_record.what[i]);
++
++		trap_FS_Write(line, strlen(line), f);
++	}
++	trap_FS_FCloseFile(f);
++	CG_Printf("eta: route of %d points written to %s\n", eta_record.count, name);
++}
++
++void CG_AccessibilityRouteRecord_f(void)
++{
++	char arg[16];
++
++	trap_Argv(1, arg, sizeof(arg));
++	/* The key: on, and off again, said. */
++	if (!arg[0] || !Q_stricmp(arg, "toggle"))
++	{
++		if (!eta_record.on)
++		{
++			memset(&eta_record, 0, sizeof(eta_record));
++			eta_record.on = qtrue;
++			ETA_RecordPoint(cg.predictedPlayerState.origin, "start");
++			eta_record.lastGround = qtrue;
++			ETA_Speech_Say("Recording the route. Slash again saves it");
++		}
++		else
++		{
++			ETA_RecordPoint(cg.predictedPlayerState.origin, "end");
++			ETA_RecordWrite();
++			eta_record.on = qfalse;
++			ETA_Speech_Say(va("Route saved, %d points", eta_record.count));
++		}
++		return;
++	}
++	if (!Q_stricmp(arg, "start"))
++	{
++		memset(&eta_record, 0, sizeof(eta_record));
++		eta_record.on = qtrue;
++		ETA_RecordPoint(cg.predictedPlayerState.origin, "start");
++		eta_record.lastGround = qtrue;
++		CG_Printf("eta: recording the route\n");
++		return;
++	}
++	if (!Q_stricmp(arg, "stop"))
++	{
++		if (eta_record.on)
++		{
++			ETA_RecordPoint(cg.predictedPlayerState.origin, "end");
++			ETA_RecordWrite();
++		}
++		eta_record.on = qfalse;
++		return;
++	}
++	CG_Printf("eta: route recording %s, %d points\n", eta_record.on ? "on" : "off", eta_record.count);
++}
++
++static void ETA_FollowFrame(void);
++
++/* Each frame while recording. */
++void CG_AccessibilityRouteRecordFrame(void)
++{
++	const playerState_t *ps = &cg.predictedPlayerState;
++	qboolean            ground;
++	usercmd_t           cmd;
++	int                 buttons = 0;
++
++	ETA_FollowFrame();
++	if (!eta_record.on || !cg.snap || ps->pm_type != PM_NORMAL)
++	{
++		return;
++	}
++	ground = (qboolean)( ps->groundEntityNum != ENTITYNUM_NONE );
++	if (trap_GetUserCmd(trap_GetCurrentCmdNumber(), &cmd))
++	{
++		buttons = cmd.buttons;
++	}
++
++	/* Left the ground going up: a jump, from where it was made. */
++	if (eta_record.lastGround && !ground && ps->velocity[2] > 100.0f && !( ps->pm_flags & PMF_LADDER ))
++	{
++		ETA_RecordPoint(ps->origin, "jump");
++	}
++	/* Crouched, or stood again. */
++	else if (( ps->pm_flags & PMF_DUCKED ) != ( eta_record.lastFlags & PMF_DUCKED ))
++	{
++		ETA_RecordPoint(ps->origin, ( ps->pm_flags & PMF_DUCKED ) ? "crouch" : "stand");
++	}
++	/* Onto a ladder, or off it. */
++	else if (( ps->pm_flags & PMF_LADDER ) != ( eta_record.lastFlags & PMF_LADDER ))
++	{
++		ETA_RecordPoint(ps->origin, ( ps->pm_flags & PMF_LADDER ) ? "ladder" : "offladder");
++	}
++	/* Use pressed. */
++	else if (( buttons & BUTTON_ACTIVATE ) && !( eta_record.lastButtons & BUTTON_ACTIVATE ))
++	{
++		ETA_RecordPoint(ps->origin, "use");
++	}
++	else if (ground && Distance(ps->origin, eta_record.last) >= ETA_RECORD_SPACING)
++	{
++		ETA_RecordPoint(ps->origin, "walk");
++	}
++	eta_record.lastGround  = ground;
++	eta_record.lastFlags   = ps->pm_flags;
++	eta_record.lastButtons = buttons;
++}
++
++/*
++ * Following a recorded route. The route for the level, if there is one -
++ * the player's own in the home path, or one shipped with the mode - is
++ * read as the level starts. O leads along it a few metres at a time, to
++ * the next thing done there (a jump, a crouch, a ladder, a press of F)
++ * if that comes sooner, and says it once the player is there.
++ */
++#define ETA_FOLLOW_MAX      8192
++#define ETA_FOLLOW_LEG      320.0f   /* led on this far at a time */
++#define ETA_FOLLOW_ONTO     600.0f   /* further off the route than this: led back onto it */
++#define ETA_FOLLOW_SAY_AT   56.0f    /* said this close to a thing done there */
++
++static struct
++{
++	char     map[MAX_QPATH];
++	qboolean read;
++	int      count;
++	vec3_t   at[ETA_FOLLOW_MAX];
++	char     what[ETA_FOLLOW_MAX][8];
++	int      along;      /* how far along the player has got */
++	int      saidIndex;  /* the last thing done there said */
++} eta_follow;
++
++static void ETA_FollowRead(void)
++{
++	fileHandle_t f;
++	char         name[MAX_QPATH], mapname[MAX_QPATH], *text, *p;
++	int          length;
++
++	COM_StripExtension(COM_SkipPath(cgs.mapname), mapname, sizeof(mapname));
++	if (eta_follow.read && !Q_stricmp(eta_follow.map, mapname))
++	{
++		return;
++	}
++	memset(&eta_follow, 0, sizeof(eta_follow));
++	eta_follow.read      = qtrue;
++	eta_follow.saidIndex = -1;
++	Q_strncpyz(eta_follow.map, mapname, sizeof(eta_follow.map));
++	Com_sprintf(name, sizeof(name), "eta_routes/%s.route", mapname);
++	length = trap_FS_FOpenFile(name, &f, FS_READ);
++	if (length <= 0 || !f)
++	{
++		return;
++	}
++	{
++		static char buffer[262144];
++
++		text = buffer;
++		if (length >= (int)sizeof(buffer))
++		{
++			length = sizeof(buffer) - 1;
++		}
++	}
++	trap_FS_Read(text, length, f);
++	trap_FS_FCloseFile(f);
++	text[length] = '\0';
++	for (p = text; *p && eta_follow.count < ETA_FOLLOW_MAX; )
++	{
++		float x, y, z;
++		char  what[16];
++
++		if (sscanf(p, "%f %f %f %15s", &x, &y, &z, what) == 4)
++		{
++			VectorSet(eta_follow.at[eta_follow.count], x, y, z);
++			Q_strncpyz(eta_follow.what[eta_follow.count], what, sizeof(eta_follow.what[0]));
++			eta_follow.count++;
++		}
++		while (*p && *p != '\n')
++		{
++			p++;
++		}
++		while (*p == '\n' || *p == '\r')
++		{
++			p++;
++		}
++	}
++	CG_Printf("eta: recorded route for %s, %d points\n", mapname, eta_follow.count);
++}
++
++/* How far a point is, the height counted double: a floor above is far. */
++static float ETA_FollowFar(const vec3_t a, const vec3_t b)
++{
++	vec3_t d;
++
++	VectorSubtract(a, b, d);
++	d[2] *= 2.0f;
++	return VectorLength(d);
++}
++
++static qboolean ETA_FollowEvent(int i)
++{
++	const char *w = eta_follow.what[i];
++
++	return (qboolean)( !Q_stricmp(w, "jump") || !Q_stricmp(w, "crouch") || !Q_stricmp(w, "stand")
++	                   || !Q_stricmp(w, "ladder") || !Q_stricmp(w, "use") );
++}
++
++/* Where the player is along the route: the nearest point, not going back
++   more than a few points unless the player is far from where they were. */
++static int ETA_FollowAlong(void)
++{
++	const float *at = cg.predictedPlayerState.origin;
++	int         i, best = -1, from;
++	float       bestFar = 0.0f;
++
++	from = eta_follow.along - 5 < 0 ? 0 : eta_follow.along - 5;
++	if (eta_follow.along >= eta_follow.count
++	    || ETA_FollowFar(at, eta_follow.at[eta_follow.along < eta_follow.count ? eta_follow.along : 0]) > ETA_FOLLOW_ONTO)
++	{
++		from = 0;
++	}
++	for (i = from; i < eta_follow.count; i++)
++	{
++		float far = ETA_FollowFar(at, eta_follow.at[i]);
++
++		if (best < 0 || far < bestFar)
++		{
++			best    = i;
++			bestFar = far;
++		}
++	}
++	if (best >= 0)
++	{
++		eta_follow.along = best;
++	}
++	return best;
++}
++
++qboolean CG_AccessibilityRecordedRoute(void)
++{
++	ETA_FollowRead();
++	return (qboolean)( eta_follow.count > 1 );
++}
++
++/* The next place on the recorded route to lead to, and its name. */
++qboolean CG_AccessibilityRecordedNext(vec3_t out, char *name, int nameSize)
++{
++	const float *at = cg.predictedPlayerState.origin;
++	int         i, along;
++	float       leg = 0.0f;
++
++	if (!CG_AccessibilityRecordedRoute())
++	{
++		return qfalse;
++	}
++	along = ETA_FollowAlong();
++	if (along < 0 || along >= eta_follow.count - 1
++	    || ETA_FollowFar(at, eta_follow.at[eta_follow.count - 1]) < 96.0f)
++	{
++		return qfalse;   /* at its end: O goes on as before */
++	}
++	if (ETA_FollowFar(at, eta_follow.at[along]) > ETA_FOLLOW_ONTO)
++	{
++		VectorCopy(eta_follow.at[along], out);
++		Q_strncpyz(name, "the recorded route", nameSize);
++		return qtrue;
++	}
++	for (i = along + 1; i < eta_follow.count; i++)
++	{
++		leg += Distance(eta_follow.at[i - 1], eta_follow.at[i]);
++		if (ETA_FollowEvent(i))
++		{
++			const char *w = eta_follow.what[i];
++
++			VectorCopy(eta_follow.at[i], out);
++			Q_strncpyz(name, !Q_stricmp(w, "jump") ? "the jump on the recorded route"
++			           : !Q_stricmp(w, "crouch") ? "the crouch on the recorded route"
++			           : !Q_stricmp(w, "stand") ? "where you stand up on the recorded route"
++			           : !Q_stricmp(w, "ladder") ? "the ladder on the recorded route"
++			           : "the thing to press on the recorded route", nameSize);
++			return qtrue;
++		}
++		if (leg >= ETA_FOLLOW_LEG || i == eta_follow.count - 1)
++		{
++			VectorCopy(eta_follow.at[i], out);
++			Q_strncpyz(name, i == eta_follow.count - 1 ? "the end of the recorded route" : "the next stretch of the recorded route",
++			           nameSize);
++			return qtrue;
++		}
++	}
++	return qfalse;
++}
++
++/* Each frame: a thing done on the route, reached, said once. */
++static void ETA_FollowFrame(void)
++{
++	const float *at = cg.predictedPlayerState.origin;
++	int         i;
++
++	if (eta_record.on || !CG_AccessibilityRecordedRoute() || !cg.snap)
++	{
++		return;
++	}
++	for (i = eta_follow.along; i < eta_follow.count && i <= eta_follow.along + 12; i++)
++	{
++		const char *w = eta_follow.what[i];
++
++		if (i == eta_follow.saidIndex || !ETA_FollowEvent(i) || ETA_FollowFar(at, eta_follow.at[i]) > ETA_FOLLOW_SAY_AT)
++		{
++			continue;
++		}
++		eta_follow.saidIndex = i;
++		ETA_Speech_Say(!Q_stricmp(w, "jump") ? "Jump here, as recorded"
++		               : !Q_stricmp(w, "crouch") ? "Crouch here, as recorded: C"
++		               : !Q_stricmp(w, "stand") ? "Stand up here, as recorded"
++		               : !Q_stricmp(w, "ladder") ? "Ladder here, as recorded: F climbs"
++		               : "F here, as recorded");
++		break;
++	}
++}
+diff --git a/SP/code/cgame/cg_accessibility_world.c b/SP/code/cgame/cg_accessibility_world.c
+index afddab4a..8fc58220 100644
+--- a/SP/code/cgame/cg_accessibility_world.c
++++ b/SP/code/cgame/cg_accessibility_world.c
+@@ -9387,6 +9387,22 @@ static void ETA_WayOutInner(void)
+ 		return;
+ 	}
+ 
++	/* A route recorded as the level is really played: O follows it, a few
++	   metres at a time, to each jump, crouch, ladder and press of F on it.
++	   What a player did is the way; the rules below only guess it. */
++	if (!CG_AccessibilityLeadBusy())
++	{
++		vec3_t recAt;
++		char   recName[64];
++
++		if (CG_AccessibilityRecordedNext(recAt, recName, sizeof(recName)))
++		{
++			ETA_MarkerSetByO(recAt, recName);
++			CG_AccessibilityFaceTheWay();
++			return;
++		}
++	}
++
+ 	/* A boss alive - Olaric, Heinrich: O leads to the boss, the way on
+ 	   being through it, and again turns toward where the boss is now.
+ 	   The tester, in the tomb, wanted O on the boss, U on the zombies
+diff --git a/SP/code/cgame/cg_local.h b/SP/code/cgame/cg_local.h
+index 834ef36e..fc0c6bf4 100644
+--- a/SP/code/cgame/cg_local.h
++++ b/SP/code/cgame/cg_local.h
+@@ -2408,6 +2408,10 @@ qboolean CG_AccessibilitySwitchOpensDoorAt( const vec3_t point );
+ int CG_AccessibilitySwitchDoorShut( const vec3_t point );
+ int CG_AccessibilityDoorShutNow( int model );
+ int CG_AccessibilityDoorPartner( int model );
++void CG_AccessibilityRouteRecord_f( void );
++void CG_AccessibilityRouteRecordFrame( void );
++qboolean CG_AccessibilityRecordedRoute( void );
++qboolean CG_AccessibilityRecordedNext( vec3_t out, char *name, int nameSize );
+ qboolean CG_AccessibilityLevelStepNext( vec3_t step );
+ qboolean CG_AccessibilityDoorHalfOpens( int model );
+ qboolean CG_AccessibilityItemUsedUp( const entityState_t *es );
+diff --git a/SP/code/ui/ui_main.c b/SP/code/ui/ui_main.c
+index b193d576..df82a1a0 100644
+--- a/SP/code/ui/ui_main.c
++++ b/SP/code/ui/ui_main.c
+@@ -8597,6 +8597,11 @@ void UI_AccessibilityInstallBinds( void ) {
+ 		   asked. */
+ 		{ 'l',          "accessibilityWaypointTop",   27, "accessibilityWaypointNext" },
+ 		{ 'k',          "accessibilityWaypointList",  27, "accessibilityWaypointPrev" },
++		/* The route as it is really played, recorded while playing, for
++		   O to follow: slash starts it and slash again saves it. Slash
++		   is free in the stock config; the trap crossing it once had
++		   was let go of in the fifteenth generation. */
++		{ '/',          "accessibilityRouteRecord",   28, NULL },
+ 	};
+ 
+ 	/*
