@@ -6977,3 +6977,34 @@ no way to it from there yet, where before it spoke of soldiers.
 
 Walked from the tester's save by O alone: past the store room, where
 before it went round the crane for twenty minutes.
+
+## 0389 - One decision when there is no way: something to break, then what opens the locked door
+
+- **Something to break first.** When O finds no way, it now looks for a
+  way with the things that can be broken taken as gone. If one is all
+  that is in the way, O says so and, when it is near, turns the player
+  toward it: "Fire at it: a knife may not be enough. Once it breaks, O
+  leads on through". The radar base begins in a low duct with a grate
+  across it; O blamed a locked door a hundred metres back, and the
+  tester stayed stuck in the duct. A knife did not break that grate.
+- **A locked door: one decision.** What the level's script says opens
+  the door is followed, in order: a spot walked over (O leads to it), a
+  switch (O leads to it, F presses it), soldiers who come through (O
+  leads to the door to wait there, ready to fight), enemies whose death
+  opens it (O leads toward where they are). Otherwise it is said once a
+  minute and O stays: never off exploring in circles. Once the door
+  opens, O goes back on the way.
+- **The right door.** With several locked doors on the way, the one
+  that alone makes the way is chosen; searches run to the end, so the
+  same question always gets the same answer.
+- **Crouching held, not flipped.** The guide's crouch is held a moment
+  past the way's last ask, and the crouch walking to a ladder a second,
+  so the player no longer flips between standing and crouching under
+  low ceilings near ladders.
+- **accessibilityDoorPlan** prints what opens each locked door, for
+  testing.
+
+Walked by O alone in the tester's own setup (automatic steering off,
+C pressed when asked): from the radar base's start the test player got
+46 metres in, through the grate and the water, where before it never
+left the duct.
