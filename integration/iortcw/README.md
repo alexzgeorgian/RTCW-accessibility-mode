@@ -7008,3 +7008,23 @@ Walked by O alone in the tester's own setup (automatic steering off,
 C pressed when asked): from the radar base's start the test player got
 46 metres in, through the grate and the water, where before it never
 left the duct.
+
+## 0390 - Double doors as one door; a locked door's opener followed as a chain; past a corner, on along the way
+
+- **Double doors.** The two halves of a double door are paired as the map
+  is read. The way goes through the half that opens; F, at the half only
+  soldiers open, turns to the half that opens; a door in front is opened
+  before F turns to a thing chosen further on. At the Secret Weapons
+  Facility the test player stood at a shut double door for half an hour.
+- **A door that swings into the player** and stays shut: "step back a
+  step, F, and wait a moment for it to open".
+- **What opens a locked door, as a chain.** A spot behind another locked
+  door, that door's opener; enemies to kill before soldiers to wait for;
+  another door that alone makes a way and can be got open before a wait;
+  the level's own trail before waiting at a soldiers' door; the trapdoor
+  switch behind a locked door, that door first.
+- **Past a corner already**, the way ahead clear: faced on along it, not
+  back to the corner.
+
+Not yet published: the Secret Weapons Facility's soldiers' double door,
+past the office, still has no way found past it.
