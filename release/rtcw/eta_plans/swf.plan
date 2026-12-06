@@ -2,37 +2,40 @@
 // objective. Worked out from the level's map and AI script (the player's
 // action triggers in order, the doors and what opens each), not copied
 // from them. One step a line:
-//   kind x y z radius door "what O says"
+//   kind x y z radius ref "what O says"
+// ref: for a door step the door's brush model; for goto and goal the
+// brush model of the level's trigger there - once the game has used it,
+// the step and all before it are done, whatever save the player loaded.
 // goto: walk to it. goal: the objective. press: a switch, F at it, done once
 // the door is open. spot: walk over it, done once the door unlocks. wait:
 // the door opens by itself - soldiers come through, or enemies die - done
 // once it is open. z is where a player stands: the floor and 24.
-goto   2232 -584  512  96   0 "the corridor past the lift"
-goto   1952 -1272 344  96   0 "the room south of the corridor"
-goto   1952 -1592 344  96   0 "the rooms further south"
-goto   960  -1288 344  96   0 "the doorway west, toward the store room"
-goto   680  -912  488  40   0 "the crate hanging from the crane: up the store room's crates beside it, then a jump"
+goto   2232 -584  512  96   53 "the corridor past the lift"
+goto   1952 -1272 344  96   52 "the room south of the corridor"
+goto   1952 -1592 344  96  166 "the rooms further south"
+goto   960  -1288 344  96  173 "the doorway west, toward the store room"
+goto   680  -912  488  40   35 "the crate hanging from the crane: up the store room's crates beside it, then a jump"
 goto   520  -930  512  48   0 "the walkway west of the crane: round the crane's cable to its south side, then a jump west"
-goto   384  -1024 512  96   0 "the south end of the walkway"
-goto   -160 -504  512  96   0 "the corridor west, then north"
-goto   -160 -8    512  96   0 "the room at the corridor's north end"
+goto   384  -1024 512  96   51 "the south end of the walkway"
+goto   -160 -504  512  96   54 "the corridor west, then north"
+goto   -160 -8    512  96  141 "the room at the corridor's north end"
 press  -506 288   344  48 101 "the button that opens the sliding double door to the west: F at it"
-goto   -736 -8    344  80   0 "past the sliding double door, on the lower floor"
+goto   -736 -8    344  80   50 "past the sliding double door, on the lower floor"
 wait   196  -928  344  64  80 "the office door, south of here. It unlocks once the lopers that come for you are dead: fight them"
 spot   256  -928  344  24   2 "the office doorway: walking through it unlocks the door south of the store room"
-goto   384  -1080 344  80   0 "through the door south of the store room. Soldiers come: be ready"
-goto   960  -200  512  96   0 "up to the soldiers' double door north of the store room"
+goto   384  -1080 344  80   26 "through the door south of the store room. Soldiers come: be ready"
+goto   960  -200  512  96   25 "up to the soldiers' double door north of the store room"
 wait   930  -184  512  64  69 "the soldiers' double door: soldiers come through it now. Fight them, and go on through once it is open"
 press  756  168   344  48 133 "the switch beside the door ahead: F at it"
-goto   840  576   344  96   0 "the room north, past that door"
+goto   840  576   344  96   24 "the room north, past that door"
 wait   1056 224   344  64  62 "the door east: soldiers open it as they come"
-goto   1256 256   344  96   0 "the corridor east"
+goto   1256 256   344  96  185 "the corridor east"
 wait   1372 928   344  64 157 "the door to the U-boat pen: soldiers open it as they come"
-goal   1632 960   344  96   0 "the U-boat pen, your objective"
+goal   1632 960   344  96  186 "the U-boat pen, your objective"
 // On to the second objective: north from the pen to a gallery, east, and
 // through the door the black guards open, to the room with Deathshead's
 // papers.
-goto   32   2240  468  96   0 "the gallery far north-west of the pen"
-goto   520  2624  504  96   0 "the walkway east. Guards in black open fire here: be ready"
+goto   32   2240  468  96   18 "the gallery far north-west of the pen"
+goto   520  2624  504  96  187 "the walkway east. Guards in black open fire here: be ready"
 wait   1256 2624  512  64 154 "the door east: the guards come through it. Fight them, and go on through once it is open"
-goal   1648 2240  344  96   0 "the room with Deathshead's papers, your last objective"
+goal   1648 2240  344  96  188 "the room with Deathshead's papers, your last objective"
