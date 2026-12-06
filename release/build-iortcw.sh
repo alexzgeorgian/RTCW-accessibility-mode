@@ -115,7 +115,10 @@ TXT
 echo "==> making the mode's sounds and menus"
 python3 "$repo_root/release/make-cue-sounds.py" "$workdir/cues/sound/accessibility" >/dev/null
 cp -R "$repo_root/release/rtcw/ui" "$workdir/cues/"
-(cd "$workdir/cues" && zip -qrX9 "$workdir/sp_zaccessibility.pk3" sound ui)
+# And the levels' plans (release/rtcw/eta_plans): each level's way as its
+# script plays it, worked out from the level's map and script, that O leads by.
+cp -R "$repo_root/release/rtcw/eta_plans" "$workdir/cues/"
+(cd "$workdir/cues" && zip -qrX9 "$workdir/sp_zaccessibility.pk3" sound ui eta_plans)
 
 win="rtcw-accessibility-$version-windows"
 stage="$workdir/stage/$win"

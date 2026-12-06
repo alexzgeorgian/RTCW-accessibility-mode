@@ -7132,3 +7132,19 @@ Facility's way on; what a player did is the route.
   again does not take the player over the edge, as on a lift; and a
   jump is lined up only at its edge, so the way round the crane's cable
   is walked first.
+
+## 0399 - A level's plan from its own map and script, followed by O
+
+- A level's way as its script plays it - the places in order, the
+  switches, the spots that unlock doors, the doors soldiers open -
+  worked out from its map and AI script and shipped in
+  sp_zaccessibility.pk3 as eta_plans/<map>.plan
+  (release/rtcw/eta_plans). With no way to the objective yet, O leads by
+  the plan's next step, before the trail and any door's opener: "Next,
+  as the level goes: ...". A step is done when reached, or its door
+  open; right by a later place, the steps before it are done. The Secret
+  Weapons Facility's plan, to the U-boat pen, is the first.
+- Against a mover the way keeps the player's own width: by the crane
+  crate's cable it passed with no room to spare.
+- Test tool: accessibilityNavSweep legdoors x y z - the shut doors
+  between where the player stands and a place, for making plans.

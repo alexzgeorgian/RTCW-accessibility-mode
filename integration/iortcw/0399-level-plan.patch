@@ -1,0 +1,452 @@
+diff --git a/SP/Makefile b/SP/Makefile
+index 091a1267..ee925fac 100644
+--- a/SP/Makefile
++++ b/SP/Makefile
+@@ -2583,6 +2583,7 @@ Q3CGOBJ_ = \
+   $(B)/$(BASEGAME)/cgame/cg_accessibility_areas.o \
+   $(B)/$(BASEGAME)/cgame/cg_accessibility_unlock.o \
+   $(B)/$(BASEGAME)/cgame/cg_accessibility_record.o \
++  $(B)/$(BASEGAME)/cgame/cg_accessibility_plan.o \
+   $(B)/$(BASEGAME)/ui/ui_shared.o \
+   \
+   $(B)/$(BASEGAME)/qcommon/q_math.o \
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index ae074300..1be8a56d 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -9807,6 +9807,45 @@ static void ETA_FaceTheWayUnreachable(void)
+ 		const playerState_t *ps = &cg.predictedPlayerState;
+ 		vec3_t              step, flat;
+ 		int                 meters;
++		const char          *planKind, *planText;
++
++		/* The level's plan, made from its own map and script, first: its
++		   next step, whatever it is - a place, a switch, a spot to walk
++		   over, a door that soldiers open. */
++		if (CG_AccessibilityPlanNext(step, &planKind, &planText))
++		{
++			const char *how = "O leads there";
++
++			VectorSubtract(step, ps->origin, flat);
++			flat[2] = 0.0f;
++			meters  = (int)(VectorLength(flat) * ETA_QU_TO_METERS + 0.5f);
++			if (!Q_stricmp(planKind, "press"))
++			{
++				CG_AccessibilityChoose(step, "the switch that opens the door");
++				CG_AccessibilityChosenIsThing();
++				how = "O leads to it, F presses it";
++			}
++			else if (!Q_stricmp(planKind, "spot"))
++			{
++				CG_AccessibilityChoose(step, "the spot that unlocks the door on the way");
++				CG_AccessibilityChosenIsThing();
++				CG_AccessibilityChosenWalkOnto();
++				how = "O leads you over it";
++			}
++			else
++			{
++				CG_AccessibilityChoose(step, "the way on");
++				CG_AccessibilityWayOut();
++				CG_AccessibilityMarkerWalkOnto(qtrue);
++				how = !Q_stricmp(planKind, "wait") ? "O leads there; wait by it, ready to fight" : "O leads there";
++			}
++			ETA_NoWaySay(va("Next, as the level goes: %s. %d %s, %s%s. %s", planText, meters < 1 ? 1 : meters,
++			                meters == 1 ? "meter" : "meters",
++			                ETA_HudNarrator_RelativeDirection(CG_AccessibilityLeftOfView(step)),
++			                step[2] - ps->origin[2] > 64.0f ? ", above you" : step[2] - ps->origin[2] < -64.0f ? ", below you" : "",
++			                how));
++			return;
++		}
+ 
+ 		if (CG_AccessibilityLevelStepNext(step) && CG_AccessibilityRouteReaches(step) == 1)
+ 		{
+diff --git a/SP/code/cgame/cg_accessibility_plan.c b/SP/code/cgame/cg_accessibility_plan.c
+new file mode 100644
+index 00000000..213fbc22
+--- /dev/null
++++ b/SP/code/cgame/cg_accessibility_plan.c
+@@ -0,0 +1,216 @@
++/*
++ * A level's plan: the way through it as its script plays it, worked out
++ * from the level's own data - its map and its AI script - and shipped
++ * with the mode as eta_plans/<map>.plan, one step a line:
++ *
++ *   kind x y z radius door "what O says"
++ *
++ * goto, goal: walk to it. press: a switch, done once its door is open.
++ * spot: walked over, done once its door unlocks. wait: a door that opens
++ * by itself - soldiers come through it, or enemies die - done once open.
++ *
++ * O leads by it where there is no way to the objective yet: the way
++ * finder sees the map as it is now, its doors shut, and not what the
++ * script will open. At the Secret Weapons Facility O sent the tester to
++ * doors and spots in turn, round and round, where the level's own order
++ * was up the crates, over the walkway, west past a sliding door, the
++ * lopers, the office door they unlock.
++ */
++#include "cg_local.h"
++#include "speech/speech_manager.h"
++
++#define ETA_PLAN_MAX 64
++
++typedef struct
++{
++	char   kind[8];
++	vec3_t at;
++	float  radius;
++	int    door;
++	char   text[192];
++} etaPlanStep_t;
++
++static struct
++{
++	qboolean      read;
++	char          map[MAX_QPATH];
++	int           count;
++	int           done;        /* steps done, in order */
++	etaPlanStep_t steps[ETA_PLAN_MAX];
++} eta_plan;
++
++static void ETA_PlanRead(void)
++{
++	char         mapname[MAX_QPATH], name[MAX_QPATH + 32], kept[MAX_QPATH + 16], *p, *text;
++	fileHandle_t f;
++	int          length;
++	static char  buffer[32768];
++
++	COM_StripExtension(COM_SkipPath(cgs.mapname), mapname, sizeof(mapname));
++	if (eta_plan.read && !Q_stricmp(eta_plan.map, mapname))
++	{
++		return;
++	}
++	memset(&eta_plan, 0, sizeof(eta_plan));
++	eta_plan.read = qtrue;
++	Q_strncpyz(eta_plan.map, mapname, sizeof(eta_plan.map));
++	Com_sprintf(name, sizeof(name), "eta_plans/%s.plan", mapname);
++	length = trap_FS_FOpenFile(name, &f, FS_READ);
++	if (length <= 0 || !f)
++	{
++		return;
++	}
++	if (length >= (int)sizeof(buffer))
++	{
++		length = sizeof(buffer) - 1;
++	}
++	text = buffer;
++	trap_FS_Read(text, length, f);
++	trap_FS_FCloseFile(f);
++	text[length] = '\0';
++	for (p = text; *p && eta_plan.count < ETA_PLAN_MAX; )
++	{
++		etaPlanStep_t *s = &eta_plan.steps[eta_plan.count];
++		float         x, y, z, r;
++		int           door, used = 0;
++		char          kind[8];
++
++		if (p[0] != '/' && sscanf(p, "%7s %f %f %f %f %d %n", kind, &x, &y, &z, &r, &door, &used) == 6 && used > 0)
++		{
++			const char *q = p + used, *end;
++
++			Q_strncpyz(s->kind, kind, sizeof(s->kind));
++			VectorSet(s->at, x, y, z);
++			s->radius = r;
++			s->door   = door;
++			if (*q == '"' && ( end = strchr(q + 1, '"') ) != NULL && end - q - 1 < (int)sizeof(s->text))
++			{
++				Q_strncpyz(s->text, q + 1, (int)( end - q ));
++			}
++			eta_plan.count++;
++		}
++		while (*p && *p != '\n')
++		{
++			p++;
++		}
++		while (*p == '\n' || *p == '\r')
++		{
++			p++;
++		}
++	}
++	/* How far it went, kept by map, as the trail's steps are. */
++	trap_Cvar_VariableStringBuffer("eta_planDone", kept, sizeof(kept));
++	p = strrchr(kept, ':');
++	if (p && !Q_stricmpn(kept, mapname, (int)( p - kept )) && (int)strlen(mapname) == (int)( p - kept ))
++	{
++		eta_plan.done = atoi(p + 1);
++		eta_plan.done = eta_plan.done < 0 ? 0 : eta_plan.done > eta_plan.count ? eta_plan.count : eta_plan.done;
++	}
++	CG_Printf("eta: plan for %s, %d steps, %d done\n", mapname, eta_plan.count, eta_plan.done);
++}
++
++static qboolean ETA_PlanDoorStep(const etaPlanStep_t *s)
++{
++	return (qboolean)( !Q_stricmp(s->kind, "press") || !Q_stricmp(s->kind, "spot") || !Q_stricmp(s->kind, "wait") );
++}
++
++/* A door step done: its door open now - or, for a spot, unlocked. */
++static qboolean ETA_PlanDoorDone(const etaPlanStep_t *s)
++{
++	char live = CG_AccessibilityDoorLive(s->door);
++
++	if (s->door <= 0 || !live)
++	{
++		return qfalse;
++	}
++	return (qboolean)( live == 'O' || ( !Q_stricmp(s->kind, "spot") && live != 'L' ) );
++}
++
++static qboolean ETA_PlanAt(const etaPlanStep_t *s)
++{
++	const playerState_t *ps = &cg.predictedPlayerState;
++	float               dx  = ps->origin[0] - s->at[0], dy = ps->origin[1] - s->at[1];
++
++	return (qboolean)( dx * dx + dy * dy <= s->radius * s->radius && fabsf(ps->origin[2] - s->at[2]) < 64.0f );
++}
++
++static void ETA_PlanSetDone(int done)
++{
++	if (done == eta_plan.done)
++	{
++		return;
++	}
++	eta_plan.done = done;
++	trap_Cvar_Set("eta_planDone", va("%s:%d", eta_plan.map, done));
++}
++
++/* Each frame: the steps done so far. A step reached - or any later step
++   walked to, the ones before it done another way, or on a save made
++   before - and a door step whose door is open now. */
++void CG_AccessibilityPlanFrame(void)
++{
++	int i, done;
++
++	if (!cg.snap || cg.predictedPlayerState.pm_type != PM_NORMAL)
++	{
++		return;
++	}
++	ETA_PlanRead();
++	done = eta_plan.done;
++	for (i = done; i < eta_plan.count; i++)
++	{
++		if (!ETA_PlanDoorStep(&eta_plan.steps[i]) && ETA_PlanAt(&eta_plan.steps[i]))
++		{
++			done = i + 1;
++		}
++	}
++	/* Right by a later place in the plan, the next step far behind: the
++	   steps before it done - on another build, or before a save was made.
++	   From the tester's save on the store room's top crate, the plan's
++	   first step was the corridor by the lift, a hundred metres back. */
++	if (done < eta_plan.count)
++	{
++		const playerState_t *ps = &cg.predictedPlayerState;
++		vec3_t              d;
++
++		VectorSubtract(eta_plan.steps[done].at, ps->origin, d);
++		d[2] = 0.0f;
++		if (VectorLength(d) > 800.0f)
++		{
++			for (i = eta_plan.count - 1; i > done; i--)
++			{
++				const etaPlanStep_t *s = &eta_plan.steps[i];
++
++				VectorSubtract(s->at, ps->origin, d);
++				if (!ETA_PlanDoorStep(s) && fabsf(d[2]) < 160.0f && sqrtf(d[0] * d[0] + d[1] * d[1]) < 320.0f)
++				{
++					done = i;
++					break;
++				}
++			}
++		}
++	}
++	while (done < eta_plan.count && ETA_PlanDoorStep(&eta_plan.steps[done]) && ETA_PlanDoorDone(&eta_plan.steps[done]))
++	{
++		done++;
++	}
++	ETA_PlanSetDone(done);
++}
++
++/* The plan's next step, if the level has one and it is not done: where,
++   what kind, and what O says of it. */
++qboolean CG_AccessibilityPlanNext(vec3_t at, const char **kind, const char **text)
++{
++	const etaPlanStep_t *s;
++
++	ETA_PlanRead();
++	if (eta_plan.done >= eta_plan.count)
++	{
++		return qfalse;
++	}
++	s = &eta_plan.steps[eta_plan.done];
++	VectorCopy(s->at, at);
++	*kind = s->kind;
++	*text = s->text;
++	return qtrue;
++}
+diff --git a/SP/code/cgame/cg_accessibility_route.c b/SP/code/cgame/cg_accessibility_route.c
+index d50090ff..53c262cf 100644
+--- a/SP/code/cgame/cg_accessibility_route.c
++++ b/SP/code/cgame/cg_accessibility_route.c
+@@ -454,8 +454,19 @@ static void ETA_RouteBoxTrace(trace_t *trace, const float start[3], const float
+ 		{
+ 			continue;
+ 		}
+-		trap_CM_TransformedBoxTrace(&mover, start, end, mins, maxs, eta_routeFloors[i].clip, MASK_PLAYERSOLID,
+-		                            eta_routeFloors[i].origin, eta_routeFloors[i].angles);
++		/* The player's own width against a mover, not the way's narrower
++		   body: by the crane crate's cable the way passed with no room to
++		   spare, and the test player stood stuck against it. */
++		{
++			vec3_t wideMins, wideMaxs;
++
++			VectorSet(wideMins, mins[0] - ( ETA_ROUTE_BODY_HALF - ETA_ROUTE_HALF_WIDTH ),
++			          mins[1] - ( ETA_ROUTE_BODY_HALF - ETA_ROUTE_HALF_WIDTH ), mins[2]);
++			VectorSet(wideMaxs, maxs[0] + ( ETA_ROUTE_BODY_HALF - ETA_ROUTE_HALF_WIDTH ),
++			          maxs[1] + ( ETA_ROUTE_BODY_HALF - ETA_ROUTE_HALF_WIDTH ), maxs[2]);
++			trap_CM_TransformedBoxTrace(&mover, start, end, wideMins, wideMaxs, eta_routeFloors[i].clip, MASK_PLAYERSOLID,
++			                            eta_routeFloors[i].origin, eta_routeFloors[i].angles);
++		}
+ 		if (mover.startsolid || mover.fraction < trace->fraction)
+ 		{
+ 			*trace = mover;
+@@ -2497,6 +2508,31 @@ void CG_AccessibilityNavSweep_f(void)
+ 	trap_Argv(1, arg, sizeof(arg));
+ 	most = atoi(arg) > 0 ? atoi(arg) : 400;
+ 	CG_AccessibilityWorldReadNow();
++	/* "legdoors x y z": the shut doors on the way from where the player
++	   stands to there, every door taken as open for the search, and each
++	   door's lock as the game has it now - for making a level's plan. */
++	if (!Q_stricmp(arg, "legdoors"))
++	{
++		vec3_t goal, ats[8];
++		char   num[32];
++		int    k, n, models[8];
++
++		for (k = 0; k < 3; k++)
++		{
++			trap_Argv(2 + k, num, sizeof(num));
++			goal[k] = (float)atof(num);
++		}
++		n = CG_AccessibilityLockedDoorsOnWay(goal, ats, models, 8);
++		CG_Printf("ETALEG from %.0f %.0f %.0f to %.0f %.0f %.0f reaches %d doors %d\n", cg.predictedPlayerState.origin[0],
++		          cg.predictedPlayerState.origin[1], cg.predictedPlayerState.origin[2], goal[0], goal[1], goal[2],
++		          CG_AccessibilityRouteReaches(goal), n);
++		for (k = 0; k < n; k++)
++		{
++			CG_Printf("ETALEG door *%d at %.0f %.0f %.0f lock %c\n", models[k], ats[k][0], ats[k][1], ats[k][2],
++			          CG_AccessibilityDoorLive(models[k]) ? CG_AccessibilityDoorLive(models[k]) : '-');
++		}
++		return;
++	}
+ 	/* "flood x y z": every square a player can get to from there, jumps
+ 	   and drops let in - for finding where two parts of a level come
+ 	   nearest each other. */
+diff --git a/SP/code/cgame/cg_accessibility_world.c b/SP/code/cgame/cg_accessibility_world.c
+index 9a5a6e4a..86379292 100644
+--- a/SP/code/cgame/cg_accessibility_world.c
++++ b/SP/code/cgame/cg_accessibility_world.c
+@@ -8783,6 +8783,57 @@ static void ETA_MarkerSetByO(const vec3_t point, const char *name)
+ 	Q_strncpyz(eta_oName, name, sizeof(eta_oName));
+ }
+ 
++/* The level's plan, made from its own map and script (eta_plans): its
++   next step - a place, a switch, a spot to walk over, a door soldiers
++   open - said and led to, before the trail's. At the Secret Weapons
++   Facility the trail alone, its steps the places the script watches,
++   knew nothing of the sliding door's button, the lopers whose deaths
++   unlock the office door, the office doorway that unlocks the next. */
++static qboolean ETA_PlanLead(const char *words, const vec3_t place)
++{
++	const playerState_t *ps = &cg.predictedPlayerState;
++	const char          *planKind, *planText;
++	vec3_t              step, toStep;
++	char                above[48];
++	int                 stepMeters;
++
++	if (!CG_AccessibilityPlanNext(step, &planKind, &planText) || Distance(place, ps->origin) <= 160.0f)
++	{
++		return qfalse;
++	}
++	VectorSubtract(step, ps->origin, toStep);
++	stepMeters = (int)(VectorLength(toStep) * ETA_QU_TO_METERS + 0.5f);
++	ETA_HudNarrator_HeightText(toStep[2] * ETA_QU_TO_METERS, above, sizeof(above));
++	ETA_Speech_Say(va("Your next objective%s%s, %d meters. Next, as the level goes: %s, %d %s, %s%s%s. %s",
++	                  words[0] ? ": " : "", words, (int)(Distance(place, ps->origin) * ETA_QU_TO_METERS + 0.5f),
++	                  planText, stepMeters < 1 ? 1 : stepMeters, stepMeters == 1 ? "meter" : "meters",
++	                  ETA_HudNarrator_RelativeDirection(AngleNormalize180(vectoyaw(toStep) - ps->viewangles[YAW])),
++	                  above[0] ? ", " : "", above,
++	                  !Q_stricmp(planKind, "press") ? "O leads to it, F presses it"
++	                  : !Q_stricmp(planKind, "spot") ? "O leads you over it"
++	                  : !Q_stricmp(planKind, "wait") ? "O leads there; wait by it, ready to fight"
++	                  : "O again turns you toward it"));
++	if (!Q_stricmp(planKind, "press"))
++	{
++		CG_AccessibilityChoose(step, "the switch that opens the door");
++		CG_AccessibilityChosenIsThing();
++	}
++	else if (!Q_stricmp(planKind, "spot"))
++	{
++		CG_AccessibilityChoose(step, "the spot that unlocks the door on the way");
++		CG_AccessibilityChosenIsThing();
++		CG_AccessibilityChosenWalkOnto();
++	}
++	else
++	{
++		/* Reached on it, on its own floor - not three metres off, from
++		   the crate beside the crane's, as the trail's steps were. */
++		ETA_MarkerSetByO(step, "the way on");
++		CG_AccessibilityMarkerWalkOnto(qtrue);
++	}
++	return qtrue;
++}
++
+ /*
+  * Dynamite first, for a thing to break whose breaking sets off a trap:
+  * the radar base's radar control, its room going up in flames that kill
+@@ -9126,6 +9177,7 @@ static void ETA_StepFrame(void)
+ 			trap_Cvar_Set("eta_stepsWalked", va("%s:%d", map, nearOrder - 1));
+ 		}
+ 	}
++	CG_AccessibilityPlanFrame();
+ }
+ 
+ /* The next step of the trail to the objective, where it is: qfalse with
+@@ -9599,6 +9651,12 @@ static void ETA_WayOutInner(void)
+ 			   taken away the invisible walls on the floor above, at a
+ 			   trigger far to the east. O led straight at the book, and
+ 			   round and round below it. */
++			/* The level's plan, made from its own map and script, before
++			   the trail. */
++			if (ETA_PlanLead(words, place))
++			{
++				return;
++			}
+ 			if (ETA_StepNext(objective, place, step)
+ 			    && ( Distance(place, ps->origin) > 640.0f || Distance(step, ps->origin) <= Distance(place, ps->origin) ))
+ 			{
+@@ -9721,6 +9779,13 @@ static void ETA_WayOutInner(void)
+ 				return;
+ 			}
+ 
++			/* The level's plan, made from its own map and script, before
++			   the trail. */
++			if (ETA_PlanLead(words, place))
++			{
++				return;
++			}
++
+ 			/* By the level's trail, a step at a time - unless the
+ 			   objective is nearer than the trail's next step: at the
+ 			   air base the last button was seven metres off, the trail
+diff --git a/SP/code/cgame/cg_local.h b/SP/code/cgame/cg_local.h
+index adc50e92..9974b595 100644
+--- a/SP/code/cgame/cg_local.h
++++ b/SP/code/cgame/cg_local.h
+@@ -2253,6 +2253,8 @@ void CG_AccessibilityMarkerReplan( void );
+ qboolean CG_AccessibilityMarkerJumpNow( void );
+ qboolean CG_AccessibilityMarkerJumpSmall( void );
+ qboolean CG_AccessibilityOnSmallFooting( void );
++void CG_AccessibilityPlanFrame( void );
++qboolean CG_AccessibilityPlanNext( vec3_t at, const char **kind, const char **text );
+ qboolean CG_AccessibilityMarkerJumpInfo( vec3_t edge, vec3_t landing );
+ qboolean CG_AccessibilityMarkerCrouchNow( void );
+ qboolean CG_AccessibilityMarkerLadderNext( void );
