@@ -1,0 +1,57 @@
+diff --git a/SP/code/cgame/cg_accessibility_route.c b/SP/code/cgame/cg_accessibility_route.c
+index 949bc01a..3de3607c 100644
+--- a/SP/code/cgame/cg_accessibility_route.c
++++ b/SP/code/cgame/cg_accessibility_route.c
+@@ -2329,6 +2329,52 @@ void CG_AccessibilityNavSweep_f(void)
+ 	trap_Argv(1, arg, sizeof(arg));
+ 	most = atoi(arg) > 0 ? atoi(arg) : 400;
+ 	CG_AccessibilityWorldReadNow();
++	/* "flood x y z": every square a player can get to from there, jumps
++	   and drops let in - for finding where two parts of a level come
++	   nearest each other. */
++	if (!Q_stricmp(arg, "flood"))
++	{
++		float         start[3], goal[3];
++		char          num[32];
++		int           k, n, began;
++		ETA_PathState state;
++
++		for (k = 0; k < 3; k++)
++		{
++			trap_Argv(2 + k, num, sizeof(num));
++			start[k] = (float)atof(num);
++		}
++		VectorSet(goal, start[0] + 99999.0f, start[1] + 99999.0f, start[2]);
++		ETA_RouteLockedDoors();
++		eta_route.jumps = qtrue;
++		{
++			vec3_t from;
++
++			VectorCopy(start, from);
++			ETA_RouteStartAt(from, start);
++		}
++		ETA_PathFinder_Begin(start, goal, ETA_ROUTE_CELL, ETA_ROUTE_CELL, qfalse);
++		began = trap_Milliseconds();
++		do
++		{
++			ETA_PathFinder_SetLeap(ETA_RouteLeap);
++			ETA_PathFinder_SetExtra(ETA_RouteEdgeExtra);
++			state = ETA_PathFinder_Step(64, ETA_RouteMove, NULL);
++		}
++		while (state == ETA_PATH_SEARCHING && trap_Milliseconds() - began < 20000);
++		n = ETA_PathFinder_NodeCount();
++		CG_Printf("ETAFLOOD begin %d state %d\n", n, state);
++		for (k = 0; k < n; k++)
++		{
++			float at[3];
++
++			ETA_PathFinder_Node(k, at);
++			CG_Printf("ETAFLOOD %.0f %.0f %.0f\n", at[0], at[1], at[2]);
++		}
++		CG_Printf("ETAFLOOD end\n");
++		ETA_RouteForget();
++		return;
++	}
+ 	/* "route x y z x y z": one search, its state and its points. */
+ 	if (!Q_stricmp(arg, "route"))
+ 	{

@@ -7046,3 +7046,12 @@ past the office, still has no way found past it.
 
 Rules worked out from the map's objects missed the Secret Weapons
 Facility's way on; what a player did is the route.
+
+## 0392 - Test tool: where a player can get to
+
+- **accessibilityNavSweep flood x y z** lists every square a player can
+  get to from a place, jumps and drops let in ("ETAFLOOD x y z"). Two
+  floods compared show where two parts of a level come nearest each
+  other. It showed that the Secret Weapons Facility's west part is
+  reached from the top of the crane's hanging crate in the store room,
+  not through the soldiers' double door.
