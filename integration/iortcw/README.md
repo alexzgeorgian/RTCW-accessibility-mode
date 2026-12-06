@@ -7069,3 +7069,19 @@ Facility's way on; what a player did is the route.
   across where the next square drops more than 40 units, not 100.
 - The door plan test tool (accessibilityDoorPlan) says each door's state
   now ("now:" open, shut or moving).
+
+## 0394 - The Secret Weapons Facility's way over the crane's crate, led
+
+- The crane's crate is a floor where it was last seen, or where the map
+  puts it, when out of sight: from the corridor above the store room it
+  was not among what the game sends, and the way up was not found.
+- A jump lands a little to one side of a square's middle when not in
+  it: the crate has its cable down the middle, with a body's width of
+  room each side.
+- Steps and jumps meet the movers that are floors, not only the map's
+  walls: a step from the crates went through the crane's crate and fell
+  to the floor beyond. A jump up is checked for locked doors and lift
+  cars along its height, as a leap across already was.
+- With no way to the objective, the level's trail comes first, before
+  any door's opener, and before a level's first objective too: O led
+  the test player to doors instead of up the crates.

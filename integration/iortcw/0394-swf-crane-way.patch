@@ -1,0 +1,401 @@
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index acc0047d..164a6293 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -9726,6 +9726,32 @@ static void ETA_FaceTheWayUnreachable(void)
+ 	   shows: across something that moves - the rocket base's hanging
+ 	   bridge, which the way-finder, knowing the map's stone and not its
+ 	   movers, does not see. Faced in a straight line, the marker kept. */
++	/* No way to the objective yet, and the level's own trail goes on
++	   from here, with a way to it: the trail, as the level is played,
++	   before any door's opener. At the Secret Weapons Facility the trail
++	   goes up the store room's crates, onto the crane's crate and over to
++	   the walkway; O sent the test player round to a spot that unlocks a
++	   door for the trapdoors' switch instead, back and forth. */
++	if (!Q_stricmp(what, "your next objective") || !Q_stricmp(what, "the way out"))
++	{
++		const playerState_t *ps = &cg.predictedPlayerState;
++		vec3_t              step, flat;
++		int                 meters;
++
++		if (CG_AccessibilityLevelStepNext(step) && CG_AccessibilityRouteReaches(step) == 1)
++		{
++			VectorSubtract(step, ps->origin, flat);
++			flat[2] = 0.0f;
++			meters  = (int)(VectorLength(flat) * ETA_QU_TO_METERS + 0.5f);
++			CG_AccessibilityChoose(step, "the way on");
++			CG_AccessibilityWayOut();
++			ETA_NoWaySay(va("No way to %s from here yet. The way goes on as the level leads: %d %s, %s. O leads there",
++			                what, meters < 1 ? 1 : meters, meters == 1 ? "meter" : "meters",
++			                ETA_HudNarrator_RelativeDirection(CG_AccessibilityLeftOfView(step))));
++			return;
++		}
++	}
++
+ 	/* A locked door all that is between: what the level's script says
+ 	   opens it, and that one thing done - never wandered round instead. */
+ 	if (( Q_stricmpn(what, "the switch that", 15) || !Q_stricmp(what, "the switch that shuts the trapdoors") )
+diff --git a/SP/code/cgame/cg_accessibility_route.c b/SP/code/cgame/cg_accessibility_route.c
+index 6e87bf1b..1a2723df 100644
+--- a/SP/code/cgame/cg_accessibility_route.c
++++ b/SP/code/cgame/cg_accessibility_route.c
+@@ -370,6 +370,96 @@ static void ETA_RouteFloorsNow(void)
+ 		eta_routeFloors[eta_routeFloorCount].reach = RadiusFromBounds(mins, maxs) + 32.0f;
+ 		eta_routeFloorCount++;
+ 	}
++
++	/* Out of sight: the game sends only what the player could see, and
++	   from the corridor above the Secret Weapons Facility's store room
++	   the crane's crate was not among it - the way up to the walkway
++	   unfound, and O sent the tester to wait for soldiers who never come.
++	   A solid script mover not in sight now is where it was last seen,
++	   still, or where the map puts it if never seen. */
++	for (n = 0; n < 256 && eta_routeFloorCount < ETA_ROUTE_FLOORS_MAX; n++)
++	{
++		vec3_t    at, angles;
++		int       model, k;
++		qboolean  opens, skip = qfalse;
++
++		if (!CG_AccessibilityScriptMoverFloor(n, &model, at) || model <= 0 || model >= cgs.numInlineModels
++		    || !cgs.inlineDrawModel[model])
++		{
++			continue;
++		}
++		for (k = 0; cg.snap && k < cg.snap->numEntities && !skip; k++)
++		{
++			skip = (qboolean)( cg.snap->entities[k].modelindex == model && cg.snap->entities[k].eType == ET_MOVER );
++		}
++		if (skip)
++		{
++			continue;
++		}
++		trap_R_ModelBounds(cgs.inlineDrawModel[model], mins, maxs);
++		if (maxs[0] - mins[0] < 48.0f || maxs[1] - mins[1] < 48.0f
++		    || ( maxs[2] - mins[2] > 24.0f && CG_AccessibilityDoorModel(model, &opens) ))
++		{
++			continue;
++		}
++		VectorClear(angles);
++		for (k = 0; k < MAX_GENTITIES && !skip; k++)
++		{
++			const centity_t *cent = &cg_entities[k];
++
++			if (cent->currentState.eType != ET_MOVER || cent->currentState.modelindex != model)
++			{
++				continue;
++			}
++			if (!ETA_RouteAtRest(&cent->currentState.pos) || !ETA_RouteAtRest(&cent->currentState.apos))
++			{
++				skip = qtrue;
++				break;
++			}
++			BG_EvaluateTrajectory(&cent->currentState.pos, cg.time, at);
++			BG_EvaluateTrajectory(&cent->currentState.apos, cg.time, angles);
++			break;
++		}
++		if (skip)
++		{
++			continue;
++		}
++		eta_routeFloors[eta_routeFloorCount].clip = trap_CM_InlineModel(model);
++		VectorCopy(at, eta_routeFloors[eta_routeFloorCount].origin);
++		VectorCopy(angles, eta_routeFloors[eta_routeFloorCount].angles);
++		eta_routeFloors[eta_routeFloorCount].reach = RadiusFromBounds(mins, maxs) + 32.0f;
++		eta_routeFloorCount++;
++	}
++}
++
++/* Across or up, into the map's walls or one of the movers above: the
++   crane's crate at the Secret Weapons Facility stood in the way of a
++   step from the crates beside it, unseen - the step went through it and
++   fell to the floor beyond, and the jump up onto it was never tried. */
++static void ETA_RouteBoxTrace(trace_t *trace, const float start[3], const float end[3], const vec3_t mins, const vec3_t maxs)
++{
++	trace_t mover;
++	int     i;
++
++	trap_CM_BoxTrace(trace, start, end, mins, maxs, 0, MASK_PLAYERSOLID);
++	for (i = 0; i < eta_routeFloorCount && !trace->startsolid; i++)
++	{
++		const float *at = eta_routeFloors[i].origin;
++		float        r  = eta_routeFloors[i].reach;
++
++		if (MIN(start[0], end[0]) > at[0] + r || MAX(start[0], end[0]) < at[0] - r
++		    || MIN(start[1], end[1]) > at[1] + r || MAX(start[1], end[1]) < at[1] - r
++		    || MIN(start[2], end[2]) > at[2] + r || MAX(start[2], end[2]) < at[2] - r)
++		{
++			continue;
++		}
++		trap_CM_TransformedBoxTrace(&mover, start, end, mins, maxs, eta_routeFloors[i].clip, MASK_PLAYERSOLID,
++		                            eta_routeFloors[i].origin, eta_routeFloors[i].angles);
++		if (mover.startsolid || mover.fraction < trace->fraction)
++		{
++			*trace = mover;
++		}
++	}
+ }
+ 
+ /* Down onto a floor: the map's, or one of the flat movers above. */
+@@ -425,7 +515,7 @@ static int ETA_RouteMoveExact(void *context, const float from[3], float to[3])
+ 	VectorCopy(from, start);
+ 	VectorSet(end, to[0], to[1], from[2]);
+ 
+-	trap_CM_BoxTrace(&trace, start, end, mins, maxs, 0, MASK_PLAYERSOLID);
++	ETA_RouteBoxTrace(&trace, start, end, mins, maxs);
+ 
+ 	if (trace.startsolid || trace.fraction < 1.0f)
+ 	{
+@@ -450,7 +540,7 @@ static int ETA_RouteMoveExact(void *context, const float from[3], float to[3])
+ 			VectorCopy(from, start);
+ 			VectorCopy(from, end);
+ 			end[2] += lift;
+-			trap_CM_BoxTrace(&trace, start, end, mins, maxs, 0, MASK_PLAYERSOLID);
++			ETA_RouteBoxTrace(&trace, start, end, mins, maxs);
+ 
+ 			if (trace.startsolid || trace.fraction < 1.0f)
+ 			{
+@@ -459,7 +549,7 @@ static int ETA_RouteMoveExact(void *context, const float from[3], float to[3])
+ 
+ 			VectorCopy(end, start);
+ 			VectorSet(end, to[0], to[1], from[2] + lift);
+-			trap_CM_BoxTrace(&trace, start, end, mins, maxs, 0, MASK_PLAYERSOLID);
++			ETA_RouteBoxTrace(&trace, start, end, mins, maxs);
+ 
+ 			if (!trace.startsolid && trace.fraction >= 1.0f)
+ 			{
+@@ -942,7 +1032,23 @@ static int ETA_RouteMove(void *context, const float from[3], float to[3])
+ 		}
+ 
+ 		kind = ETA_RouteMoveExact(context, from, tried);
+-		if (kind != ETA_PATH_NONE && ETA_RouteThroughLocked(from, tried))
++		/* A jump up looked at along the jump's height, not the feet's,
++		   as a leap is: the jump onto the crane's crate at the Secret
++		   Weapons Facility crossed the crate's side at the feet, and was
++		   refused as walking into it. */
++		if (kind == ETA_PATH_JUMP && tried[2] > from[2] + 18.0f)
++		{
++			float fromUp[3], toUp[3];
++
++			VectorCopy(from, fromUp);
++			VectorCopy(tried, toUp);
++			fromUp[2] = toUp[2] = MAX(from[2], tried[2]) + 18.0f;
++			if (ETA_RouteThroughLocked(fromUp, toUp))
++			{
++				continue;
++			}
++		}
++		else if (kind != ETA_PATH_NONE && ETA_RouteThroughLocked(from, tried))
+ 		{
+ 			continue;
+ 		}
+@@ -1642,64 +1748,76 @@ static int ETA_RouteLeap(void *context, const float from[3], float to[3])
+ 	   than the edge - or, failing that, the jump's full height with the
+ 	   game's step up at its top, onto something up to about 1.4 metres
+ 	   higher: the crate hanging from the Secret Weapons Facility's crane,
+-	   half a metre above the crates beside it. */
++	   half a metre above the crates beside it.
++	   And landing a little to one side of the square's middle, if not
++	   in it: the crane's crate has its cable down the middle, a body's
++	   width of room each side of it, and whether a square fell there
++	   was down to where the search began - O found the way up from one
++	   place in the store room and not from a step beside it. */
+ 	{
+ 		static const float rises[2]  = { ETA_ROUTE_LEAP_RISE, ETA_ROUTE_LEAP_RISE + 18.0f };
+ 		static const float aboves[2] = { 8.0f, 56.0f };
+-		int                r;
++		static const float nudges[5][2] = { { 0.0f, 0.0f }, { 10.0f, 0.0f }, { -10.0f, 0.0f }, { 0.0f, 10.0f }, { 0.0f, -10.0f } };
++		int                r, nu;
+ 		qboolean           landed = qfalse;
+ 
+-		for (r = 0; r < 2 && !landed; r++)
++		for (nu = 0; nu < 5 && !landed; nu++)
+ 		{
+-			VectorCopy(from, start);
+-			VectorCopy(from, end);
+-			end[2] += rises[r];
+-			trap_CM_BoxTrace(&trace, start, end, mins, maxs, 0, MASK_PLAYERSOLID);
+-			if (trace.startsolid || trace.fraction < 1.0f)
+-			{
+-				continue;
+-			}
+-			VectorCopy(end, start);
+-			VectorSet(end, to[0], to[1], start[2]);
+-			trap_CM_BoxTrace(&trace, start, end, mins, maxs, 0, MASK_PLAYERSOLID);
+-			if (trace.startsolid || trace.fraction < 1.0f)
++			for (r = 0; r < 2 && !landed; r++)
+ 			{
+-				continue;
+-			}
++				float spot[3];
+ 
+-			/* Floor to land on, no lower than a little below the edge. */
+-			VectorCopy(end, start);
+-			VectorCopy(end, down);
+-			down[2] = from[2] - 48.0f;
+-			ETA_RouteFloorTrace(&trace, start, down, footMins, footMaxs);
+-			if (trace.startsolid || trace.allsolid || trace.fraction >= 1.0f || trace.plane.normal[2] < 0.7f
+-			    || trace.endpos[2] > from[2] + aboves[r])
+-			{
+-				continue;
++				VectorCopy(from, start);
++				VectorCopy(from, end);
++				end[2] += rises[r];
++				ETA_RouteBoxTrace(&trace, start, end, mins, maxs);
++				if (trace.startsolid || trace.fraction < 1.0f)
++				{
++					continue;
++				}
++				VectorCopy(end, start);
++				VectorSet(end, to[0] + nudges[nu][0], to[1] + nudges[nu][1], start[2]);
++				ETA_RouteBoxTrace(&trace, start, end, mins, maxs);
++				if (trace.startsolid || trace.fraction < 1.0f)
++				{
++					continue;
++				}
++
++				/* Floor to land on, no lower than a little below the edge. */
++				VectorCopy(end, start);
++				VectorCopy(end, down);
++				down[2] = from[2] - 48.0f;
++				ETA_RouteFloorTrace(&trace, start, down, footMins, footMaxs);
++				if (trace.startsolid || trace.allsolid || trace.fraction >= 1.0f || trace.plane.normal[2] < 0.7f
++				    || trace.endpos[2] > from[2] + aboves[r])
++				{
++					continue;
++				}
++				if (CG_PointContents(trace.endpos, -1) & (CONTENTS_LAVA | CONTENTS_SLIME))
++				{
++					continue;
++				}
++
++				/* Room to stand there. */
++				VectorSet(spot, end[0], end[1], trace.endpos[2]);
++				{
++					float room[3];
++
++					VectorCopy(spot, room);
++					if (!ETA_RouteRoom(spot, room, 0.0f, ETA_ROUTE_BODY_TOP))
++					{
++						continue;
++					}
++				}
++				VectorCopy(spot, to);
++				landed = qtrue;
+ 			}
+-			landed = qtrue;
+ 		}
+ 		if (!landed)
+ 		{
+ 			return ETA_PATH_NONE;
+ 		}
+ 	}
+-	if (CG_PointContents(trace.endpos, -1) & (CONTENTS_LAVA | CONTENTS_SLIME))
+-	{
+-		return ETA_PATH_NONE;
+-	}
+-	to[2] = trace.endpos[2];
+-
+-	/* Room to stand there. */
+-	{
+-		float landed[3];
+-
+-		VectorCopy(to, landed);
+-		if (!ETA_RouteRoom(to, landed, 0.0f, ETA_ROUTE_BODY_TOP))
+-		{
+-			return ETA_PATH_NONE;
+-		}
+-	}
+ 	return ETA_PATH_JUMP;
+ }
+ 
+diff --git a/SP/code/cgame/cg_accessibility_world.c b/SP/code/cgame/cg_accessibility_world.c
+index 8fc58220..14a2d188 100644
+--- a/SP/code/cgame/cg_accessibility_world.c
++++ b/SP/code/cgame/cg_accessibility_world.c
+@@ -6008,8 +6008,22 @@ static struct
+ 	char   scriptname[48];
+ 	int    model;
+ 	vec3_t origin;    /* where the map puts it */
++	int    solid;     /* "SOLID": stood on, walked into */
+ } eta_scriptMovers[ETA_MAX_SCRIPT_MOVERS];
+ static int eta_scriptMoverCount;
++
++/* The level's solid script movers, each with where the map puts it: for
++   the way-finder's floors, those out of sight too. */
++qboolean CG_AccessibilityScriptMoverFloor(int i, int *model, vec3_t origin)
++{
++	if (i < 0 || i >= eta_scriptMoverCount || !eta_scriptMovers[i].solid)
++	{
++		return qfalse;
++	}
++	*model = eta_scriptMovers[i].model;
++	VectorCopy(eta_scriptMovers[i].origin, origin);
++	return qtrue;
++}
+ static qboolean eta_scriptDoor[MAX_MODELS];   /* a script mover opened as a door */
+ static int      eta_scriptDoorUser[MAX_MODELS]; /* the invisible trigger F uses to open it */
+ 
+@@ -7448,6 +7462,7 @@ static void ETA_ReadMapEntities(void)
+ 		{
+ 			Q_strncpyz(eta_scriptMovers[eta_scriptMoverCount].scriptname, scriptname, sizeof(eta_scriptMovers[0].scriptname));
+ 			eta_scriptMovers[eta_scriptMoverCount].model = atoi(model + 1);
++			eta_scriptMovers[eta_scriptMoverCount].solid = ( atoi(spawnflags) & 2 ) != 0;
+ 			VectorClear(eta_scriptMovers[eta_scriptMoverCount].origin);
+ 			if (origin[0])
+ 			{
+@@ -9073,6 +9088,10 @@ static void ETA_StepFrame(void)
+    shooting its panel and the second objective is a doorway the script
+    watches: the trail goes, from the start, up to the numbered step
+    nearest the objective, and on from there as before. */
++/* Set while asked for with no way to the objective: the trail before
++   the first objective too. */
++static qboolean eta_stepNoWay;
++
+ static qboolean ETA_StepNext(int objective, const vec3_t place, vec3_t out)
+ {
+ 	int      i, target = -1, floor = eta_stepPassedMax, next = -1;
+@@ -9146,9 +9165,14 @@ static qboolean ETA_StepNext(int objective, const vec3_t place, vec3_t out)
+ 		}
+ 		best = 0.0f;
+ 	}
+-	if (floor < 0 && !scripted)
++	/* None before the first objective: the start is led as it was - but
++	   where there is no way to it, the trail: the Secret Weapons
++	   Facility's first objective, the U-boat pen, is past the store
++	   room's crates, the crane's crate and the walkway, and with no
++	   trail O sent the tester round to doors instead. */
++	if (floor < 0 && !scripted && !eta_stepNoWay)
+ 	{
+-		return qfalse;   /* none before the first objective: the start is led as it was */
++		return qfalse;
+ 	}
+ 	if (target < 0 || eta_stepGaveUp == objective)
+ 	{
+@@ -9198,7 +9222,14 @@ qboolean CG_AccessibilityLevelStepNext(vec3_t step)
+ 	{
+ 		return qfalse;
+ 	}
+-	return ETA_StepNext(objective, place, step);
++	{
++		qboolean got;
++
++		eta_stepNoWay = qtrue;
++		got           = ETA_StepNext(objective, place, step);
++		eta_stepNoWay = qfalse;
++		return got;
++	}
+ }
+ 
+ /* A step reached only by something the script moves into place, which
+diff --git a/SP/code/cgame/cg_local.h b/SP/code/cgame/cg_local.h
+index fc0c6bf4..7d858c65 100644
+--- a/SP/code/cgame/cg_local.h
++++ b/SP/code/cgame/cg_local.h
+@@ -2458,6 +2458,7 @@ void CG_AccessibilityFooting( int footstep );
+ void CG_AccessibilityStuckFrame( playerState_t *ps, playerState_t *ops );
+ qboolean CG_AccessibilityObjectName( const entityState_t *es, char *out, size_t outSize );
+ qboolean CG_AccessibilityDoorModel( int modelindex, qboolean *opens );
++qboolean CG_AccessibilityScriptMoverFloor( int i, int *model, vec3_t origin );
+ float CG_AccessibilityLeftOfView( const vec3_t point );
+ int CG_AccessibilityLadderCount( void );
+ qboolean CG_AccessibilityMapLadder( int index, vec3_t mins, vec3_t maxs );
