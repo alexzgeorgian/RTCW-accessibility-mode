@@ -1,0 +1,151 @@
+diff --git a/SP/code/cgame/cg_accessibility_route.c b/SP/code/cgame/cg_accessibility_route.c
+index 3de3607c..6e87bf1b 100644
+--- a/SP/code/cgame/cg_accessibility_route.c
++++ b/SP/code/cgame/cg_accessibility_route.c
+@@ -346,9 +346,18 @@ static void ETA_RouteFloorsNow(void)
+ 			continue;
+ 		}
+ 		trap_R_ModelBounds(cgs.inlineDrawModel[es->modelindex], mins, maxs);
+-		if (!breakable && ( maxs[2] - mins[2] > 24.0f || maxs[0] - mins[0] < 48.0f || maxs[1] - mins[1] < 48.0f ))
++		/* Flat ones - a lift's floor - and taller ones that are no door: the
++		   Secret Weapons Facility's crate hanging from its crane, the way
++		   up from the store room's crates to the walkway, its outline
++		   running up the cable to the ceiling. Stood on by its own shape. */
+ 		{
+-			continue;
++			qboolean opens;
++
++			if (!breakable && ( maxs[0] - mins[0] < 48.0f || maxs[1] - mins[1] < 48.0f
++			                    || ( maxs[2] - mins[2] > 24.0f && CG_AccessibilityDoorModel(es->modelindex, &opens) ) ))
++			{
++				continue;
++			}
+ 		}
+ 		/* Big enough to stand on: a body's width each way. */
+ 		if (breakable && ( maxs[0] - mins[0] < 24.0f || maxs[1] - mins[1] < 24.0f ))
+@@ -1611,38 +1620,69 @@ static int ETA_RouteLeap(void *context, const float from[3], float to[3])
+ 				gap = qtrue;
+ 			}
+ 		}
+-		if (!gap || ETA_RouteThroughLocked(from, to))
++		/* Nor through a door locked shut - looked at along the jump's
++		   height, not the feet's: the jump onto the crane's crate at the
++		   Secret Weapons Facility crossed the crate's side at the feet's
++		   height, and was refused. */
+ 		{
+-			return ETA_PATH_NONE;
++			float fromUp[3], toUp[3];
++
++			VectorCopy(from, fromUp);
++			VectorCopy(to, toUp);
++			fromUp[2] += ETA_ROUTE_LEAP_RISE + 18.0f;
++			toUp[2]   += ETA_ROUTE_LEAP_RISE + 18.0f;
++			if (!gap || ETA_RouteThroughLocked(fromUp, toUp))
++			{
++				return ETA_PATH_NONE;
++			}
+ 		}
+ 	}
+ 
+-	/* Up as a jump goes, and across at that height. */
+-	VectorCopy(from, start);
+-	VectorCopy(from, end);
+-	end[2] += ETA_ROUTE_LEAP_RISE;
+-	trap_CM_BoxTrace(&trace, start, end, mins, maxs, 0, MASK_PLAYERSOLID);
+-	if (trace.startsolid || trace.fraction < 1.0f)
+-	{
+-		return ETA_PATH_NONE;
+-	}
+-	VectorCopy(end, start);
+-	VectorSet(end, to[0], to[1], start[2]);
+-	trap_CM_BoxTrace(&trace, start, end, mins, maxs, 0, MASK_PLAYERSOLID);
+-	if (trace.startsolid || trace.fraction < 1.0f)
++	/* Up as a jump goes, and across at that height; landing no higher
++	   than the edge - or, failing that, the jump's full height with the
++	   game's step up at its top, onto something up to about 1.4 metres
++	   higher: the crate hanging from the Secret Weapons Facility's crane,
++	   half a metre above the crates beside it. */
+ 	{
+-		return ETA_PATH_NONE;
+-	}
++		static const float rises[2]  = { ETA_ROUTE_LEAP_RISE, ETA_ROUTE_LEAP_RISE + 18.0f };
++		static const float aboves[2] = { 8.0f, 56.0f };
++		int                r;
++		qboolean           landed = qfalse;
+ 
+-	/* Floor to land on, no lower than a little below the edge. */
+-	VectorCopy(end, start);
+-	VectorCopy(end, down);
+-	down[2] = from[2] - 48.0f;
+-	ETA_RouteFloorTrace(&trace, start, down, footMins, footMaxs);
+-	if (trace.startsolid || trace.allsolid || trace.fraction >= 1.0f || trace.plane.normal[2] < 0.7f
+-	    || trace.endpos[2] > from[2] + 8.0f)
+-	{
+-		return ETA_PATH_NONE;
++		for (r = 0; r < 2 && !landed; r++)
++		{
++			VectorCopy(from, start);
++			VectorCopy(from, end);
++			end[2] += rises[r];
++			trap_CM_BoxTrace(&trace, start, end, mins, maxs, 0, MASK_PLAYERSOLID);
++			if (trace.startsolid || trace.fraction < 1.0f)
++			{
++				continue;
++			}
++			VectorCopy(end, start);
++			VectorSet(end, to[0], to[1], start[2]);
++			trap_CM_BoxTrace(&trace, start, end, mins, maxs, 0, MASK_PLAYERSOLID);
++			if (trace.startsolid || trace.fraction < 1.0f)
++			{
++				continue;
++			}
++
++			/* Floor to land on, no lower than a little below the edge. */
++			VectorCopy(end, start);
++			VectorCopy(end, down);
++			down[2] = from[2] - 48.0f;
++			ETA_RouteFloorTrace(&trace, start, down, footMins, footMaxs);
++			if (trace.startsolid || trace.allsolid || trace.fraction >= 1.0f || trace.plane.normal[2] < 0.7f
++			    || trace.endpos[2] > from[2] + aboves[r])
++			{
++				continue;
++			}
++			landed = qtrue;
++		}
++		if (!landed)
++		{
++			return ETA_PATH_NONE;
++		}
+ 	}
+ 	if (CG_PointContents(trace.endpos, -1) & (CONTENTS_LAVA | CONTENTS_SLIME))
+ 	{
+diff --git a/SP/code/cgame/cg_accessibility_unlock.c b/SP/code/cgame/cg_accessibility_unlock.c
+index 5b97bbf7..b2a699fc 100644
+--- a/SP/code/cgame/cg_accessibility_unlock.c
++++ b/SP/code/cgame/cg_accessibility_unlock.c
+@@ -264,7 +264,16 @@ qboolean CG_AccessibilityInsideSolidMover(const vec3_t point)
+ 		if (point[0] > mins[0] && point[0] < maxs[0] && point[1] > mins[1] && point[1] < maxs[1]
+ 		    && point[2] > mins[2] && point[2] < maxs[2])
+ 		{
+-			return qtrue;
++			/* In its outline: in its actual brushes too? The Secret
++			   Weapons Facility's crane crate's outline runs up its cable
++			   to the ceiling, and the step on top of the crate - the way
++			   up to the walkway - was taken for inside it and passed by.
++			   The tester stood on the crates below, the way on unsaid. */
++			if (trap_CM_TransformedPointContents(point, trap_CM_InlineModel(r->model), r->at, vec3_origin)
++			    & ( CONTENTS_SOLID | CONTENTS_PLAYERCLIP ))
++			{
++				return qtrue;
++			}
+ 		}
+ 	}
+ 	return qfalse;
+@@ -1730,6 +1739,7 @@ void CG_AccessibilityDoorPlan_f(void)
+ 			Q_strcat(line, sizeof(line), va(" pair:*%d%s", CG_AccessibilityDoorPartner(r->model),
+ 			                                CG_AccessibilityDoorHalfOpens(r->model) ? "(F)" : ""));
+ 		}
++		Q_strcat(line, sizeof(line), va(" now:%c", CG_AccessibilityDoorLive(r->model) ? CG_AccessibilityDoorLive(r->model) : '-'));
+ 		CG_Printf("ETAPLAN *%d %s %c%s\n", r->model, r->targetname[0] ? r->targetname : "-", r->lock ? 'L' : 'S',
+ 		          line[0] ? line : " UNKNOWN");
+ 	}

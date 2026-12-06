@@ -7055,3 +7055,17 @@ Facility's way on; what a player did is the route.
   other. It showed that the Secret Weapons Facility's west part is
   reached from the top of the crane's hanging crate in the store room,
   not through the soldiers' double door.
+
+## 0393 - The climb onto the crane's crate at the Secret Weapons Facility
+
+- O now leads the real way to the facility's west part: up the store
+  room's crates, a jump onto the crate hanging from the crane, and a
+  jump across to the walkway. The route search had missed it: the crane
+  crate was not taken as a floor (its outline runs up its cable), standing
+  on it was taken as inside it, the jump onto it was refused as through a
+  locked door at feet height, and a jump could not land higher than where
+  it started. A jump may now land up to about 1.4 metres higher.
+- The way-finder (src/accessibility/navigation) now looks for a jump
+  across where the next square drops more than 40 units, not 100.
+- The door plan test tool (accessibilityDoorPlan) says each door's state
+  now ("now:" open, shut or moving).
