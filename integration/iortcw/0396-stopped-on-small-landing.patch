@@ -1,0 +1,59 @@
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index 8ade10d5..859bbb5a 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -7048,6 +7048,7 @@ static struct
+ 	qboolean backing;         /* stepped back for a run-up: W let go of, the back key held */
+ 	int      backAt;
+ 	int      forwardKey;      /* the player's own W, pressed again after the run-up's step back */
++	qboolean small;           /* from or onto something small */
+ } eta_wayJump;
+ 
+ static void ETA_WayJumpSprint(qboolean down)
+@@ -7142,7 +7143,20 @@ static qboolean ETA_WayJumpFrame(void)
+ 			ETA_HudNarrator_HoldPassive(cg.time);
+ 			if (fabsf(toLanding[2] + 24.0f) < 40.0f || ps->origin[2] - 24.0f > eta_wayJump.edge[2] + 8.0f)
+ 			{
+-				ETA_Speech_Say("Landed");
++				/* On something small: the walk stopped there, so W held on
++				   does not take the player off its far side - at the
++				   Secret Weapons Facility, a crate a metre wide, and the
++				   test player walked off it after each jump. W again goes
++				   on, to the next jump, turned to it first. */
++				if (eta_wayJump.small)
++				{
++					trap_SendConsoleCommand("-forward\n-back\n-moveleft\n-moveright\n");
++					ETA_Speech_Say("Landed, and stopped on it. W again goes on");
++				}
++				else
++				{
++					ETA_Speech_Say("Landed");
++				}
+ 				ETA_WayJumpReset();
+ 			}
+ 			else if (fabsf(toEdge[2] + 24.0f) < 24.0f)
+@@ -7159,6 +7173,16 @@ static qboolean ETA_WayJumpFrame(void)
+ 		return qfalse;
+ 	}
+ 
++	/* Lined up, and off the ground going up: the player's own jump,
++	   space pressed themselves - its landing told, and on something
++	   small stopped on, as for the way's own. */
++	if (eta_wayJump.lined && !onGround && ps->velocity[2] > 100.0f)
++	{
++		eta_wayJump.jumped   = qtrue;
++		eta_wayJump.airborne = qtrue;
++		eta_wayJump.jumpedAt = cg.time;
++		return qtrue;
++	}
+ 	if (!CG_AccessibilityMarkerJumpInfo(edge, landing) || !onGround)
+ 	{
+ 		if (eta_wayJump.lined && !onGround)
+@@ -7193,6 +7217,7 @@ static qboolean ETA_WayJumpFrame(void)
+ 		VectorCopy(edge, eta_wayJump.edge);
+ 		VectorCopy(landing, eta_wayJump.landing);
+ 		eta_wayJump.lined = qtrue;
++		eta_wayJump.small = CG_AccessibilityMarkerJumpSmall();
+ 		ETA_WayJumpFaceLanding(qtrue);
+ 	}
+ 	/* Long, or up: sprinted at. */

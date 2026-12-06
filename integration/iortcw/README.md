@@ -7097,3 +7097,11 @@ Facility's way on; what a player did is the route.
   for a run-up and no sprint: on a crate a metre wide the step back went
   off its far side. Up onto the next crate the jump is taken standing at
   its side; across a gap, walking at it.
+
+## 0396 - Landed on something small, the walk stopped there
+
+- After each jump up the store room's crates at the Secret Weapons
+  Facility the test player, W held as told, walked on off the far side
+  of a crate a metre wide. Landed from or onto something small - the
+  way's jump, or the player's own - the walk is let go of there:
+  "Landed, and stopped on it. W again goes on".
