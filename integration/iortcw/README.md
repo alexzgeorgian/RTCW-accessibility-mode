@@ -7105,3 +7105,16 @@ Facility's way on; what a player did is the route.
   of a crate a metre wide. Landed from or onto something small - the
   way's jump, or the player's own - the walk is let go of there:
   "Landed, and stopped on it. W again goes on".
+
+## 0397 - Crates are no stairs, a shutter is a window, a switch door leads to its switch
+
+- A way up or down with a step higher than the game walks up is "Jump
+  up" or "Drop down", not stairs: at the Secret Weapons Facility the
+  store room's crates were "stairs down to a room" on X's list.
+- A way goes through a door only where the door itself stands: a shutter
+  raised open beside the walkway made walking the walkway "a door that
+  opens with a switch, 5 metres ahead".
+- A door whose bottom stands well above the floor on both sides is
+  "window with a shutter, 1 meter up the wall, no way through".
+- A new way through a door that opens with a switch says where its
+  switch is, and O leads to the switch.

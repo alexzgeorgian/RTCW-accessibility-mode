@@ -1,0 +1,219 @@
+diff --git a/SP/code/cgame/cg_accessibility_areas.c b/SP/code/cgame/cg_accessibility_areas.c
+index 975be198..9c6b09fc 100644
+--- a/SP/code/cgame/cg_accessibility_areas.c
++++ b/SP/code/cgame/cg_accessibility_areas.c
+@@ -1796,6 +1796,36 @@ static void ETA_AreaStairsEnd(const vec3_t feature, const vec3_t lead, vec3_t ou
+ 	out[2] += 24.0f;
+ }
+ 
++/* A "door" whose bottom stands well above the floor each side of it is
++   a window with a shutter, not a way through: at the Secret Weapons
++   Facility a shutter over a window in the office's wall, a metre up, was
++   "a door to a new area". How high its sill is, in units, when so. */
++static float ETA_AreaExitWindow(const eta_areaExit_t *exit)
++{
++	vec3_t  mins, maxs, down;
++	trace_t trace;
++	float   sill = 1.0e9f;
++	int     s;
++
++	if (exit->model <= 0 || exit->model >= MAX_MODELS || !cgs.inlineDrawModel[exit->model])
++	{
++		return 0.0f;
++	}
++	trap_R_ModelBounds(cgs.inlineDrawModel[exit->model], mins, maxs);
++	for (s = 0; s < 2; s++)
++	{
++		VectorCopy(exit->side[s], down);
++		down[2] -= 256.0f;
++		CG_Trace(&trace, exit->side[s], NULL, NULL, down, cg.predictedPlayerState.clientNum, MASK_PLAYERSOLID);
++		if (trace.startsolid || trace.fraction >= 1.0f)
++		{
++			return 0.0f;
++		}
++		sill = MIN(sill, mins[2] - trace.endpos[2]);
++	}
++	return sill > 32.0f ? sill : 0.0f;
++}
++
+ /* Stairs from where the player is: which way they go from the end the
+    player is nearer, how far, and what is at the other end - "stairs up,
+    4 meters up, to a corridor, north to south, in area 3". Both ends of a
+@@ -2344,6 +2374,45 @@ void CG_AccessibilityAreaExits(void)
+ 		meters = (int)(VectorLength(delta) * ETA_QU_TO_METERS + 0.5f);
+ 		meters = meters < 1 ? 1 : meters;
+ 		ETA_HudNarrator_HeightText(delta[2] * ETA_QU_TO_METERS, height, sizeof(height));
++		/* A door that opens with a switch: to the switch, said where it
++		   is - not to the door, where there is nothing to do. */
++		if (!Q_stricmp(word, "Door that opens with a switch"))
++		{
++			int    k, best = -1;
++			float  bestFar = 160.0f;
++			vec3_t opener, toSwitch;
++
++			for (k = 0; k < eta_areas.exitCount; k++)
++			{
++				float d = Distance(eta_areas.exits[k].middle, at);
++
++				if (eta_areas.exits[k].model > 0 && d < bestFar)
++				{
++					best    = k;
++					bestFar = d;
++				}
++			}
++			if (best >= 0 && CG_AccessibilityDoorOpener(eta_areas.exits[best].model, eta_areas.exits[best].middle, opener))
++			{
++				char switchHeight[48];
++				int  switchMeters;
++
++				VectorSubtract(opener, ps->origin, toSwitch);
++				switchMeters = (int)(VectorLength(toSwitch) * ETA_QU_TO_METERS + 0.5f);
++				switchMeters = switchMeters < 1 ? 1 : switchMeters;
++				ETA_HudNarrator_HeightText(toSwitch[2] * ETA_QU_TO_METERS, switchHeight, sizeof(switchHeight));
++				ETA_Speech_Say(va("%d of %d, new %s, %s, %d %s%s%s. Its switch, %s, %d %s%s%s. O leads to the switch",
++				                  eta_areas.listPos + 1, eta_areas.listCount, text,
++				                  ETA_HudNarrator_RelativeDirection(CG_AccessibilityLeftOfView(at)), meters,
++				                  meters == 1 ? "meter" : "meters", height[0] ? ", " : "", height,
++				                  ETA_HudNarrator_RelativeDirection(CG_AccessibilityLeftOfView(opener)), switchMeters,
++				                  switchMeters == 1 ? "meter" : "meters", switchHeight[0] ? ", " : "", switchHeight));
++				ETA_Speech_EndReport();
++				CG_AccessibilityChoose(opener, "the switch that opens the door");
++				CG_AccessibilityChosenIsThing();
++				return;
++			}
++		}
+ 		ETA_Speech_Say(va("%d of %d, new %s, %s, %d %s%s%s. O leads there", eta_areas.listPos + 1, eta_areas.listCount,
+ 		                  text, ETA_HudNarrator_RelativeDirection(CG_AccessibilityLeftOfView(at)), meters,
+ 		                  meters == 1 ? "meter" : "meters", height[0] ? ", " : "", height));
+@@ -2363,7 +2432,14 @@ void CG_AccessibilityAreaExits(void)
+ 		wayOutArea = ETA_AreaOf(wayOut);
+ 	}
+ 
+-	if (eta_areas.number[other])
++	if (ETA_AreaExitWindow(exit) > 0.0f)
++	{
++		int up = (int)( ETA_AreaExitWindow(exit) * ETA_QU_TO_METERS + 0.5f );
++
++		Com_sprintf(where, sizeof(where), "window with a shutter, %d %s up the wall, no way through",
++		            up < 1 ? 1 : up, up > 1 ? "meters" : "meter");
++	}
++	else if (eta_areas.number[other])
+ 	{
+ 		char oname[128];
+ 
+diff --git a/SP/code/cgame/cg_accessibility_ways.c b/SP/code/cgame/cg_accessibility_ways.c
+index 7dc0c9c0..db2ca260 100644
+--- a/SP/code/cgame/cg_accessibility_ways.c
++++ b/SP/code/cgame/cg_accessibility_ways.c
+@@ -78,7 +78,9 @@ typedef enum
+ 	ETA_WAY_SLOPE_UP,
+ 	ETA_WAY_SLOPE_DOWN,
+ 	ETA_WAY_LADDER_UP,
+-	ETA_WAY_LADDER_DOWN
++	ETA_WAY_LADDER_DOWN,
++	ETA_WAY_JUMP_UP,      /* up something higher than a stair: crates, a ledge */
++	ETA_WAY_DROP_DOWN
+ } eta_wayKind_t;
+ 
+ static const char *const eta_wayWords[] =
+@@ -94,7 +96,9 @@ static const char *const eta_wayWords[] =
+ 	"Slope up",
+ 	"Slope down",
+ 	"Ladder up",
+-	"Ladder down"
++	"Ladder down",
++	"Jump up",
++	"Drop down"
+ };
+ 
+ /* The same, more than one: for "3 ways on: 2 doors, 1 doorway". */
+@@ -111,7 +115,9 @@ static const char *const eta_wayWordsMany[] =
+ 	"slopes up",
+ 	"slopes down",
+ 	"ladders up",
+-	"ladders down"
++	"ladders down",
++	"jumps up",
++	"drops down"
+ };
+ 
+ typedef struct
+@@ -509,10 +515,14 @@ static void ETA_WaysDoors(void)
+ 
+ static qboolean ETA_WaysInDoor(const eta_wayDoor_t *door, const float at[3])
+ {
+-	/* The square's floor to its head: a door from the floor up. */
++	/* The square's floor to its head: a door from the floor up - the
++	   door itself, upright, not the body's width added round it: at the
++	   Secret Weapons Facility a shutter in the store room's wall, raised
++	   open, came up to the walkway beside it, and walking the walkway was
++	   "a door that opens with a switch, 5 metres ahead". */
+ 	return (qboolean)(at[0] >= door->mins[0] && at[0] <= door->maxs[0]
+ 	                  && at[1] >= door->mins[1] && at[1] <= door->maxs[1]
+-	                  && at[2] + 32.0f >= door->mins[2] && at[2] - 24.0f <= door->maxs[2]);
++	                  && at[2] + 32.0f >= door->mins[2] + 16.0f && at[2] - 24.0f < door->maxs[2] - 16.0f);
+ }
+ 
+ static int ETA_WaysRoot(int n)
+@@ -636,14 +646,28 @@ static void ETA_WaysClassify(eta_way_t *way, const int *path, int count)
+ 
+ 			/* Steps: some square of the rise is a step's height up on the
+ 			   one before; a slope rises evenly. */
++			/* And a step higher than a stair - more than the game walks
++			   up - is no staircase: at the Secret Weapons Facility the
++			   store room's crates, a metre high each, were "stairs down
++			   to a room", and the tester looked for stairs that are not
++			   there. */
++			int tall = 0;
++
+ 			for (k = level + 1; k <= i; k++)
+ 			{
+-				if (fabsf(nodes[path[k]].at[2] - nodes[path[k - 1]].at[2]) >= 14.0f)
++				float step = fabsf(nodes[path[k]].at[2] - nodes[path[k - 1]].at[2]);
++
++				if (step >= 14.0f)
+ 				{
+ 					rise = 1;
+ 				}
++				if (step > 26.0f)
++				{
++					tall = 1;
++				}
+ 			}
+-			way->kind = dz > 0.0f ? (rise ? ETA_WAY_STAIRS_UP : ETA_WAY_SLOPE_UP)
++			way->kind = tall ? ( dz > 0.0f ? ETA_WAY_JUMP_UP : ETA_WAY_DROP_DOWN )
++			            : dz > 0.0f ? (rise ? ETA_WAY_STAIRS_UP : ETA_WAY_SLOPE_UP)
+ 			            : (rise ? ETA_WAY_STAIRS_DOWN : ETA_WAY_SLOPE_DOWN);
+ 			feature = level + 1 < count ? level + 1 : level;
+ 			break;
+@@ -687,12 +711,19 @@ static void ETA_WaysClassify(eta_way_t *way, const int *path, int count)
+ 				{
+ 					int k;
+ 
++					int tall = 0;
++
+ 					for (k = i; k < count && nodes[path[k]].along - narrowFrom < 96.0f; k++)
+ 					{
++						if (k > 0 && fabsf(nodes[path[k]].at[2] - nodes[path[k - 1]].at[2]) > 26.0f)
++						{
++							tall = 1;
++						}
+ 						if (fabsf(nodes[path[k]].at[2] - nodes[path[0]].at[2]) >= ETA_WAYS_RISE)
+ 						{
+-							way->kind = nodes[path[k]].at[2] > nodes[path[0]].at[2] ? ETA_WAY_STAIRS_UP
+-							            : ETA_WAY_STAIRS_DOWN;
++							way->kind = nodes[path[k]].at[2] > nodes[path[0]].at[2]
++							            ? ( tall ? ETA_WAY_JUMP_UP : ETA_WAY_STAIRS_UP )
++							            : ( tall ? ETA_WAY_DROP_DOWN : ETA_WAY_STAIRS_DOWN );
+ 							break;
+ 						}
+ 					}
+@@ -1722,7 +1753,7 @@ void CG_AccessibilityFrontierClear(void)
+ 
+ void CG_AccessibilityFrontierPut(const vec3_t feature, const vec3_t lead, int kind, qboolean tried)
+ {
+-	if (eta_frontier.count >= ETA_FRONTIER_MAX || kind < 0 || kind > ETA_WAY_LADDER_DOWN)
++	if (eta_frontier.count >= ETA_FRONTIER_MAX || kind < 0 || kind > ETA_WAY_DROP_DOWN)
+ 	{
+ 		return;
+ 	}
