@@ -7118,3 +7118,17 @@ Facility's way on; what a player did is the route.
   "window with a shutter, 1 meter up the wall, no way through".
 - A new way through a door that opens with a switch says where its
   switch is, and O leads to the switch.
+
+## 0398 - From the top crate onto the crane's crate and over to the walkway
+
+- Right by a later step of the level's trail, with the next one far
+  behind, the steps between are taken as done: from the tester's save
+  on the store room's top crate O led fifty metres back to the trail's
+  first step.
+- The trail's next step up on something is reached on it, not beside
+  it: the crane's crate was "at it" from the crate beside.
+- On a crate, or anything small: the walk stops at any drop more than a
+  step, unless the way's next point is ahead on this level; W pressed
+  again does not take the player over the edge, as on a lift; and a
+  jump is lined up only at its edge, so the way round the crane's cable
+  is walked first.

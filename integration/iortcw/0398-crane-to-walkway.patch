@@ -1,0 +1,195 @@
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index 859bbb5a..ae074300 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -6494,7 +6494,7 @@ static void ETA_EdgeGuardFrame(void)
+ 	trace_t             trace;
+ 	vec3_t              dir, lip, bottom;
+ 	float               speed, yaw, rise, walked, drop, hurt, deep;
+-	qboolean            edge, deadly;
++	qboolean            edge, deadly, smallFooting, smallHere;
+ 
+ 	if (cg.cameraMode || !cg.snap || ps->pm_type != PM_NORMAL || (ps->pm_flags & PMF_LADDER) || CG_AccessibilityClimbing()
+ 	    || !trap_GetUserCmd(trap_GetCurrentCmdNumber(), &cmd))
+@@ -6600,7 +6600,27 @@ static void ETA_EdgeGuardFrame(void)
+ 	bottom[2] -= deep;
+ 	CG_Trace(&trace, lip, NULL, NULL, bottom, ps->clientNum, MASK_PLAYERSOLID | MASK_WATER);
+ 	drop = trace.fraction >= 1.0f ? deep : lip[2] - trace.endpos[2];
+-	if (drop < (CG_AccessibilityOnStairs() ? ETA_EDGE_STAIRS_DROP : hurt)
++	/* On a crate, or anything small: stopped at any drop more than a
++	   step - at the Secret Weapons Facility a turn toward the objective
++	   walked the test player off the top of the store room's crates. */
++	{
++		/* Following the way, its next point ahead and on this level: the
++		   way keeps to what is underfoot - along the crane crate's edge,
++		   round its cable - and only a drop that hurts stops the walk. */
++		vec3_t   steer;
++		qboolean following = qfalse;
++
++		if (CG_AccessibilityMarkerSteerPoint(steer) && fabsf(steer[2] - ps->origin[2]) < 16.0f)
++		{
++			vec3_t to;
++
++			VectorSubtract(steer, ps->origin, to);
++			following = (qboolean)( fabsf(AngleSubtract(vectoyaw(to), yaw)) < 30.0f );
++		}
++		smallHere    = CG_AccessibilityOnSmallFooting();
++		smallFooting = (qboolean)( !following && smallHere );
++	}
++	if (drop < (CG_AccessibilityOnStairs() ? ETA_EDGE_STAIRS_DROP : smallFooting ? 30.0f : hurt)
+ 	    || (trace.fraction < 1.0f && (trace.contents & MASK_WATER)))
+ 	{
+ 		return;
+@@ -6626,7 +6646,9 @@ static void ETA_EdgeGuardFrame(void)
+ 	/* On a lift - the crypt's pillar, its top a few steps across: W again
+ 	   does not take the player over; off it is the floor seven metres
+ 	   below, the bridge out of reach. */
+-	if (!deadly && !CG_AccessibilityOnLift() && eta_edge.stoppedAt && cg.time >= eta_edge.stoppedAt && cg.time - eta_edge.stoppedAt < ETA_EDGE_AGAIN_MS
++	/* Nor on a crate, or anything small: W pressed again out of habit
++	   took the test player off the crane's crate; space still jumps. */
++	if (!deadly && !CG_AccessibilityOnLift() && !smallHere && eta_edge.stoppedAt && cg.time >= eta_edge.stoppedAt && cg.time - eta_edge.stoppedAt < ETA_EDGE_AGAIN_MS
+ 	    && Distance(ps->origin, eta_edge.stoppedFrom) < ETA_EDGE_AGAIN_NEAR)
+ 	{
+ 		return;
+@@ -6646,6 +6668,8 @@ static void ETA_EdgeGuardFrame(void)
+ 		eta_edge.saidAt = cg.time;
+ 		ETA_HudNarrator_HoldPassive(cg.time);
+ 		ETA_Speech_Say(CG_AccessibilityOnLift() ? "Edge of the lift: stay on it, and wait for the bridge"
++		               : smallHere && !deadly ? va("Edge of the crate. Drop %d %s. O turns you to the way",
++		                                              meters < 1 ? 1 : meters, meters == 1 ? "meter" : "meters")
+ 		               : deadly ? ( trace.fraction >= 1.0f ? "Edge. A fall here would kill you. Stopped"
+ 		                          : va("Edge. Drop %d meters, a fall that would kill you. Stopped", meters) )
+ 		               : va("Edge. Drop %d %s. W again goes over", meters < 1 ? 1 : meters,
+@@ -7201,7 +7225,11 @@ static qboolean ETA_WayJumpFrame(void)
+ 	}
+ 	VectorSubtract(edge, ps->origin, d);
+ 	d[2] = 0.0f;
+-	if (VectorLength(d) > ETA_WAYJUMP_LINE_AT)
++	/* From or onto something small, lined up only at the edge itself: on
++	   the Secret Weapons Facility's crane crate, three metres from the
++	   jump to the walkway, the test player was turned straight at it,
++	   through the crane's cable, not led round it first. */
++	if (VectorLength(d) > ( CG_AccessibilityMarkerJumpSmall() ? 48.0f : ETA_WAYJUMP_LINE_AT ))
+ 	{
+ 		if (eta_wayJump.sprint)
+ 		{
+diff --git a/SP/code/cgame/cg_accessibility_route.c b/SP/code/cgame/cg_accessibility_route.c
+index 57877e2a..d50090ff 100644
+--- a/SP/code/cgame/cg_accessibility_route.c
++++ b/SP/code/cgame/cg_accessibility_route.c
+@@ -2001,6 +2001,15 @@ static void ETA_RoutePlanWith(qboolean jumps)
+ 			ETA_PathFinder_SetGoalHeight(32.0f);
+ 		}
+ 	}
++	/* The level's next step up on something: on it, not beside it. The
++	   Secret Weapons Facility's crane crate, a metre above the crate the
++	   tester stood on and three metres off, was "at it" from there: the
++	   way had no jump onto it, and the edge stopped them. */
++	if (!Q_stricmp(eta_marker.name, "the way on") && goal[2] - cg.predictedPlayerState.origin[2] > 24.0f)
++	{
++		ETA_PathFinder_Begin(start, goal, ETA_ROUTE_CELL, ETA_ROUTE_CELL * 1.5f, eta_marker.square);
++		ETA_PathFinder_SetGoalHeight(40.0f);
++	}
+ 
+ 	eta_route.planned   = qtrue;
+ 	eta_route.startedAt = cg.time;
+@@ -2927,6 +2936,30 @@ static qboolean ETA_RouteFooting(const vec3_t at, vec3_t middle)
+ 	return (qboolean)( hi[0] - lo[0] + 4.0f < ETA_FOOTING_SMALL || hi[1] - lo[1] + 4.0f < ETA_FOOTING_SMALL );
+ }
+ 
++/* Whether the player stands on something small - a crate, the crane's
++   crate - for the edge guard to stop them at any drop, not only one
++   that hurts. Worked out again once they have moved a little. */
++qboolean CG_AccessibilityOnSmallFooting(void)
++{
++	static vec3_t   lastAt;
++	static qboolean lastSmall, known;
++	const playerState_t *ps = &cg.predictedPlayerState;
++	vec3_t          middle;
++
++	if (ps->groundEntityNum == ENTITYNUM_NONE)
++	{
++		return qfalse;
++	}
++	if (known && Distance(ps->origin, lastAt) < 8.0f)
++	{
++		return lastSmall;
++	}
++	VectorCopy(ps->origin, lastAt);
++	lastSmall = ETA_RouteFooting(ps->origin, middle);
++	known     = qtrue;
++	return lastSmall;
++}
++
+ /* A jump's landing moved to the middle of what it lands on; whether it is
+    from or onto something small. Worked out once for each jump. */
+ static qboolean ETA_RouteJumpFooting(const vec3_t edge, vec3_t landing)
+diff --git a/SP/code/cgame/cg_accessibility_world.c b/SP/code/cgame/cg_accessibility_world.c
+index 14a2d188..9a5a6e4a 100644
+--- a/SP/code/cgame/cg_accessibility_world.c
++++ b/SP/code/cgame/cg_accessibility_world.c
+@@ -9080,6 +9080,52 @@ static void ETA_StepFrame(void)
+ 			trap_Cvar_Set("eta_stepsWalked", va("%s:%d", map, order));
+ 		}
+ 	}
++
++	/* Right by a later step, with the next one far behind: the ones
++	   between were done - played on another build, or before a save was
++	   loaded, where nothing saw them walked through. At the Secret
++	   Weapons Facility the tester stood on the store room's crates, the
++	   crane's crate two metres off, and O led them fifty metres back to
++	   the trail's first step. */
++	{
++		int   nearOrder = -1, firstOrder = -1, a;
++		float firstFar = 0.0f;
++
++		for (i = 0; i < eta_playerTriggerCount; i++)
++		{
++			vec3_t mins, maxs, closest;
++			int    order;
++			float  flat;
++
++			if (!ETA_StepUsable(i) || ( order = ETA_StepOrder(eta_playerTriggers[i].event) ) <= eta_stepPassedMax
++			    || ETA_StepAsleep(i))
++			{
++				continue;
++			}
++			ETA_StepBox(i, mins, maxs);
++			for (a = 0; a < 3; a++)
++			{
++				closest[a] = ps->origin[a] < mins[a] ? mins[a] : ps->origin[a] > maxs[a] ? maxs[a] : ps->origin[a];
++			}
++			flat = sqrtf(( closest[0] - ps->origin[0] ) * ( closest[0] - ps->origin[0] )
++			             + ( closest[1] - ps->origin[1] ) * ( closest[1] - ps->origin[1] ));
++			if (firstOrder < 0 || order < firstOrder)
++			{
++				firstOrder = order;
++				firstFar   = flat;
++			}
++			if (flat < 160.0f && fabsf(closest[2] - ps->origin[2]) < 160.0f && order > nearOrder)
++			{
++				nearOrder = order;
++			}
++		}
++		if (nearOrder > firstOrder && firstFar > 800.0f)
++		{
++			eta_stepPassedMax = nearOrder - 1;
++			eta_stepGaveUp    = 0;
++			trap_Cvar_Set("eta_stepsWalked", va("%s:%d", map, nearOrder - 1));
++		}
++	}
+ }
+ 
+ /* The next step of the trail to the objective, where it is: qfalse with
+diff --git a/SP/code/cgame/cg_local.h b/SP/code/cgame/cg_local.h
+index 5d02163f..adc50e92 100644
+--- a/SP/code/cgame/cg_local.h
++++ b/SP/code/cgame/cg_local.h
+@@ -2252,6 +2252,7 @@ qboolean CG_AccessibilityMarkerSteerPoint( vec3_t out );
+ void CG_AccessibilityMarkerReplan( void );
+ qboolean CG_AccessibilityMarkerJumpNow( void );
+ qboolean CG_AccessibilityMarkerJumpSmall( void );
++qboolean CG_AccessibilityOnSmallFooting( void );
+ qboolean CG_AccessibilityMarkerJumpInfo( vec3_t edge, vec3_t landing );
+ qboolean CG_AccessibilityMarkerCrouchNow( void );
+ qboolean CG_AccessibilityMarkerLadderNext( void );
