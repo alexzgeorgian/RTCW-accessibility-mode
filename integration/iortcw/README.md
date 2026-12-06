@@ -7085,3 +7085,15 @@ Facility's way on; what a player did is the route.
 - With no way to the objective, the level's trail comes first, before
   any door's opener, and before a level's first objective too: O led
   the test player to doors instead of up the crates.
+
+## 0395 - Jumps onto small things aimed at their middle, without a run-up
+
+- A jump's landing is the middle of what it lands on, or the nearest
+  place to it with room to stand, not the way's own square: at the
+  Secret Weapons Facility a square lay over the top crate of the store
+  room's stack by a few centimetres, and the tester was faced and
+  steered at the very edge, and fell.
+- From or onto something narrower than 2.4 metres there is no step back
+  for a run-up and no sprint: on a crate a metre wide the step back went
+  off its far side. Up onto the next crate the jump is taken standing at
+  its side; across a gap, walking at it.

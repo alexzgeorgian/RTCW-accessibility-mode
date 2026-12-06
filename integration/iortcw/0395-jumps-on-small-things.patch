@@ -1,0 +1,203 @@
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index 164a6293..8ade10d5 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -7202,7 +7202,8 @@ static qboolean ETA_WayJumpFrame(void)
+ 
+ 		VectorSubtract(eta_wayJump.landing, eta_wayJump.edge, gap);
+ 		flat = sqrtf(gap[0] * gap[0] + gap[1] * gap[1]);
+-		if (( flat >= ETA_WAYJUMP_SPRINT || gap[2] > 24.0f ) && eta_aim.mode == ETA_AIM_NONE)
++		if (( flat >= ETA_WAYJUMP_SPRINT || gap[2] > 24.0f ) && eta_aim.mode == ETA_AIM_NONE
++		    && !CG_AccessibilityMarkerJumpSmall())
+ 		{
+ 			ETA_WayJumpSprint(qtrue);
+ 		}
+@@ -7229,7 +7230,8 @@ static qboolean ETA_WayJumpFrame(void)
+ 			}
+ 			return qtrue;
+ 		}
+-		if (far < 48.0f && speed < 80.0f && eta_aim.mode == ETA_AIM_NONE && !eta_wayTurn_active())
++		if (far < 48.0f && speed < 80.0f && eta_aim.mode == ETA_AIM_NONE && !eta_wayTurn_active()
++		    && !CG_AccessibilityMarkerJumpSmall())
+ 		{
+ 			eta_wayJump.forwardKey = trap_Key_GetKey("+forward");
+ 			trap_SendConsoleCommand("-forward\n+back " ETA_WAYJUMP_KEY_BACK "\n");
+@@ -7264,6 +7266,21 @@ static qboolean ETA_WayJumpRunning(void)
+ {
+ 	const playerState_t *ps = &cg.predictedPlayerState;
+ 
++	/* Onto or from something small, as the tester climbed the store
++	   room's crates themselves, without a sprint: up onto the next crate,
++	   standing at its side is enough; across a gap, walking at it. */
++	if (CG_AccessibilityMarkerJumpSmall() && !eta_wayJump.backing)
++	{
++		vec3_t gap;
++		float  speed = sqrtf(ps->velocity[0] * ps->velocity[0] + ps->velocity[1] * ps->velocity[1]);
++
++		VectorSubtract(eta_wayJump.landing, ps->origin, gap);
++		if (gap[2] > 24.0f && sqrtf(gap[0] * gap[0] + gap[1] * gap[1]) < 56.0f)
++		{
++			return qtrue;
++		}
++		return (qboolean)( speed >= 100.0f );
++	}
+ 	return (qboolean)( !eta_wayJump.backing
+ 	                   && sqrtf(ps->velocity[0] * ps->velocity[0] + ps->velocity[1] * ps->velocity[1]) >= 150.0f );
+ }
+diff --git a/SP/code/cgame/cg_accessibility_route.c b/SP/code/cgame/cg_accessibility_route.c
+index 1a2723df..57877e2a 100644
+--- a/SP/code/cgame/cg_accessibility_route.c
++++ b/SP/code/cgame/cg_accessibility_route.c
+@@ -213,6 +213,7 @@ typedef struct
+ 	qboolean ladderUp;
+ 	vec3_t   jumpEdge;    /* where it is taken from */
+ 	vec3_t   jumpLanding;
++	qboolean jumpSmall;   /* from or onto something small: a standing jump, at its middle */
+ } eta_route_t;
+ 
+ static eta_route_t eta_route;
+@@ -2856,6 +2857,101 @@ static void ETA_RouteSayJump(int special, int count, const vec3_t here)
+ 	ETA_Speech_EndReport();
+ }
+ 
++/*
++ * What a jump lands on, or is taken from: its middle, where a body has
++ * room, and whether it is small. The way's squares fall where they fall
++ * - at the Secret Weapons Facility one lay over the top crate of the
++ * store room's stack by a few centimetres - and O turned the tester at
++ * the very edge, and steered them there in the air, and they fell off.
++ * The top is found by little lines down all round the landing at its
++ * height; its middle, or the nearest place to it with room to stand -
++ * the crane's crate has its cable in the middle.
++ */
++#define ETA_FOOTING_LOOK   48.0f   /* this far round the landing looked at */
++#define ETA_FOOTING_SMALL  96.0f   /* narrower than this either way: small */
++
++static qboolean ETA_RouteFooting(const vec3_t at, vec3_t middle)
++{
++	static const vec3_t thinMins = { -2.0f, -2.0f, 0.0f };
++	static const vec3_t thinMaxs = { 2.0f, 2.0f, 0.0f };
++	static const vec3_t bodyMins = { -ETA_ROUTE_HALF_WIDTH, -ETA_ROUTE_HALF_WIDTH, -24.0f + 18.0f };
++	static const vec3_t bodyMaxs = { ETA_ROUTE_HALF_WIDTH, ETA_ROUTE_HALF_WIDTH, 24.0f };
++	float    top = at[2] - 24.0f, x, y, lo[2] = { 1.0e9f, 1.0e9f }, hi[2] = { -1.0e9f, -1.0e9f };
++	vec3_t   centre;
++	int      step;
++	qboolean any = qfalse;
++
++	VectorCopy(at, middle);
++	for (x = -ETA_FOOTING_LOOK; x <= ETA_FOOTING_LOOK; x += 4.0f)
++	{
++		for (y = -ETA_FOOTING_LOOK; y <= ETA_FOOTING_LOOK; y += 4.0f)
++		{
++			trace_t tr;
++			vec3_t  a, b;
++
++			VectorSet(a, at[0] + x, at[1] + y, top + 8.0f);
++			VectorSet(b, a[0], a[1], top - 8.0f);
++			ETA_RouteFloorTrace(&tr, a, b, thinMins, thinMaxs);
++			if (tr.startsolid || tr.allsolid || tr.fraction >= 1.0f || fabsf(tr.endpos[2] - top) > 6.0f)
++			{
++				continue;
++			}
++			lo[0] = MIN(lo[0], a[0]);
++			lo[1] = MIN(lo[1], a[1]);
++			hi[0] = MAX(hi[0], a[0]);
++			hi[1] = MAX(hi[1], a[1]);
++			any   = qtrue;
++		}
++	}
++	if (!any)
++	{
++		return qfalse;
++	}
++	VectorSet(centre, ( lo[0] + hi[0] ) * 0.5f, ( lo[1] + hi[1] ) * 0.5f, at[2]);
++	/* From the middle back toward the way's own square, until a body has
++	   room there. */
++	for (step = 0; step <= 8; step++)
++	{
++		trace_t tr;
++		vec3_t  spot;
++		float   f = (float)step / 8.0f;
++
++		VectorSet(spot, centre[0] + ( at[0] - centre[0] ) * f, centre[1] + ( at[1] - centre[1] ) * f, at[2] + 1.0f);
++		ETA_RouteBoxTrace(&tr, spot, spot, bodyMins, bodyMaxs);
++		if (!tr.startsolid && !tr.allsolid)
++		{
++			VectorSet(middle, spot[0], spot[1], at[2]);
++			break;
++		}
++	}
++	return (qboolean)( hi[0] - lo[0] + 4.0f < ETA_FOOTING_SMALL || hi[1] - lo[1] + 4.0f < ETA_FOOTING_SMALL );
++}
++
++/* A jump's landing moved to the middle of what it lands on; whether it is
++   from or onto something small. Worked out once for each jump. */
++static qboolean ETA_RouteJumpFooting(const vec3_t edge, vec3_t landing)
++{
++	static vec3_t   lastEdge, lastLanding, lastMiddle;
++	static qboolean lastSmall, known;
++	vec3_t          unused;
++
++	if (known && Distance(edge, lastEdge) < 1.0f && Distance(landing, lastLanding) < 1.0f)
++	{
++		VectorCopy(lastMiddle, landing);
++		return lastSmall;
++	}
++	VectorCopy(edge, lastEdge);
++	VectorCopy(landing, lastLanding);
++	lastSmall = ETA_RouteFooting(landing, lastMiddle);
++	if (ETA_RouteFooting(edge, unused))
++	{
++		lastSmall = qtrue;
++	}
++	known = qtrue;
++	VectorCopy(lastMiddle, landing);
++	return lastSmall;
++}
++
+ /* The jump just ahead on the way, if there is one: where it lands, and
+    whether it is up onto something. For O, which faces the player across
+    it. */
+@@ -2890,6 +2986,7 @@ qboolean CG_AccessibilityMarkerJumpAhead(vec3_t landingOut, qboolean *up, vec3_t
+ 		{
+ 			return qfalse;
+ 		}
++		ETA_RouteJumpFooting(edge, landing);
+ 		VectorCopy(landing, landingOut);
+ 		if (edgeOut)
+ 		{
+@@ -3247,6 +3344,7 @@ static void ETA_RouteFollow(ETA_PathState state, const vec3_t here)
+ 	{
+ 		ETA_PathFinder_Point(special - 1, eta_route.jumpEdge);
+ 		ETA_PathFinder_Point(special, eta_route.jumpLanding);
++		eta_route.jumpSmall = ETA_RouteJumpFooting(eta_route.jumpEdge, eta_route.jumpLanding);
+ 	}
+ 
+ 	ETA_RouteSayJump(special, count, here);
+@@ -5660,6 +5758,14 @@ qboolean CG_AccessibilityMarkerJumpInfo(vec3_t edge, vec3_t landing)
+ 	return qtrue;
+ }
+ 
++/* The jump the way takes next is from or onto something small: taken
++   standing, no step back for a run-up and no sprint - on a crate a metre
++   wide the step back went off its far side. */
++qboolean CG_AccessibilityMarkerJumpSmall(void)
++{
++	return (qboolean)( eta_marker.active && eta_route.jumpNext && eta_route.jumpSmall );
++}
++
+ qboolean CG_AccessibilityMarkerJumpNow(void)
+ {
+ 	const playerState_t *ps = &cg.predictedPlayerState;
+diff --git a/SP/code/cgame/cg_local.h b/SP/code/cgame/cg_local.h
+index 7d858c65..5d02163f 100644
+--- a/SP/code/cgame/cg_local.h
++++ b/SP/code/cgame/cg_local.h
+@@ -2251,6 +2251,7 @@ qboolean CG_AccessibilityMarkerActive( void );
+ qboolean CG_AccessibilityMarkerSteerPoint( vec3_t out );
+ void CG_AccessibilityMarkerReplan( void );
+ qboolean CG_AccessibilityMarkerJumpNow( void );
++qboolean CG_AccessibilityMarkerJumpSmall( void );
+ qboolean CG_AccessibilityMarkerJumpInfo( vec3_t edge, vec3_t landing );
+ qboolean CG_AccessibilityMarkerCrouchNow( void );
+ qboolean CG_AccessibilityMarkerLadderNext( void );
