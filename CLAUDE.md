@@ -26,9 +26,10 @@ cut off mid-way. Work so that an interruption costs nothing:
   covers is done and verified.
 - **Commit and push after each finished piece**, so no interruption can
   lose work.
-- **Notify only when it is worth coming back for**: a task finished, a
-  release published, or a decision the work is blocked on. Not for
-  routine progress.
+- **Send a push notification with every report** to the user - every
+  message that reports progress, a result, a release or a question. The
+  user asked for this explicitly and does not want to repeat it. Not for
+  acknowledging a scheduled check-in that has nothing new.
 - Keep replies short and in plain words. They are read aloud by a screen
   reader, so lead with the outcome and put detail after it.
 
