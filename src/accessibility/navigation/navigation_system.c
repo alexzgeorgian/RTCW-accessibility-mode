@@ -401,6 +401,12 @@ static float gPathWeight = ETA_PATH_HEURISTIC_WEIGHT;
 #define ETA_PATH_DROP_FAR     100.0f
 /* A gap jumped: two to this many squares across. */
 #define ETA_PATH_LEAP_SQUARES 4
+/* A jump across is tried where the next square drops away more than
+   this: from the top of a stack of crates to the crate hanging from the
+   Secret Weapons Facility's crane, the square between dropped 2 metres to
+   the lower crate - walkable down, so no jump across was looked for, and
+   the way up to the walkway was never found. */
+#define ETA_PATH_LEAP_BELOW   40.0f
 
 static ETA_PathLeapFn gPathLeap;
 static ETA_PathExtraFn gPathExtra;
@@ -942,7 +948,7 @@ ETA_PathState ETA_PathFinder_Step(int budget, ETA_PathMoveFn move, void *context
                floor across it. Straight on only. */
             if (gPathLeap && d < 4
                 && ( kind <= ETA_PATH_NONE || kind > ETA_PATH_CROUCH
-                     || gPathNodes[current].pos[2] - to[2] > ETA_PATH_DROP_FAR ))
+                     || gPathNodes[current].pos[2] - to[2] > ETA_PATH_LEAP_BELOW ))
             {
                 int n;
 
