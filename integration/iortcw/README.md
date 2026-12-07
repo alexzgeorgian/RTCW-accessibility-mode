@@ -7177,3 +7177,11 @@ Facility's way on; what a player did is the route.
   then taken for not reaching it, "the way out is not open yet", and O
   went off exploring. Tested from the second objective to the end
   cutscene.
+
+## 0402 - Where the enemies are, the level goes on
+
+- A door that waits on enemies' deaths: O leads to the nearest of them
+  alive, not to wait at the door. The tester, hunting the lopers that
+  unlock the Secret Weapons Facility's office door, was sent back to it.
+- With no way on found, before the places not explored: the nearest
+  enemy alive with a way to it, within sixty metres.
