@@ -7148,3 +7148,24 @@ Facility's way on; what a player did is the route.
   crate's cable it passed with no room to spare.
 - Test tool: accessibilityNavSweep legdoors x y z - the shut doors
   between where the player stands and a place, for making plans.
+
+## 0400 - The level's plan through both objectives
+
+- The Secret Weapons Facility's plan goes on to the second objective.
+  After the office, a switch north of its doorway opens the walkway's
+  doors; back up by the stairs, not the crane; over the walkway's rail
+  at its east end, its door opening only from the far side; and the
+  papers' wall blown open by the barrel beside it.
+- A door the level shuts as it starts (a trigger_always moves it) is
+  told shut, not open: O led into the walkway's shut doors.
+- Plan steps: break - a place to shoot from, done once the brush model
+  the blast takes away is gone, with what to shoot after the text; at
+  it, O aims the player at it. Steps are reached only up to the next
+  door not open yet, and on a save the first later step nearby is the
+  one - also from another floor. The plan leads still right by the
+  objective while a door, switch or thing to shoot stands between.
+- The edge guard lets the way's own drop off a crate through, and the
+  drop O has just said; it stopped both, round and round.
+- Test tool: accessibilityNavSweep flood x y z open - every door taken
+  as open.
+

@@ -39,10 +39,16 @@ wait   1056 224   344  64  62 "the door east: soldiers open it as they come"
 goto   1256 256   344  96  185 "the corridor east"
 wait   1372 928   344  64 157 "the door to the U-boat pen: soldiers open it as they come"
 goal   1632 960   344  96  186 "the U-boat pen, your objective"
-// On to the second objective: north from the pen to a gallery, east, and
-// through the door the black guards open, to the room with Deathshead's
-// papers.
+// On to the second objective: north from the pen to a gallery, east
+// along the walkway, over its rail and down to the floor below, to the
+// room with Deathshead's papers. The door at the walkway's end opens
+// from the far side only: a trigger there unlocks it, the way back. The
+// papers' wall is blown open by the barrel beside it (its target), shot.
+// break: a place to shoot from; ref the brush model the blast takes
+// away; after the text, what to shoot.
 goto   32   2240  468  96   18 "the gallery far north-west of the pen"
 goto   520  2624  504  96  187 "the walkway east. Guards in black open fire here: be ready"
-wait   1256 2624  512  64 154 "the door east: the guards come through it. Fight them, and go on through once it is open"
+goto   1216 2528  504  64   0 "the walkway's east end. The door ahead is locked: it opens only from the far side"
+goto   1312 2336  344  96   0 "over the rail on your right and down: jump up onto the rail, then drop onto the crates below and the floor"
+break  1340 2200  344  128 22 "the barrel by the wall ahead, shot from about 5 meters back. Its blast opens the wall; the wall itself does not break to shots" 1501 2193 340
 goal   1648 2240  344  96  188 "the room with Deathshead's papers, your last objective"

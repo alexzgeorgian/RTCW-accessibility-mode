@@ -1,0 +1,422 @@
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index 1be8a56d..47c0f7d0 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -5218,6 +5218,15 @@ static void ETA_StairsKeepFrame(void)
+ #define ETA_FALL_DELTA_HURT  38.75f   /* the game's own: a fall that hurts */
+ #define ETA_FALL_DELTA_KILLS 77.0f    /* the game's own: a fall that kills */
+ 
++/* The way's own drop, said by O a moment ago: where, and which way it
++   faced. The edge guard lets W walk off it there. */
++static struct
++{
++	int    saidAt;
++	vec3_t from;
++	float  yaw;
++} eta_wayDrop;
++
+ static struct
+ {
+ 	int      stoppedAt;
+@@ -6610,13 +6619,25 @@ static void ETA_EdgeGuardFrame(void)
+ 		vec3_t   steer;
+ 		qboolean following = qfalse;
+ 
+-		if (CG_AccessibilityMarkerSteerPoint(steer) && fabsf(steer[2] - ps->origin[2]) < 16.0f)
++		/* Or below: the way's own drop off it, no harm in it - stopped
++		   there, O said walk on off the edge and W was stopped at it, round
++		   and round, on a crate beside the crane. */
++		if (CG_AccessibilityMarkerSteerPoint(steer) && steer[2] - ps->origin[2] < 16.0f)
+ 		{
+ 			vec3_t to;
+ 
+ 			VectorSubtract(steer, ps->origin, to);
+ 			following = (qboolean)( fabsf(AngleSubtract(vectoyaw(to), yaw)) < 30.0f );
+ 		}
++		/* Or O has just said the way drops off here, no harm, and faced
++		   it: on the crane crate the guard stopped that drop all the same,
++		   the way's next point turned off to the side below, and O said
++		   it again, round and round. */
++		if (!following && eta_wayDrop.saidAt && cg.time >= eta_wayDrop.saidAt && cg.time - eta_wayDrop.saidAt < 15000
++		    && Distance(ps->origin, eta_wayDrop.from) < 96.0f && fabsf(AngleSubtract(yaw, eta_wayDrop.yaw)) < 45.0f)
++		{
++			following = qtrue;
++		}
+ 		smallHere    = CG_AccessibilityOnSmallFooting();
+ 		smallFooting = (qboolean)( !following && smallHere );
+ 	}
+@@ -9836,7 +9857,10 @@ static void ETA_FaceTheWayUnreachable(void)
+ 			{
+ 				CG_AccessibilityChoose(step, "the way on");
+ 				CG_AccessibilityWayOut();
+-				CG_AccessibilityMarkerWalkOnto(qtrue);
++				if (Q_stricmp(planKind, "wait"))
++				{
++					CG_AccessibilityMarkerWalkOnto(qtrue);
++				}
+ 				how = !Q_stricmp(planKind, "wait") ? "O leads there; wait by it, ready to fight" : "O leads there";
+ 			}
+ 			ETA_NoWaySay(va("Next, as the level goes: %s. %d %s, %s%s. %s", planText, meters < 1 ? 1 : meters,
+@@ -10594,6 +10618,9 @@ static void ETA_FaceTheWayNowInner(void)
+ 				way.point[2] = ps->origin[2] + ps->viewheight;
+ 				ETA_AimStartSnap(&way, NULL);
+ 				ETA_HudNarrator_HoldPassive(cg.time);
++				eta_wayDrop.saidAt = cg.time;
++				VectorCopy(ps->origin, eta_wayDrop.from);
++				eta_wayDrop.yaw = vectoyaw(dir);
+ 				ETA_Speech_Say(va("Facing the way. It drops %d %s here, no harm: walk on off the edge",
+ 				                  meters < 1 ? 1 : meters, meters == 1 ? "meter" : "meters"));
+ 				return;
+diff --git a/SP/code/cgame/cg_accessibility_plan.c b/SP/code/cgame/cg_accessibility_plan.c
+index 213fbc22..d9556b7e 100644
+--- a/SP/code/cgame/cg_accessibility_plan.c
++++ b/SP/code/cgame/cg_accessibility_plan.c
+@@ -3,11 +3,17 @@
+  * from the level's own data - its map and its AI script - and shipped
+  * with the mode as eta_plans/<map>.plan, one step a line:
+  *
+- *   kind x y z radius door "what O says"
++ *   kind x y z radius ref "what O says"
++ *
++ * ref: a door step's door, or the brush model of the level's trigger at a
++ * place - once the game has used it up, that place and every step
++ * before it are done.
+  *
+  * goto, goal: walk to it. press: a switch, done once its door is open.
+  * spot: walked over, done once its door unlocks. wait: a door that opens
+  * by itself - soldiers come through it, or enemies die - done once open.
++ * break: a place to shoot from, done once the brush model ref is gone -
++ * blown up, by something else the shot sets off.
+  *
+  * O leads by it where there is no way to the objective yet: the way
+  * finder sees the map as it is now, its doors shut, and not what the
+@@ -28,6 +34,8 @@ typedef struct
+ 	float  radius;
+ 	int    door;
+ 	char   text[192];
++	qboolean aims;
++	vec3_t aim;       /* break: what to shoot, after the text */
+ } etaPlanStep_t;
+ 
+ static struct
+@@ -86,6 +94,12 @@ static void ETA_PlanRead(void)
+ 			if (*q == '"' && ( end = strchr(q + 1, '"') ) != NULL && end - q - 1 < (int)sizeof(s->text))
+ 			{
+ 				Q_strncpyz(s->text, q + 1, (int)( end - q ));
++				/* After the text, for a break: where to shoot. */
++				if (sscanf(end + 1, "%f %f %f", &x, &y, &z) == 3)
++				{
++					VectorSet(s->aim, x, y, z);
++					s->aims = qtrue;
++				}
+ 			}
+ 			eta_plan.count++;
+ 		}
+@@ -111,7 +125,8 @@ static void ETA_PlanRead(void)
+ 
+ static qboolean ETA_PlanDoorStep(const etaPlanStep_t *s)
+ {
+-	return (qboolean)( !Q_stricmp(s->kind, "press") || !Q_stricmp(s->kind, "spot") || !Q_stricmp(s->kind, "wait") );
++	return (qboolean)( !Q_stricmp(s->kind, "press") || !Q_stricmp(s->kind, "spot") || !Q_stricmp(s->kind, "wait")
++	                   || !Q_stricmp(s->kind, "break") );
+ }
+ 
+ /* A door step done: its door open now - or, for a spot, unlocked. */
+@@ -119,11 +134,22 @@ static qboolean ETA_PlanDoorDone(const etaPlanStep_t *s)
+ {
+ 	char live = CG_AccessibilityDoorLive(s->door);
+ 
++	/* Something to break, its brush model gone from the level: the wall
++	   by the papers at the Secret Weapons Facility, blown open by the
++	   barrel beside it. */
++	if (!Q_stricmp(s->kind, "break"))
++	{
++		const char *state = CG_ConfigString(CS_ETA_TRIGGERS);
++
++		return (qboolean)( s->door > 0 && state[0] == '!' && s->door < (int)strlen(state) && state[s->door] == '-' );
++	}
+ 	if (s->door <= 0 || !live)
+ 	{
+ 		return qfalse;
+ 	}
+-	return (qboolean)( live == 'O' || ( !Q_stricmp(s->kind, "spot") && live != 'L' ) );
++	/* Open, or shut now but opened by hand - unlocked: the office door at
++	   the Secret Weapons Facility, once the lopers are dead. */
++	return (qboolean)( live == 'O' || live == 'd' || ( !Q_stricmp(s->kind, "spot") && live != 'L' ) );
+ }
+ 
+ static qboolean ETA_PlanAt(const etaPlanStep_t *s)
+@@ -157,9 +183,35 @@ void CG_AccessibilityPlanFrame(void)
+ 	}
+ 	ETA_PlanRead();
+ 	done = eta_plan.done;
+-	for (i = done; i < eta_plan.count; i++)
++	/* The level's own triggers the game has used up, whatever save was
++	   loaded: a place whose trigger is gone, and every step before it,
++	   are done. From a save on the Secret Weapons Facility's crates, on a
++	   fresh install, the plan began a hundred metres back. */
+ 	{
+-		if (!ETA_PlanDoorStep(&eta_plan.steps[i]) && ETA_PlanAt(&eta_plan.steps[i]))
++		const char *state = CG_ConfigString(CS_ETA_TRIGGERS);
++
++		for (i = eta_plan.count - 1; i >= done && state[0] == '!'; i--)
++		{
++			const etaPlanStep_t *s = &eta_plan.steps[i];
++
++			if (!ETA_PlanDoorStep(s) && s->door > 0 && s->door < (int)strlen(state) && state[s->door] == '-')
++			{
++				done = i + 1;
++				break;
++			}
++		}
++	}
++	while (done < eta_plan.count && ETA_PlanDoorStep(&eta_plan.steps[done]) && ETA_PlanDoorDone(&eta_plan.steps[done]))
++	{
++		done++;
++	}
++	/* Steps reached, up to the next door not open yet: beyond it the plan
++	   comes back by places it has been - up the Secret Weapons Facility's
++	   crane crate a second time, after the office - and reaching them the
++	   first time is not reaching them the second. */
++	for (i = done; i < eta_plan.count && !ETA_PlanDoorStep(&eta_plan.steps[i]); i++)
++	{
++		if (ETA_PlanAt(&eta_plan.steps[i]))
+ 		{
+ 			done = i + 1;
+ 		}
+@@ -174,10 +226,14 @@ void CG_AccessibilityPlanFrame(void)
+ 		vec3_t              d;
+ 
+ 		VectorSubtract(eta_plan.steps[done].at, ps->origin, d);
+-		d[2] = 0.0f;
+-		if (VectorLength(d) > 800.0f)
++		/* Or on another floor from it: on a save by the papers' wall at
++		   the Secret Weapons Facility the plan sent the test player back
++		   up to the walkway he had come down from, a dozen metres off. */
++		if (fabsf(d[2]) >= 120.0f || sqrtf(d[0] * d[0] + d[1] * d[1]) > 800.0f)
+ 		{
+-			for (i = eta_plan.count - 1; i > done; i--)
++			/* The first such step: a place the plan comes back to is the
++			   earlier visit until the steps between are done. */
++			for (i = done + 1; i < eta_plan.count; i++)
+ 			{
+ 				const etaPlanStep_t *s = &eta_plan.steps[i];
+ 
+@@ -214,3 +270,23 @@ qboolean CG_AccessibilityPlanNext(vec3_t at, const char **kind, const char **tex
+ 	*text = s->text;
+ 	return qtrue;
+ }
++
++/* The plan's next step a break, the player at the place to shoot from:
++   what to shoot. */
++qboolean CG_AccessibilityPlanAim(vec3_t aim)
++{
++	const etaPlanStep_t *s;
++
++	ETA_PlanRead();
++	if (eta_plan.done >= eta_plan.count)
++	{
++		return qfalse;
++	}
++	s = &eta_plan.steps[eta_plan.done];
++	if (Q_stricmp(s->kind, "break") || !s->aims || !ETA_PlanAt(s))
++	{
++		return qfalse;
++	}
++	VectorCopy(s->aim, aim);
++	return qtrue;
++}
+diff --git a/SP/code/cgame/cg_accessibility_route.c b/SP/code/cgame/cg_accessibility_route.c
+index 53c262cf..f9122b05 100644
+--- a/SP/code/cgame/cg_accessibility_route.c
++++ b/SP/code/cgame/cg_accessibility_route.c
+@@ -2550,6 +2550,16 @@ void CG_AccessibilityNavSweep_f(void)
+ 		}
+ 		VectorSet(goal, start[0] + 99999.0f, start[1] + 99999.0f, start[2]);
+ 		ETA_RouteLockedDoors();
++		/* "... open": every door taken as open, as the route's "open". */
++		{
++			char how[16];
++
++			trap_Argv(5, how, sizeof(how));
++			if (!Q_stricmp(how, "open"))
++			{
++				eta_routeLockedCount = 0;
++			}
++		}
+ 		eta_route.jumps = qtrue;
+ 		{
+ 			vec3_t from;
+diff --git a/SP/code/cgame/cg_accessibility_world.c b/SP/code/cgame/cg_accessibility_world.c
+index 86379292..6f445c15 100644
+--- a/SP/code/cgame/cg_accessibility_world.c
++++ b/SP/code/cgame/cg_accessibility_world.c
+@@ -8797,10 +8797,31 @@ static qboolean ETA_PlanLead(const char *words, const vec3_t place)
+ 	char                above[48];
+ 	int                 stepMeters;
+ 
+-	if (!CG_AccessibilityPlanNext(step, &planKind, &planText) || Distance(place, ps->origin) <= 160.0f)
++	/* Right by the objective, the plan leads still where something stands
++	   between: the papers at the Secret Weapons Facility, four metres off
++	   through a wall a barrel's blast opens. */
++	if (!CG_AccessibilityPlanNext(step, &planKind, &planText)
++	    || ( Distance(place, ps->origin) <= 160.0f && Q_stricmp(planKind, "break") && Q_stricmp(planKind, "press")
++	         && Q_stricmp(planKind, "spot") && Q_stricmp(planKind, "wait") ))
+ 	{
+ 		return qfalse;
+ 	}
++	/* At the place to shoot from: aimed at what to shoot, up or down -
++	   the barrel by the wall at the Secret Weapons Facility stands below
++	   eye height, and shots turned to it level went over it. */
++	{
++		vec3_t aim;
++
++		if (CG_AccessibilityPlanAim(aim))
++		{
++			int meters = (int)(Distance(aim, ps->origin) * ETA_QU_TO_METERS + 0.5f);
++
++			CG_AccessibilityAimPoint(aim);
++			ETA_Speech_Say(va("Aimed at it: %s, %d %s. Shoot it now", planText, meters < 1 ? 1 : meters,
++			                  meters == 1 ? "meter" : "meters"));
++			return qtrue;
++		}
++	}
+ 	VectorSubtract(step, ps->origin, toStep);
+ 	stepMeters = (int)(VectorLength(toStep) * ETA_QU_TO_METERS + 0.5f);
+ 	ETA_HudNarrator_HeightText(toStep[2] * ETA_QU_TO_METERS, above, sizeof(above));
+@@ -8812,6 +8833,7 @@ static qboolean ETA_PlanLead(const char *words, const vec3_t place)
+ 	                  !Q_stricmp(planKind, "press") ? "O leads to it, F presses it"
+ 	                  : !Q_stricmp(planKind, "spot") ? "O leads you over it"
+ 	                  : !Q_stricmp(planKind, "wait") ? "O leads there; wait by it, ready to fight"
++	                  : !Q_stricmp(planKind, "break") ? "O leads there; shoot from there"
+ 	                  : "O again turns you toward it"));
+ 	if (!Q_stricmp(planKind, "press"))
+ 	{
+@@ -8829,7 +8851,10 @@ static qboolean ETA_PlanLead(const char *words, const vec3_t place)
+ 		/* Reached on it, on its own floor - not three metres off, from
+ 		   the crate beside the crane's, as the trail's steps were. */
+ 		ETA_MarkerSetByO(step, "the way on");
+-		CG_AccessibilityMarkerWalkOnto(qtrue);
++		if (Q_stricmp(planKind, "wait") && Q_stricmp(planKind, "break"))
++		{
++			CG_AccessibilityMarkerWalkOnto(qtrue);
++		}
+ 	}
+ 	return qtrue;
+ }
+diff --git a/SP/code/cgame/cg_local.h b/SP/code/cgame/cg_local.h
+index 9974b595..dab6b622 100644
+--- a/SP/code/cgame/cg_local.h
++++ b/SP/code/cgame/cg_local.h
+@@ -2255,6 +2255,7 @@ qboolean CG_AccessibilityMarkerJumpSmall( void );
+ qboolean CG_AccessibilityOnSmallFooting( void );
+ void CG_AccessibilityPlanFrame( void );
+ qboolean CG_AccessibilityPlanNext( vec3_t at, const char **kind, const char **text );
++qboolean CG_AccessibilityPlanAim( vec3_t aim );
+ qboolean CG_AccessibilityMarkerJumpInfo( vec3_t edge, vec3_t landing );
+ qboolean CG_AccessibilityMarkerCrouchNow( void );
+ qboolean CG_AccessibilityMarkerLadderNext( void );
+diff --git a/SP/code/game/g_local.h b/SP/code/game/g_local.h
+index e7ad6f0d..934cf57f 100644
+--- a/SP/code/game/g_local.h
++++ b/SP/code/game/g_local.h
+@@ -1379,3 +1379,7 @@ typedef enum
+ 	shard_ceramic,
+ 	shard_rubble
+ } shards_t;
++
++#ifdef FEATURE_ACCESSIBILITY
++void G_AccessibilityStartTarget( const char *target );
++#endif
+diff --git a/SP/code/game/g_main.c b/SP/code/game/g_main.c
+index dff87470..0ac5c558 100644
+--- a/SP/code/game/g_main.c
++++ b/SP/code/game/g_main.c
+@@ -1308,6 +1308,9 @@ void G_InitGame( int levelTime, int randomSeed, int restart ) {
+ 
+ 	ClearRegisteredItems();
+ 
++#ifdef FEATURE_ACCESSIBILITY
++	G_AccessibilityStartTarget( NULL );
++#endif
+ 	// parse the key/value pairs and spawn gentities
+ 	G_SpawnEntitiesFromString();
+ 
+@@ -2476,6 +2479,52 @@ Advances the non-player objects in the world
+  * And an invisible switch's: 'U' it works, 'u' switched off - the tram's
+  * buttons are, while the tram is on its way, and F at one did nothing.
+  */
++/*
++ * The doors a trigger_always moves as the level starts: built open in the
++ * map and shut by the time the player comes, so moved is shut. The
++ * Secret Weapons Facility's walkway doors north of the store room stood
++ * shut, said open, and O led into them; a switch by the office opens
++ * them. Kept by name as the level spawns - on a save loaded too, which
++ * spawns the level first. NULL clears them.
++ */
++#define ETA_START_TARGETS 32
++static char eta_startTargets[ETA_START_TARGETS][MAX_QPATH];
++static int  eta_startTargetCount;
++
++void G_AccessibilityStartTarget( const char *target ) {
++	int i;
++
++	if ( !target ) {
++		eta_startTargetCount = 0;
++		return;
++	}
++	if ( !target[0] ) {
++		return;
++	}
++	for ( i = 0; i < eta_startTargetCount; i++ ) {
++		if ( !Q_stricmp( eta_startTargets[i], target ) ) {
++			return;
++		}
++	}
++	if ( eta_startTargetCount < ETA_START_TARGETS ) {
++		Q_strncpyz( eta_startTargets[eta_startTargetCount++], target, MAX_QPATH );
++	}
++}
++
++static qboolean G_AccessibilityStartMoved( const gentity_t *ent ) {
++	int i;
++
++	if ( !ent->targetname || !ent->targetname[0] ) {
++		return qfalse;
++	}
++	for ( i = 0; i < eta_startTargetCount; i++ ) {
++		if ( !Q_stricmp( eta_startTargets[i], ent->targetname ) ) {
++			return qtrue;
++		}
++	}
++	return qfalse;
++}
++
+ static void G_AccessibilityTriggers( void ) {
+ 	static int  next;
+ 	char        state[MAX_MODELS + 1], sent[MAX_MODELS + 1];
+@@ -2507,6 +2556,10 @@ static void G_AccessibilityTriggers( void ) {
+ 		} else if ( !Q_strncmp( ent->classname, "func_door", 9 ) ) {
+ 			qboolean shut = ( ent->moverState == MOVER_POS1 || ent->moverState == MOVER_POS1ROTATE );
+ 
++			if ( G_AccessibilityStartMoved( ent ) ) {
++				shut = ( ent->moverState == MOVER_POS2 || ent->moverState == MOVER_POS2ROTATE );
++			}
++
+ 			state[model] = !shut ? 'O' : ent->key >= KEY_LOCKED_ENT ? 'L' : ent->key == KEY_LOCKED_TARGET ? 'S' : 'd';
+ 		} else {
+ 			state[model] = 'x';
+diff --git a/SP/code/game/g_trigger.c b/SP/code/game/g_trigger.c
+index 6403f208..7b1de2da 100644
+--- a/SP/code/game/g_trigger.c
++++ b/SP/code/game/g_trigger.c
+@@ -214,6 +214,9 @@ void trigger_always_think( gentity_t *ent ) {
+ This trigger will always fire.  It is activated by the world.
+ */
+ void SP_trigger_always( gentity_t *ent ) {
++#ifdef FEATURE_ACCESSIBILITY
++	G_AccessibilityStartTarget( ent->target );
++#endif
+ 	// we must have some delay to make sure our use targets are present
+ 	ent->nextthink = level.time + 300;
+ 	ent->think = trigger_always_think;
