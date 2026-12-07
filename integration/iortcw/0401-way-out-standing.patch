@@ -1,0 +1,27 @@
+diff --git a/SP/code/cgame/cg_accessibility_world.c b/SP/code/cgame/cg_accessibility_world.c
+index 6f445c15..489a1884 100644
+--- a/SP/code/cgame/cg_accessibility_world.c
++++ b/SP/code/cgame/cg_accessibility_world.c
+@@ -9485,6 +9485,22 @@ static qboolean ETA_ExitPoint(int model, vec3_t out)
+ 		return qfalse;
+ 	}
+ 	VectorCopy(cgs.inlineModelMidpoints[model], out);
++	/* Where a player stands in it, on its floor: the Secret Weapons
++	   Facility's is a tall box before the last door, its middle above
++	   standing height, and the way to it, found, was taken for not
++	   reaching it - "the way out is not open yet", and off exploring. */
++	{
++		trace_t tr;
++		vec3_t  down;
++
++		VectorCopy(out, down);
++		down[2] -= 256.0f;
++		CG_Trace(&tr, out, NULL, NULL, down, ENTITYNUM_NONE, MASK_PLAYERSOLID);
++		if (!tr.startsolid && tr.fraction < 1.0f)
++		{
++			out[2] = tr.endpos[2] + 24.0f;
++		}
++	}
+ 	return qtrue;
+ }
+ 

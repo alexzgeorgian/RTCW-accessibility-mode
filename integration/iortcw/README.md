@@ -7169,3 +7169,11 @@ Facility's way on; what a player did is the route.
 - Test tool: accessibilityNavSweep flood x y z open - every door taken
   as open.
 
+
+## 0401 - The way out where a player stands in it
+
+- The way out is taken at standing height on its trigger's floor, not
+  its middle: at the Secret Weapons Facility the way to it was found and
+  then taken for not reaching it, "the way out is not open yet", and O
+  went off exploring. Tested from the second objective to the end
+  cutscene.
