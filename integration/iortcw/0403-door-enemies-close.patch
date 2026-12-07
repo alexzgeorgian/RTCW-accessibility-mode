@@ -1,0 +1,103 @@
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index 74008628..56f27897 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -9110,10 +9110,10 @@ static void ETA_EnemyLeadSay(const char *before, const char *what, int aichar, c
+ 	                  ETA_HudNarrator_RelativeDirection(CG_AccessibilityLeftOfView(at))));
+ }
+ 
+-qboolean CG_AccessibilityDoorKillerLead(int model, const char *before)
++qboolean CG_AccessibilityDoorKillerLead(int model, const char *before, float within)
+ {
+ 	const char *each = CG_ConfigString(CS_ETA_ENEMIES);
+-	float      best  = 1.0e9f;
++	float      best  = within > 0.0f ? within : 1.0e9f;
+ 	vec3_t     at;
+ 	int        aichar = 0, alive = 0;
+ 
+@@ -9131,7 +9131,8 @@ qboolean CG_AccessibilityDoorKillerLead(int model, const char *before)
+ 		    && CG_AccessibilityDoorKillNamed(model, name))
+ 		{
+ 			alive++;
+-			if (Distance(there, cg.predictedPlayerState.origin) < best)
++			if (Distance(there, cg.predictedPlayerState.origin) < best
++			    && ( within <= 0.0f || fabsf(there[2] - cg.predictedPlayerState.origin[2]) < 160.0f ))
+ 			{
+ 				best   = Distance(there, cg.predictedPlayerState.origin);
+ 				aichar = c;
+@@ -10574,7 +10575,7 @@ static void ETA_FaceTheWayNowInner(void)
+ 		flat[2] = 0.0f;
+ 		meters  = (int)(VectorLength(flat) * ETA_QU_TO_METERS + 0.5f);
+ 		/* Its enemies alive somewhere: to them, not waiting. */
+-		if (CG_AccessibilityDoorKillerLead(eta_switchLead.door, va("The locked door on the way to %s.", eta_switchLead.name)))
++		if (CG_AccessibilityDoorKillerLead(eta_switchLead.door, va("The locked door on the way to %s.", eta_switchLead.name), 0.0f))
+ 		{
+ 			return;
+ 		}
+diff --git a/SP/code/cgame/cg_accessibility_plan.c b/SP/code/cgame/cg_accessibility_plan.c
+index 3f35e2ff..97f803a4 100644
+--- a/SP/code/cgame/cg_accessibility_plan.c
++++ b/SP/code/cgame/cg_accessibility_plan.c
+@@ -297,3 +297,20 @@ int CG_AccessibilityPlanDoor(void)
+ 	ETA_PlanRead();
+ 	return eta_plan.done < eta_plan.count ? eta_plan.steps[eta_plan.done].door : 0;
+ }
++
++/* The door of the plan's next door step, if it is a wait: the door the
++   steps ahead come to, which may wait on enemies already about. */
++int CG_AccessibilityPlanWaitDoor(void)
++{
++	int i;
++
++	ETA_PlanRead();
++	for (i = eta_plan.done; i < eta_plan.count; i++)
++	{
++		if (ETA_PlanDoorStep(&eta_plan.steps[i]))
++		{
++			return Q_stricmp(eta_plan.steps[i].kind, "wait") ? 0 : eta_plan.steps[i].door;
++		}
++	}
++	return 0;
++}
+diff --git a/SP/code/cgame/cg_accessibility_world.c b/SP/code/cgame/cg_accessibility_world.c
+index 1436c12a..da071f34 100644
+--- a/SP/code/cgame/cg_accessibility_world.c
++++ b/SP/code/cgame/cg_accessibility_world.c
+@@ -8827,7 +8827,15 @@ static qboolean ETA_PlanLead(const char *words, const vec3_t place)
+ 	   Facility, the tester was sent back to wait at the office door. */
+ 	if (!Q_stricmp(planKind, "wait")
+ 	    && CG_AccessibilityDoorKillerLead(CG_AccessibilityPlanDoor(),
+-	                                      va("Next, as the level goes: %s.", planText)))
++	                                      va("Next, as the level goes: %s.", planText), 0.0f))
++	{
++		return qtrue;
++	}
++	/* The enemies a door further on waits on, about already, close: to
++	   them first. On the tester's save the lopers were seven metres off,
++	   and O sent them on west to a place the plan comes to before. */
++	if (CG_AccessibilityDoorKillerLead(CG_AccessibilityPlanWaitDoor(),
++	                                   "The enemies the level waits on are here.", 25.0f / ETA_QU_TO_METERS))
+ 	{
+ 		return qtrue;
+ 	}
+diff --git a/SP/code/cgame/cg_local.h b/SP/code/cgame/cg_local.h
+index bddee489..e7ff60b0 100644
+--- a/SP/code/cgame/cg_local.h
++++ b/SP/code/cgame/cg_local.h
+@@ -2257,6 +2257,7 @@ void CG_AccessibilityPlanFrame( void );
+ qboolean CG_AccessibilityPlanNext( vec3_t at, const char **kind, const char **text );
+ qboolean CG_AccessibilityPlanAim( vec3_t aim );
+ int CG_AccessibilityPlanDoor( void );
++int CG_AccessibilityPlanWaitDoor( void );
+ qboolean CG_AccessibilityMarkerJumpInfo( vec3_t edge, vec3_t landing );
+ qboolean CG_AccessibilityMarkerCrouchNow( void );
+ qboolean CG_AccessibilityMarkerLadderNext( void );
+@@ -2385,7 +2386,7 @@ qboolean CG_AccessibilitySoldiersOpen( int model );
+ qboolean CG_AccessibilityInsideSolidMover( const vec3_t point );
+ int CG_AccessibilityDoorKills( int model, char *kind, size_t kindSize, vec3_t nearest );
+ qboolean CG_AccessibilityDoorKillNamed( int model, const char *ainame );
+-qboolean CG_AccessibilityDoorKillerLead( int model, const char *before );
++qboolean CG_AccessibilityDoorKillerLead( int model, const char *before, float within );
+ qboolean CG_AccessibilityEnemyLead( const char *before );
+ void CG_AccessibilityDoorPlan_f( void );
+ qboolean CG_AccessibilityUnlockSpot( int index, vec3_t at, char *name, size_t nameSize );

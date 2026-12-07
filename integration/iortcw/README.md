@@ -7185,3 +7185,10 @@ Facility's way on; what a player did is the route.
   unlock the Secret Weapons Facility's office door, was sent back to it.
 - With no way on found, before the places not explored: the nearest
   enemy alive with a way to it, within sixty metres.
+
+## 0403 - The enemies a door further on waits on, close already
+
+- Within 25 metres, on the same floor, O leads to the enemies the next
+  door of the level's plan waits on, before the plan's places on the
+  way to it. On the tester's save the lopers were seven metres off, and
+  O sent them on west.
