@@ -7269,3 +7269,10 @@ Facility's way on; what a player did is the route.
   square was tried and none was its spot, so O said "No way found" and
   sent the tester exploring - a test player went down a drop into the
   sea - when the way found ran on across the level to the compound.
+
+## 0411 - The soldiers' door beside a door nothing opens
+
+- A locked door on the way that nothing the player does opens: a door
+  the soldiers open in the same wall, within thirteen metres, is the one
+  led to, to wait at. Norway's X-Labs compound has a great gate that
+  opens for nothing and a small door beside it for the soldiers.

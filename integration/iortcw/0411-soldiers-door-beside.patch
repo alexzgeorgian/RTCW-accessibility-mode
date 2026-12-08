@@ -1,0 +1,32 @@
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index 36e76452..efe03c3f 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -9765,6 +9765,27 @@ static qboolean ETA_NoWayLockedDoor(const vec3_t origin, const char *what)
+ 			}
+ 		}
+ 	}
++	/* Still nothing that opens it: a door the soldiers open beside it,
++	   in the same wall. Norway's X-Labs compound: its great gate opens
++	   for nothing the player does, the small door next to it for the
++	   soldiers coming through - and O, finding only the gate on the way,
++	   sent the tester exploring. */
++	if (!CG_AccessibilitySoldiersOpen(doorModel) && !ETA_DoorActionable(doorModel, doorAt, eta_noWayDepth))
++	{
++		vec3_t besideAt;
++		int    beside, index;
++		float  best = 512.0f;
++
++		for (index = 0; CG_AccessibilityLockedDoor(index, &beside, besideAt); index++)
++		{
++			if (beside != doorModel && CG_AccessibilitySoldiersOpen(beside) && Distance(besideAt, doorAt) < best)
++			{
++				best      = Distance(besideAt, doorAt);
++				doorModel = beside;
++				VectorCopy(besideAt, doorAt);
++			}
++		}
++	}
+ 	Q_strncpyz(thing, what, sizeof(thing));
+ 	VectorSubtract(doorAt, ps->origin, flat);
+ 	flat[2]    = 0.0f;
