@@ -7247,3 +7247,12 @@ Facility's way on; what a player did is the route.
   drawn as snow - read off their terrain shaders. There the ground, the
   footing and the areas' names now say snow: the tester was told of
   "the grassy square" in deep winter.
+
+## 0409 - The sea in Norway
+
+- The tester heard the ocean along Norway's shore and, on the crates on
+  the U-boat's quay, wondered whether it was a dock: the sea had no
+  name. Where the level has a sea (Norway), the nearest open water
+  within 20 metres is said once, standing, with where it lies, how far
+  and how far down - "The sea, behind, west, 3 meters" - and again only
+  after going past 35 metres and a minute.

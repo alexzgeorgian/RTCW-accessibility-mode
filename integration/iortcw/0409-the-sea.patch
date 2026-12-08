@@ -1,0 +1,123 @@
+diff --git a/SP/code/cgame/cg_accessibility_world.c b/SP/code/cgame/cg_accessibility_world.c
+index bb98574f..c55294f4 100644
+--- a/SP/code/cgame/cg_accessibility_world.c
++++ b/SP/code/cgame/cg_accessibility_world.c
+@@ -4343,6 +4343,107 @@ qboolean CG_AccessibilityEnemyHeard(vec3_t at, int *aichar)
+ 	return qtrue;
+ }
+ 
++/*
++ * The sea, said as it comes near: in Norway the tester heard the ocean
++ * along the shore and, standing on crates there, took them for a dock -
++ * the sea had no name. Only where the level has one (its ocean sound
++ * along the shore). Looked for every half second, round the player in
++ * sixteen directions out to 25 metres, down from eye height: the nearest
++ * water said with where it lies, how far and how far down. Once as it
++ * comes within 20 metres; again only after going past 35 and a minute.
++ */
++static const char *ETA_CompassWord(float dx, float dy);
++
++#define ETA_SEA_NEAR_UNITS  787.0f   /* 20 metres */
++#define ETA_SEA_CLEAR_UNITS 1378.0f  /* 35 metres */
++
++static const char *ETA_SeaName(void)
++{
++	return !Q_stricmp(cgs.mapname, "maps/norway.bsp") ? "The sea" : NULL;
++}
++
++static void ETA_SeaWatch(void)
++{
++	static int      lookedAt, saidAt;
++	static qboolean said;
++	const char      *name = ETA_SeaName();
++	vec3_t          eye, best;
++	float           bestFar = 1.0e9f;
++	int             i, step;
++
++	VectorClear(best);
++	if (!name || !cg.snap)
++	{
++		return;
++	}
++	if (lookedAt && cg.time >= lookedAt && cg.time - lookedAt < 500)
++	{
++		return;
++	}
++	lookedAt = cg.time > 0 ? cg.time : 1;
++	VectorCopy(cg.snap->ps.origin, eye);
++	eye[2] += cg.snap->ps.viewheight;
++	for (i = 0; i < 16; i++)
++	{
++		float a = (float)i * ( 2.0f * M_PI / 16.0f );
++
++		for (step = 1; step <= 8; step++)
++		{
++			vec3_t  out, down;
++			trace_t trace;
++			float   far = (float)step * 128.0f;
++
++			VectorSet(out, eye[0] + cosf(a) * far, eye[1] + sinf(a) * far, eye[2]);
++			/* Not through a wall: the water has to be open to the player. */
++			CG_Trace(&trace, eye, NULL, NULL, out, cg.snap->ps.clientNum, MASK_SOLID);
++			if (trace.fraction < 1.0f)
++			{
++				break;
++			}
++			VectorCopy(out, down);
++			down[2] -= 768.0f;
++			CG_Trace(&trace, out, NULL, NULL, down, cg.snap->ps.clientNum, MASK_SOLID | CONTENTS_WATER);
++			if (trace.fraction < 1.0f && ( trace.contents & CONTENTS_WATER ))
++			{
++				float d = sqrtf(( trace.endpos[0] - eye[0] ) * ( trace.endpos[0] - eye[0] )
++				                + ( trace.endpos[1] - eye[1] ) * ( trace.endpos[1] - eye[1] ));
++
++				if (d < bestFar)
++				{
++					bestFar = d;
++					VectorCopy(trace.endpos, best);
++				}
++				break;
++			}
++		}
++	}
++	if (bestFar > ETA_SEA_CLEAR_UNITS)
++	{
++		if (said && ( cg.time < saidAt || cg.time - saidAt > 60000 ))
++		{
++			said = qfalse;
++		}
++		return;
++	}
++	/* Said standing: not in the air, where how far down is not yet known. */
++	if (said || bestFar > ETA_SEA_NEAR_UNITS || cg.snap->ps.groundEntityNum == ENTITYNUM_NONE)
++	{
++		return;
++	}
++	said   = qtrue;
++	saidAt = cg.time;
++	{
++		int meters = (int)( bestFar * ETA_QU_TO_METERS + 0.5f );
++		int below  = (int)( ( cg.snap->ps.origin[2] - best[2] ) * ETA_QU_TO_METERS + 0.5f );
++
++		ETA_Speech_Say(va("%s, %s, %s, %d %s%s", name,
++		                  ETA_HudNarrator_RelativeDirection(CG_AccessibilityLeftOfView(best)),
++		                  ETA_CompassWord(best[0] - eye[0], best[1] - eye[1]), meters < 1 ? 1 : meters,
++		                  meters == 1 ? "meter" : "meters",
++		                  below >= 2 ? va(", %d meters below you", below) : ""));
++	}
++}
++
+ static void ETA_NarrateAwareness(qboolean held)
+ {
+ 	static int     lastSerial = -1;
+@@ -4376,6 +4477,10 @@ static void ETA_NarrateAwareness(qboolean held)
+ 		ETA_FacingWatch((qboolean)( was && cg.time - lastSpeechAt < ETA_Speech_EstimateDurationMs(was) ));
+ 		ETA_LoperWatch();
+ 	}
++	if (eta_groundCallouts.integer)
++	{
++		ETA_SeaWatch();
++	}
+ 
+ 	if (held)
+ 	{
