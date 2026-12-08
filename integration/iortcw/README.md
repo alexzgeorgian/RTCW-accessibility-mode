@@ -7228,3 +7228,13 @@ Facility's way on; what a player did is the route.
 - An enemy within eight metres in sight is said closer or moving away at
   most every six seconds (with src/accessibility/hud/hud_narrator.c): a
   soldier dodging about was said closer sixteen times in one fight.
+
+## 0407 - A loper out of sight led round to, and stopped in sight
+
+- 0404 led to eight metres short of a loper along the straight line to
+  it. Round a wall, that point was on the player's own side: O said the
+  marker was reached, and the tester never saw the loper. Out of sight,
+  O now leads round to the loper itself, as before 0404, and stops the
+  player - the marker taken away - as it comes into sight within eleven
+  metres: "Loper in sight, 8 meters, ahead left. Stop here, and shoot it".
+- An enemy down is no longer said "alert, searching".

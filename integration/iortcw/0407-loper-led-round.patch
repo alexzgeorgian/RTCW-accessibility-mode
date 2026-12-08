@@ -1,0 +1,163 @@
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index e910bc76..36e76452 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -9140,26 +9140,48 @@ static void ETA_EnemyLeadSay(const char *before, const char *what, int aichar, c
+ 		                  CG_AccessibilityInSight(at) ? "in sight" : "not in sight"));
+ 		return;
+ 	}
+-	/* A loper: led to eight metres short of it, not up to it - it shocks
+-	   everything within five. The tester died walking up to them. */
++	/* A loper: never walked up to - it shocks everything within five
++	   metres; the tester died walking up to them. In sight, led to eight
++	   metres short of it along the line to it. Out of sight - round a
++	   wall, in the next room - led round to it, the way the tester found
++	   them before, and stopped as it comes into sight eight to eleven
++	   metres off (ETA_LoperWatch): eight metres short along a straight
++	   line through the wall was on the player's own side of it, and they
++	   never saw the loper at all. */
+ 	VectorCopy(at, lead);
+-	if (aichar == AICHAR_LOPER && Distance(at, cg.predictedPlayerState.origin) > 330.0f)
++	if (aichar == AICHAR_LOPER)
+ 	{
+-		vec3_t back;
++		qboolean seen = CG_AccessibilityInSight(at);
+ 
+-		VectorSubtract(cg.predictedPlayerState.origin, at, back);
+-		back[2] = 0.0f;
+-		VectorNormalize(back);
+-		VectorMA(at, 315.0f, back, lead);
+-	}
+-	else if (aichar == AICHAR_LOPER)
+-	{
+-		ETA_Speech_Say(va("%s%s%s: a Loper, %d %s, %s, %s. Close enough: stay here, and shoot it as it comes",
+-		                  before && before[0] ? before : "", before && before[0] ? " " : "", what,
+-		                  meters < 1 ? 1 : meters, meters == 1 ? "meter" : "meters",
+-		                  ETA_HudNarrator_RelativeDirection(CG_AccessibilityLeftOfView(at)),
+-		                  CG_AccessibilityInSight(at) ? "in sight" : "not in sight"));
+-		return;
++		if (seen && Distance(at, cg.predictedPlayerState.origin) <= 330.0f)
++		{
++			ETA_Speech_Say(va("%s%s%s: a Loper, %d %s, %s, in sight. Close enough: stay here, and shoot it as it comes",
++			                  before && before[0] ? before : "", before && before[0] ? " " : "", what,
++			                  meters < 1 ? 1 : meters, meters == 1 ? "meter" : "meters",
++			                  ETA_HudNarrator_RelativeDirection(CG_AccessibilityLeftOfView(at))));
++			return;
++		}
++		if (seen)
++		{
++			vec3_t back;
++
++			VectorSubtract(cg.predictedPlayerState.origin, at, back);
++			back[2] = 0.0f;
++			VectorNormalize(back);
++			VectorMA(at, 315.0f, back, lead);
++		}
++		else
++		{
++			CG_AccessibilityChoose(lead, "the nearest enemy");
++			CG_AccessibilityWayOut();
++			CG_AccessibilityLoperLead(qtrue);
++			ETA_Speech_Say(va("%s%s%s: a Loper, %d %s, %s, not in sight. O leads round to it, and stops you as it "
++			                  "comes into sight, 8 meters off - it shocks everything within 5. Then shoot it from there",
++			                  before && before[0] ? before : "", before && before[0] ? " " : "", what,
++			                  meters < 1 ? 1 : meters, meters == 1 ? "meter" : "meters",
++			                  ETA_HudNarrator_RelativeDirection(CG_AccessibilityLeftOfView(at))));
++			return;
++		}
+ 	}
+ 	CG_AccessibilityChoose(lead, "the nearest enemy");
+ 	CG_AccessibilityWayOut();
+diff --git a/SP/code/cgame/cg_accessibility_world.c b/SP/code/cgame/cg_accessibility_world.c
+index 8cbb9fec..5659d39b 100644
+--- a/SP/code/cgame/cg_accessibility_world.c
++++ b/SP/code/cgame/cg_accessibility_world.c
+@@ -3693,7 +3693,7 @@ static void ETA_AwareAddSeen(char *said, size_t size, const ETA_AwareThing *list
+ 
+ 	qboolean    moving;
+ 
+-	if (strstr(said, "out of sight"))
++	if (strstr(said, "out of sight") || !Q_stricmpn(said, "Enemy down", 10))
+ 	{
+ 		return;
+ 	}
+@@ -4171,6 +4171,15 @@ qboolean CG_AccessibilityInSight(const vec3_t at)
+ #define ETA_LOPER_CLEAR_UNITS 440.0f   /* past eleven metres: said again next time */
+ #define ETA_LOPER_AGAIN_MS    3000
+ 
++/* O leading round to a loper out of sight (ETA_EnemyLeadSay): stopped
++   here as it comes into sight close enough to shoot. */
++static qboolean eta_loperLead;
++
++void CG_AccessibilityLoperLead(qboolean on)
++{
++	eta_loperLead = on;
++}
++
+ static void ETA_LoperWatch(void)
+ {
+ 	static qboolean warned[MAX_CLIENTS];
+@@ -4178,6 +4187,18 @@ static void ETA_LoperWatch(void)
+ 	static int      urgentAt;
+ 	int             i;
+ 
++	/* The marker moved on to something else: no longer leading to it. */
++	if (eta_loperLead)
++	{
++		vec3_t     there;
++		const char *name = NULL;
++
++		if (!CG_AccessibilityMarkerInfo(there, &name) || !name || Q_stricmp(name, "the nearest enemy"))
++		{
++			eta_loperLead = qfalse;
++		}
++	}
++
+ 	for (i = 0; i < MAX_CLIENTS; i++)
+ 	{
+ 		const centity_t     *cent = &cg_entities[i];
+@@ -4192,6 +4213,21 @@ static void ETA_LoperWatch(void)
+ 		}
+ 		d      = Distance(cent->lerpOrigin, cg.snap->ps.origin);
+ 		meters = (int)( d * ETA_QU_TO_METERS + 0.5f );
++		/* Led round to it, and it comes into sight within eleven metres:
++		   stopped here, the marker taken away, to shoot it from here. */
++		if (eta_loperLead && d <= ETA_LOPER_CLEAR_UNITS && CG_AccessibilityInSight(cent->lerpOrigin))
++		{
++			eta_loperLead = qfalse;
++			warned[i]     = qtrue;
++			warnedAt[i]   = cg.time;
++			CG_AccessibilityMarkerForget();
++			ETA_HudNarrator_HoldPassive(cg.time);
++			ETA_Speech_Say(va("Loper in sight, %d meters, %s. Stop here, and shoot it: %s",
++			                  meters, ETA_HudNarrator_RelativeDirection(CG_AccessibilityLeftOfView(cent->lerpOrigin)),
++			                  d <= ETA_LOPER_SHOCK_UNITS + 24.0f ? "too close, back away as you shoot"
++			                  : "come no closer, it shocks everything within 5 meters"));
++			return;
++		}
+ 		/* Gone off past eleven metres, and most of a minute since: said again when
+ 		   it comes back. A loper bounding to and fro at eight metres, round
+ 		   a wall, was said every few seconds. */
+@@ -4228,7 +4264,9 @@ static void ETA_LoperWatch(void)
+ 				                  meters, ETA_HudNarrator_RelativeDirection(CG_AccessibilityLeftOfView(cent->lerpOrigin)),
+ 				                  seen ? "in sight" : "heard behind cover, not in sight",
+ 				                  (int)( ETA_LOPER_SHOCK_UNITS * ETA_QU_TO_METERS + 0.5f ),
+-				                  seen ? "shoot it from where you are" : "shoot it as it comes round"));
++				                  seen ? "shoot it from where you are"
++				                  : eta_loperLead ? "walk on slowly: O stops you as it comes into sight"
++				                  : "shoot it as it comes round"));
+ 			}
+ 			return;
+ 		}
+diff --git a/SP/code/cgame/cg_local.h b/SP/code/cgame/cg_local.h
+index 7f9e9509..8da7d019 100644
+--- a/SP/code/cgame/cg_local.h
++++ b/SP/code/cgame/cg_local.h
+@@ -2534,6 +2534,7 @@ int CG_AccessibilityUseTargets( etaAimTarget_t *list, int max );
+ int CG_AccessibilityEnemyTargets( etaAimTarget_t *list, int max, qboolean allRound );
+ const char *CG_AccessibilityCharacterName( int entityNum );
+ qboolean CG_AccessibilityEnemyAimPoint( int entityNum, vec3_t out );
++void CG_AccessibilityLoperLead(qboolean on);
+ qboolean CG_AccessibilityInSight(const vec3_t at);
+ qboolean CG_AccessibilityEnemyHeard( vec3_t at, int *aichar );
+ qboolean CG_AccessibilityDoorAhead( void );
