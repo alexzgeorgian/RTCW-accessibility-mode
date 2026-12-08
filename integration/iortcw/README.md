@@ -7214,3 +7214,17 @@ Facility's way on; what a player did is the route.
   closer and away at most every 12 seconds while it is out of sight (with
   src/accessibility/hud/hud_narrator.c), its warning again only after
   most of a minute away.
+
+## 0406 - O says where it leads first; a close fight quieter
+
+- Every line of O's starts with what it leads to - "Your next objective,
+  47 meters", "The nearest enemy, 12 meters", "The way on, 6 meters" -
+  then "Facing the way" and what is ahead. The tester heard "Facing
+  toward", "Facing the opening nearest the way" and "Facing the way" in
+  turn and could not tell where O was taking them.
+- An enemy within three metres, when O would lead to it, is said right
+  here: fight it, and O again once it is down. "The way out is not open
+  yet" is said once, not twice.
+- An enemy within eight metres in sight is said closer or moving away at
+  most every six seconds (with src/accessibility/hud/hud_narrator.c): a
+  soldier dodging about was said closer sixteen times in one fight.

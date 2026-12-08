@@ -1551,6 +1551,7 @@ static const char *ETA_HudNarrator_AwarePlural(ETA_AwareKind kind)
 }
 
 #define ETA_AWARE_HEARD_GAP_MS 12000
+#define ETA_AWARE_CLOSE_GAP_MS 6000
 
 typedef struct
 {
@@ -1905,9 +1906,15 @@ int ETA_HudNarrator_UpdateAwareness(const ETA_AwareThing *things, int count,
         /* Heard, not seen: closer and away seldom. A loper bounding to
            and fro round a wall was said closer, then away, every few
            seconds - nothing a player there would see. */
+        /* And close, in a fight - within eight metres - seldom too: one
+           soldier dodging about at the Secret Weapons Facility was said
+           closer at 4 metres sixteen times. The fight is heard; the
+           lock and its sounds lead it. */
         if ((event == ETA_AWARE_EVENT_CLOSER || event == ETA_AWARE_EVENT_AWAY)
             && ETA_HudNarrator_Since(slot->spokeSet, slot->spokeAt, nowMs)
-               < (slot->heard ? ETA_AWARE_HEARD_GAP_MS : gAwareRules[slot->kind].gapMs))
+               < (slot->heard ? ETA_AWARE_HEARD_GAP_MS
+                  : slot->kind == ETA_AWARE_ENEMY && slot->meters <= 8.0f ? ETA_AWARE_CLOSE_GAP_MS
+                  : gAwareRules[slot->kind].gapMs))
         {
             continue;
         }

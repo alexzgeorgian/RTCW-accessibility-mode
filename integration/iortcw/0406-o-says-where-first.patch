@@ -1,0 +1,73 @@
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index c772280b..e910bc76 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -7813,7 +7813,12 @@ static void ETA_FaceTheWayGuess(void)
+ 	   way a moment later, and the tester, hearing 268 metres and then
+ 	   578, took the way to be leading them further off. Only how high. */
+ 	(void)meters;
+-	ETA_Speech_Say(va("Facing toward %s%s%s", what, height[0] ? ", " : "", height));
++	/* What O leads to first, then the one word for the turn, as every
++	   line of O's has it: the tester heard "Facing toward", "Facing the
++	   opening nearest the way" and "Facing the way" and could not tell
++	   where O was taking them. */
++	what[0] = (char)toupper((unsigned char)what[0]);
++	ETA_Speech_Say(va("%s%s%s. Facing the way", what, height[0] ? ", " : "", height));
+ }
+ 
+ /* Turned toward a point, at eye height: the back of the truck's
+@@ -9123,6 +9128,18 @@ static void ETA_EnemyLeadSay(const char *before, const char *what, int aichar, c
+ 	vec3_t lead;
+ 
+ 	ETA_HudNarrator_HoldPassive(cg.time);
++	/* Right in front of the player: nothing to lead to - fight it. In the
++	   crypt O said "a Zombie warrior, 1 meter, ahead. O leads to it",
++	   again and again. */
++	if (meters <= 3)
++	{
++		ETA_Speech_Say(va("%s%s%s: a %s, right here, %s, %s. Fight it, and O again once it is down",
++		                  before && before[0] ? before : "", before && before[0] ? " " : "", what,
++		                  CG_AccessibilityAiCharName(aichar),
++		                  ETA_HudNarrator_RelativeDirection(CG_AccessibilityLeftOfView(at)),
++		                  CG_AccessibilityInSight(at) ? "in sight" : "not in sight"));
++		return;
++	}
+ 	/* A loper: led to eight metres short of it, not up to it - it shocks
+ 	   everything within five. The tester died walking up to them. */
+ 	VectorCopy(at, lead);
+@@ -10435,7 +10452,8 @@ static void ETA_FaceTheWayUnreachable(void)
+ 		/* First the openings not yet explored, as X's; only when
+ 		   none is left, the rooms where things are still to be
+ 		   found. */
+-		if (CG_AccessibilityEnemyLead("The way out is not open yet."))
++		/* "The way out is not open yet" said already, above. */
++		if (CG_AccessibilityEnemyLead(NULL))
+ 		{
+ 			return;
+ 		}
+@@ -10942,11 +10960,9 @@ static void ETA_FaceTheWayNowInner(void)
+ 					ETA_HudNarrator_HeightText(toward[2] * ETA_QU_TO_METERS, height, sizeof(height));
+ 					Q_strncpyz(what, name, sizeof(what));
+ 					what[0] = (char)toupper((unsigned char)what[0]);
+-					ETA_Speech_Say(va("%s.%s %s, %d meters%s%s%s",
+-					                  fabsf(AngleSubtract(yaw, vectoyaw(delta))) > 15.0f
+-					                  ? "Facing the opening nearest the way" : "Facing the way",
+-					                  ETA_TurnAheadText(), what, meters < 1 ? 1 : meters,
+-					                  alongWay ? " along the way" : "", height[0] ? ", " : "", height));
++					ETA_Speech_Say(va("%s, %d meters%s%s%s. Facing the way.%s",
++					                  what, meters < 1 ? 1 : meters, alongWay ? " along the way" : "",
++					                  height[0] ? ", " : "", height, ETA_TurnAheadText()));
+ 				}
+ 				else
+ 				{
+@@ -11009,8 +11025,8 @@ static void ETA_FaceTheWayNowInner(void)
+ 				meters = CG_AccessibilityMarkerSaidMeters(&alongWay);
+ 				Q_strncpyz(what, name, sizeof(what));
+ 				what[0] = (char)toupper((unsigned char)what[0]);
+-				ETA_Speech_Say(va("Facing the way.%s %s, %d meters%s", ETA_TurnAheadText(), what,
+-				                  meters < 1 ? 1 : meters, alongWay ? " along the way" : ""));
++				ETA_Speech_Say(va("%s, %d meters%s. Facing the way.%s", what,
++				                  meters < 1 ? 1 : meters, alongWay ? " along the way" : "", ETA_TurnAheadText()));
+ 			}
+ 			else
+ 			{
