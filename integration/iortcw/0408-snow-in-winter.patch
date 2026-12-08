@@ -1,0 +1,85 @@
+diff --git a/SP/code/cgame/cg_accessibility_areas.c b/SP/code/cgame/cg_accessibility_areas.c
+index 9c6b09fc..0cdc3c13 100644
+--- a/SP/code/cgame/cg_accessibility_areas.c
++++ b/SP/code/cgame/cg_accessibility_areas.c
+@@ -1185,7 +1185,8 @@ static const char *ETA_AreaGround(const vec3_t at)
+ 	{
+ 		return NULL;
+ 	}
+-	return ( trace.surfaceFlags & SURF_SNOW ) ? "snowy" : ( trace.surfaceFlags & SURF_GRASS ) ? "grassy"
++	return ( trace.surfaceFlags & SURF_SNOW ) ? "snowy"
++	       : ( trace.surfaceFlags & SURF_GRASS ) ? ( CG_AccessibilitySnowTerrain() ? "snowy" : "grassy" )
+ 	       : ( trace.surfaceFlags & SURF_GRAVEL ) ? "gravel" : NULL;
+ }
+ 
+diff --git a/SP/code/cgame/cg_accessibility_world.c b/SP/code/cgame/cg_accessibility_world.c
+index 5659d39b..bb98574f 100644
+--- a/SP/code/cgame/cg_accessibility_world.c
++++ b/SP/code/cgame/cg_accessibility_world.c
+@@ -91,6 +91,35 @@ void CG_AccessibilityLoopAt(const vec3_t origin, sfxHandle_t sfx, int volume, fl
+ 	eta_loopSlotUsed++;
+ }
+ 
++/* The levels whose ground outdoors is snow: their terrain is drawn with
++   snow (textures/stone/mxsnow, textures/snow/...), but the shared terrain
++   surface is flagged grass, for its footsteps. In Norway the tester was
++   told of grassy ground in deep winter. Read off the maps' terrain
++   shaders: Norway, the village in the mountains, the castle's escape and
++   the last fight. */
++qboolean CG_AccessibilitySnowTerrain(void)
++{
++	static char     checked[MAX_QPATH];
++	static qboolean snow;
++
++	if (Q_stricmp(checked, cgs.mapname))
++	{
++		static const char *const winter[] = { "norway", "village1", "escape1", "boss2" };
++		int                      k;
++
++		Q_strncpyz(checked, cgs.mapname, sizeof(checked));
++		snow = qfalse;
++		for (k = 0; k < (int)( sizeof(winter) / sizeof(winter[0]) ); k++)
++		{
++			if (!Q_stricmp(cgs.mapname, va("maps/%s.bsp", winter[k])))
++			{
++				snow = qtrue;
++			}
++		}
++	}
++	return snow;
++}
++
+ /**
+  * @brief Names the material of a surface, from the engine's own flags.
+  *
+@@ -119,7 +148,7 @@ static const char *ETA_SurfaceMaterial(int surfaceFlags)
+ 	}
+ 	if (surfaceFlags & SURF_GRASS)
+ 	{
+-		return "Grass";
++		return CG_AccessibilitySnowTerrain() ? "Snow" : "Grass";
+ 	}
+ 	if (surfaceFlags & SURF_GRAVEL)
+ 	{
+@@ -8690,7 +8719,8 @@ static void ETA_NarrateFooting(int footstep)
+ 	spoken = footstep;
+ 
+ 	ETA_Speech_BeginReport();
+-	ETA_HudNarrator_SpeakFooting(eta_footstepNames[footstep]);
++	ETA_HudNarrator_SpeakFooting(footstep == FOOTSTEP_GRASS && CG_AccessibilitySnowTerrain() ? "Snow"
++	                             : eta_footstepNames[footstep]);
+ 	ETA_Speech_EndReport();
+ }
+ 
+diff --git a/SP/code/cgame/cg_local.h b/SP/code/cgame/cg_local.h
+index 8da7d019..c6fc45f0 100644
+--- a/SP/code/cgame/cg_local.h
++++ b/SP/code/cgame/cg_local.h
+@@ -2534,6 +2534,7 @@ int CG_AccessibilityUseTargets( etaAimTarget_t *list, int max );
+ int CG_AccessibilityEnemyTargets( etaAimTarget_t *list, int max, qboolean allRound );
+ const char *CG_AccessibilityCharacterName( int entityNum );
+ qboolean CG_AccessibilityEnemyAimPoint( int entityNum, vec3_t out );
++qboolean CG_AccessibilitySnowTerrain(void);
+ void CG_AccessibilityLoperLead(qboolean on);
+ qboolean CG_AccessibilityInSight(const vec3_t at);
+ qboolean CG_AccessibilityEnemyHeard( vec3_t at, int *aichar );

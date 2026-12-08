@@ -7238,3 +7238,12 @@ Facility's way on; what a player did is the route.
   player - the marker taken away - as it comes into sight within eleven
   metres: "Loper in sight, 8 meters, ahead left. Stop here, and shoot it".
 - An enemy down is no longer said "alert, searching".
+
+## 0408 - Snowy ground in the winter levels
+
+- The game's shared terrain surface is flagged grass, for its footsteps,
+  in every level. In Norway, the mountain village (village1), the
+  castle's escape (escape1) and the last fight (boss2) the terrain is
+  drawn as snow - read off their terrain shaders. There the ground, the
+  footing and the areas' names now say snow: the tester was told of
+  "the grassy square" in deep winter.
