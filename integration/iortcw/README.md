@@ -7192,3 +7192,13 @@ Facility's way on; what a player did is the route.
   door of the level's plan waits on, before the plan's places on the
   way to it. On the tester's save the lopers were seven metres off, and
   O sent them on west.
+
+## 0404 - An enemy heard round a wall, and the loper's shock
+
+- An enemy close by and out of sight is said "heard behind cover, not in
+  sight"; U, with none in sight, says where the one heard is. The tester
+  could not lock on to a loper said to be eight metres ahead: it was in
+  the next room.
+- A loper coming within eight metres is said, with its five-metre shock
+  and leap and what to do; inside its reach, said again sharply. O,
+  leading to a loper, stops eight metres short of it.
