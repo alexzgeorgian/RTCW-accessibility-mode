@@ -370,7 +370,7 @@ static int ETA_Path_Floor(float v)
 #define ETA_PATH_FAR_WEIGHT       3.0f
 static float gPathWeight = ETA_PATH_HEURISTIC_WEIGHT;
 
-#define ETA_PATH_HASH_SIZE 131072
+#define ETA_PATH_HASH_SIZE 524288   /* twice the squares, a power of two */
 
 /* A jump or a climb costs as much as walking four more squares, two
    metres: for a player who cannot see the edge, stairs a little out of

@@ -7256,3 +7256,16 @@ Facility's way on; what a player did is the route.
   within 20 metres is said once, standing, with where it lies, how far
   and how far down - "The sea, behind, west, 3 meters" - and again only
   after going past 35 metres and a minute.
+
+## 0410 - The way on a big level: more room, and a way nearer is followed
+
+- The way's search may hold 262144 squares, not 65536
+  (src/accessibility/navigation/navigation_system.[ch]). Norway, one of
+  the game's biggest levels, filled 65536 on the way to an objective two
+  hundred metres off across open snow.
+- A way whose end is thirty metres and more nearer the marker than the
+  player is followed, to the nearest place it reaches, not taken for no
+  way. Norway's objective is past doors only the soldiers open: every
+  square was tried and none was its spot, so O said "No way found" and
+  sent the tester exploring - a test player went down a drop into the
+  sea - when the way found ran on across the level to the compound.

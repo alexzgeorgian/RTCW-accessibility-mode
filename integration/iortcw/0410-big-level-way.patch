@@ -1,0 +1,46 @@
+diff --git a/SP/code/cgame/cg_accessibility_route.c b/SP/code/cgame/cg_accessibility_route.c
+index f9122b05..f059d57d 100644
+--- a/SP/code/cgame/cg_accessibility_route.c
++++ b/SP/code/cgame/cg_accessibility_route.c
+@@ -182,6 +182,7 @@ static void ETA_MarkerEye(vec3_t eye)
+ #define ETA_ROUTE_OPENING_MIN   192.0f  /* how far it must run to count */
+ #define ETA_ROUTE_OPENING_STEP  15      /* degrees between the looks */
+ #define ETA_ROUTE_ON_WAY        48.0f   /* this near the way's point: on it */
++#define ETA_ROUTE_PARTIAL_ON    1181.0f /* thirty metres nearer at its end: a way on, if not all the way */
+ 
+ typedef struct
+ {
+@@ -3773,10 +3774,31 @@ static void ETA_RouteFrame(void)
+ 	   it: at the Secret Weapons Facility "Facing the way" twenty times
+ 	   over, before a wall, and never the switch that shuts the trapdoors
+ 	   on the way. */
++	/* Unless the way found ends far nearer it than the player is: then it
++	   is the way on, to the nearest place it reaches - on a big level the
++	   objective's spot is often past a gate or a door the level opens
++	   later. In Norway, two hundred metres from the X-Labs compound, every
++	   square was tried, none reached its spot, and the tester was sent
++	   exploring - down a drop into the sea - when the way found went on
++	   across the level to the compound. */
+ 	if (eta_route.jumps && state == ETA_PATH_PARTIAL && ETA_PathFinder_AllTried())
+ 	{
+-		eta_routeUnreachableAt = cg.time;
+-		VectorCopy(eta_marker.origin, eta_routeUnreachableGoal);
++		int      count  = ETA_PathFinder_PointCount();
++		qboolean useful = qfalse;
++
++		if (count > 1)
++		{
++			float end[3];
++
++			ETA_PathFinder_Point(count - 1, end);
++			useful = (qboolean)( Distance(cg.predictedPlayerState.origin, eta_marker.origin)
++			                     - Distance(end, eta_marker.origin) > ETA_ROUTE_PARTIAL_ON );
++		}
++		if (!useful)
++		{
++			eta_routeUnreachableAt = cg.time;
++			VectorCopy(eta_marker.origin, eta_routeUnreachableGoal);
++		}
+ 	}
+ 
+ 	/* Through something to break, and only when that way is found: at

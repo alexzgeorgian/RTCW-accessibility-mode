@@ -122,7 +122,10 @@ typedef enum ETA_PathKind
    when they cannot, and sets to[2] to the height they land at. */
 typedef int (*ETA_PathMoveFn)(void *context, const float from[3], float to[3]);
 
-#define ETA_PATH_MAX_NODES   65536
+/* Squares a search may hold. Norway, one of the game's biggest levels,
+   filled 65536 on its way to an objective two hundred metres off across
+   open snow, and the tester was sent exploring: "No way found". */
+#define ETA_PATH_MAX_NODES   262144
 #define ETA_PATH_MAX_POINTS  2048
 #define ETA_PATH_MAX_LINKS   256
 
