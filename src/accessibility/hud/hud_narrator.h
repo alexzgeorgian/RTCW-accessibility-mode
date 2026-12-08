@@ -407,6 +407,7 @@ typedef struct
     float         farMeters;    /* said from this far, past its kind's
                                    furthest band: an enemy an objective
                                    needs beaten. 0 for its kind's own */
+    int           heard;        /* an enemy heard, not in sight */
 } ETA_AwareThing;
 
 #define ETA_AWARE_MAX            64

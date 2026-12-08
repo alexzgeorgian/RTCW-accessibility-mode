@@ -7202,3 +7202,15 @@ Facility's way on; what a player did is the route.
 - A loper coming within eight metres is said, with its five-metre shock
   and leap and what to do; inside its reach, said again sharply. O,
   leading to a loper, stops eight metres short of it.
+
+## 0405 - In sight, or heard: what a player there would know
+
+- Every enemy announcement says whether the enemy is in sight or only
+  heard: the facing line, the loper warnings, O's lead to an enemy, and
+  an enemy appearing, coming closer or moving away. One heard round a
+  wall is not said facing any way. The tester asked that what is said be
+  what a player there sees.
+- A heard loper bounding to and fro is said once, not every few seconds:
+  closer and away at most every 12 seconds while it is out of sight (with
+  src/accessibility/hud/hud_narrator.c), its warning again only after
+  most of a minute away.

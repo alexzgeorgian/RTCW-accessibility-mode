@@ -1,0 +1,274 @@
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index 10c90db8..c772280b 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -9137,20 +9137,22 @@ static void ETA_EnemyLeadSay(const char *before, const char *what, int aichar, c
+ 	}
+ 	else if (aichar == AICHAR_LOPER)
+ 	{
+-		ETA_Speech_Say(va("%s%s%s: a Loper, %d %s, %s. Close enough: stay here, and shoot it as it comes",
++		ETA_Speech_Say(va("%s%s%s: a Loper, %d %s, %s, %s. Close enough: stay here, and shoot it as it comes",
+ 		                  before && before[0] ? before : "", before && before[0] ? " " : "", what,
+ 		                  meters < 1 ? 1 : meters, meters == 1 ? "meter" : "meters",
+-		                  ETA_HudNarrator_RelativeDirection(CG_AccessibilityLeftOfView(at))));
++		                  ETA_HudNarrator_RelativeDirection(CG_AccessibilityLeftOfView(at)),
++		                  CG_AccessibilityInSight(at) ? "in sight" : "not in sight"));
+ 		return;
+ 	}
+ 	CG_AccessibilityChoose(lead, "the nearest enemy");
+ 	CG_AccessibilityWayOut();
+-	ETA_Speech_Say(va(aichar == AICHAR_LOPER ? "%s%s%s: a %s, %d %s, %s. O leads to 8 meters short of it - it shocks "
++	ETA_Speech_Say(va(aichar == AICHAR_LOPER ? "%s%s%s: a %s, %d %s, %s, %s. O leads to 8 meters short of it - it shocks "
+ 	                                          "everything within 5 - then shoot it from there"
+-	                                        : "%s%s%s: a %s, %d %s, %s. O leads to it; be ready to fight, and O again once it is down",
++	                                        : "%s%s%s: a %s, %d %s, %s, %s. O leads to it; be ready to fight, and O again once it is down",
+ 	                  before && before[0] ? before : "", before && before[0] ? " " : "", what,
+ 	                  CG_AccessibilityAiCharName(aichar), meters < 1 ? 1 : meters, meters == 1 ? "meter" : "meters",
+-	                  ETA_HudNarrator_RelativeDirection(CG_AccessibilityLeftOfView(at))));
++	                  ETA_HudNarrator_RelativeDirection(CG_AccessibilityLeftOfView(at)),
++	                  CG_AccessibilityInSight(at) ? "in sight" : "not in sight"));
+ }
+ 
+ qboolean CG_AccessibilityDoorKillerLead(int model, const char *before, float within)
+diff --git a/SP/code/cgame/cg_accessibility_world.c b/SP/code/cgame/cg_accessibility_world.c
+index de4a0d08..8cbb9fec 100644
+--- a/SP/code/cgame/cg_accessibility_world.c
++++ b/SP/code/cgame/cg_accessibility_world.c
+@@ -2981,6 +2981,7 @@ static int ETA_GatherAwareness(ETA_AwareThing *list, int max, qboolean players,
+ 				   tester heard F naming enemies. The enemies are I, Y
+ 				   and U's; turning brings no new names. */
+ 				Q_strncpyz(thing.name, ETA_CharacterKind(es), sizeof(thing.name));
++				thing.heard = (qboolean)( thing.kind == ETA_AWARE_ENEMY && !CG_AccessibilityInSight(cent->lerpOrigin) );
+ 			}
+ 			else
+ 			{
+@@ -3690,11 +3691,14 @@ static void ETA_AwareAddSeen(char *said, size_t size, const ETA_AwareThing *list
+ 	float       bestOff = 1.0e9f;
+ 	qboolean    group;
+ 
+-	if (strstr(said, " closer, ") || strstr(said, "out of sight") || strstr(said, "moving away"))
++	qboolean    moving;
++
++	if (strstr(said, "out of sight"))
+ 	{
+ 		return;
+ 	}
+-	group = (qboolean)( strstr(said, " enemies, nearest ") != NULL );
++	moving = (qboolean)( strstr(said, " closer, ") || strstr(said, "moving away") );
++	group  = (qboolean)( strstr(said, " enemies, nearest ") != NULL );
+ 	if (!group && Q_stricmpn(said, "Enemy ", 6))
+ 	{
+ 		return;
+@@ -3730,13 +3734,27 @@ static void ETA_AwareAddSeen(char *said, size_t size, const ETA_AwareThing *list
+ 	{
+ 		return;
+ 	}
++	/* Closer, or moving away: only whether it is in sight. */
++	if (moving)
++	{
++		if (!group)
++		{
++			Q_strcat(said, size, CG_AccessibilityInSight(cg_entities[list[best].id].lerpOrigin) ? ", in sight"
++			         : ", heard, not in sight");
++		}
++		return;
++	}
+ 	if (group)
+ 	{
+ 		Q_strcat(said, size, seen == 0 ? ", none has seen you" : seen >= enemies ? ", all have seen you"
+ 		         : va(", %d %s seen you", seen, seen == 1 ? "has" : "have"));
+ 		return;
+ 	}
+-	Q_strcat(said, size, va(", %s", ETA_AwareWords(list[best].id)));
++	/* Heard coming round a wall, or in sight: said which, as a player
++	   would know it - the tester was told of a loper they could not
++	   lock on to. */
++	Q_strcat(said, size, va(", %s, %s", CG_AccessibilityInSight(cg_entities[list[best].id].lerpOrigin) ? "in sight"
++	                                    : "heard, not in sight", ETA_AwareWords(list[best].id)));
+ }
+ 
+ /*
+@@ -3988,8 +4006,8 @@ static void ETA_DownFarWatch(void)
+ 
+ static void ETA_FacingWatch(qboolean speaking)
+ {
+-	static int      who = -1, steadySince, saidAt;
+-	static qboolean said, toward, saidToward;
++	static int      who = -1, steadySince, saidAt, lostAt;
++	static qboolean said, toward, saidToward, saidHeard;
+ 	int             i, best = -1;
+ 	float           bestFar = 1.0e9f;
+ 	vec3_t          eye;
+@@ -4028,11 +4046,22 @@ static void ETA_FacingWatch(qboolean speaking)
+ 		bestFar = meters;
+ 		best    = i;
+ 	}
++	/* Gone a moment - a loper bounding just past earshot and back -
++	   kept, so the same one coming back is not said again; gone a
++	   while, forgotten. */
+ 	if (best < 0)
+ 	{
+-		who = -1;
++		if (!lostAt || cg.time < lostAt)
++		{
++			lostAt = cg.time > 0 ? cg.time : 1;
++		}
++		else if (cg.time - lostAt > 20000)
++		{
++			who = -1;
++		}
+ 		return;
+ 	}
++	lostAt = 0;
+ 	{
+ 		const centity_t *cent = &cg_entities[best];
+ 		vec3_t          toPlayer;
+@@ -4071,33 +4100,31 @@ static void ETA_FacingWatch(qboolean speaking)
+ 			int   rise   = (int)(fabsf(up) + 0.5f);
+ 			int   meters = (int)(bestFar + 0.5f);
+ 
+-			/* Heard, not seen - close, round a wall: said so. The tester,
+-			   told of a loper eight metres ahead, could not lock on to
+-			   it and shoot: it was in the next room. */
+-			qboolean heardOnly;
+-			{
+-				trace_t trace;
+-				vec3_t  head;
++			/* Heard, not seen - close, round a wall: said so, and no more
++			   than a player sees: not which way it faces. The tester, told
++			   of a loper eight metres ahead, could not lock on to it and
++			   shoot: it was in the next room. */
++			qboolean heardOnly = (qboolean)!CG_AccessibilityInSight(cent->lerpOrigin);
+ 
+-				VectorCopy(cent->lerpOrigin, head);
+-				head[2] += 40.0f;
+-				CG_Trace(&trace, eye, NULL, NULL, head, cg.snap->ps.clientNum, MASK_SOLID);
+-				heardOnly = (qboolean)( trace.fraction < 1.0f );
+-				if (heardOnly)
+-				{
+-					VectorCopy(cent->lerpOrigin, head);
+-					head[2] += 10.0f;
+-					CG_Trace(&trace, eye, NULL, NULL, head, cg.snap->ps.clientNum, MASK_SOLID);
+-					heardOnly = (qboolean)( trace.fraction < 1.0f );
+-				}
++			/* Heard, and said so already: which way it faces is not
++			   known, so nothing new to say until it comes into sight.
++			   A loper bounding to and fro round a wall was said every
++			   few seconds. */
++			if (heardOnly && said && saidHeard)
++			{
++				saidToward = toward;
++				return;
+ 			}
+-			ETA_Speech_Say(va("%s, %s, %d %s%s, %s%s%s", ETA_CharacterKind(&cent->currentState),
++			saidHeard = heardOnly;
++
++			ETA_Speech_Say(va("%s, %s, %d %s%s, %s%s", ETA_CharacterKind(&cent->currentState),
+ 			                  ETA_HudNarrator_RelativeDirection(CG_AccessibilityLeftOfView(cent->lerpOrigin)),
+ 			                  meters < 1 ? 1 : meters, meters == 1 ? "meter" : "meters",
+ 			                  rise < 3 ? "" : va(", %d meters %s you", rise, up > 0 ? "above" : "below"),
+-			                  heardOnly ? "heard behind cover, not in sight, " : "",
+-			                  toward ? (said ? "turning toward you" : "facing you") : "facing away",
+-			                  CG_AccessibilityByWeakRailing(cent->lerpOrigin) ? ", by a weak railing" : ""));
++			                  heardOnly ? "heard behind cover, not in sight"
++			                  : toward ? (said ? "in sight, turning toward you" : "in sight, facing you")
++			                  : "in sight, facing away",
++			                  !heardOnly && CG_AccessibilityByWeakRailing(cent->lerpOrigin) ? ", by a weak railing" : ""));
+ 			said       = qtrue;
+ 			saidToward = toward;
+ 			saidAt     = cg.time;
+@@ -4105,6 +4132,33 @@ static void ETA_FacingWatch(qboolean speaking)
+ 	}
+ }
+ 
++/* In sight: nothing solid between the player's eye and its head, or
++   its middle - what a sighted player would see of it. Every enemy
++   announcement says in sight or heard by this one test. */
++qboolean CG_AccessibilityInSight(const vec3_t at)
++{
++	trace_t trace;
++	vec3_t  eye, to;
++
++	if (!cg.snap)
++	{
++		return qfalse;
++	}
++	VectorCopy(cg.snap->ps.origin, eye);
++	eye[2] += cg.snap->ps.viewheight;
++	VectorCopy(at, to);
++	to[2] += 40.0f;
++	CG_Trace(&trace, eye, NULL, NULL, to, cg.snap->ps.clientNum, MASK_SOLID);
++	if (trace.fraction >= 1.0f)
++	{
++		return qtrue;
++	}
++	VectorCopy(at, to);
++	to[2] += 10.0f;
++	CG_Trace(&trace, eye, NULL, NULL, to, cg.snap->ps.clientNum, MASK_SOLID);
++	return (qboolean)( trace.fraction >= 1.0f );
++}
++
+ /*
+  * A loper close: it shocks everything round it - the ground's electricity,
+  * five metres out - and leaps at the player from as far. The tester died
+@@ -4138,12 +4192,12 @@ static void ETA_LoperWatch(void)
+ 		}
+ 		d      = Distance(cent->lerpOrigin, cg.snap->ps.origin);
+ 		meters = (int)( d * ETA_QU_TO_METERS + 0.5f );
+-		/* Gone off past eleven metres, and a while since: said again when
++		/* Gone off past eleven metres, and most of a minute since: said again when
+ 		   it comes back. A loper bounding to and fro at eight metres, round
+ 		   a wall, was said every few seconds. */
+ 		if (d > ETA_LOPER_CLEAR_UNITS)
+ 		{
+-			if (warned[i] && ( cg.time < warnedAt[i] || cg.time - warnedAt[i] > 20000 ))
++			if (warned[i] && ( cg.time < warnedAt[i] || cg.time - warnedAt[i] > 45000 ))
+ 			{
+ 				warned[i] = qfalse;
+ 			}
+@@ -4155,9 +4209,10 @@ static void ETA_LoperWatch(void)
+ 			{
+ 				urgentAt  = cg.time;
+ 				warned[i] = qtrue;
+-				ETA_Speech_Say(va("Loper within its shock, %d %s, %s: back away now", meters < 1 ? 1 : meters,
++				ETA_Speech_Say(va("Loper within its shock, %d %s, %s, %s: back away now", meters < 1 ? 1 : meters,
+ 				                  meters == 1 ? "meter" : "meters",
+-				                  ETA_HudNarrator_RelativeDirection(CG_AccessibilityLeftOfView(cent->lerpOrigin))));
++				                  ETA_HudNarrator_RelativeDirection(CG_AccessibilityLeftOfView(cent->lerpOrigin)),
++				                  CG_AccessibilityInSight(cent->lerpOrigin) ? "in sight" : "heard behind cover, not in sight"));
+ 			}
+ 			return;
+ 		}
+@@ -4165,10 +4220,16 @@ static void ETA_LoperWatch(void)
+ 		{
+ 			warned[i]   = qtrue;
+ 			warnedAt[i] = cg.time;
+-			ETA_Speech_Say(va("Loper, %d meters, %s: it shocks everything within %d meters, and leaps at you from "
+-			                  "as far. Keep back, and shoot it from where you are",
+-			                  meters, ETA_HudNarrator_RelativeDirection(CG_AccessibilityLeftOfView(cent->lerpOrigin)),
+-			                  (int)( ETA_LOPER_SHOCK_UNITS * ETA_QU_TO_METERS + 0.5f )));
++			{
++				qboolean seen = CG_AccessibilityInSight(cent->lerpOrigin);
++
++				ETA_Speech_Say(va("Loper, %d meters, %s, %s: it shocks everything within %d meters, and leaps at you "
++				                  "from as far. Keep back, and %s",
++				                  meters, ETA_HudNarrator_RelativeDirection(CG_AccessibilityLeftOfView(cent->lerpOrigin)),
++				                  seen ? "in sight" : "heard behind cover, not in sight",
++				                  (int)( ETA_LOPER_SHOCK_UNITS * ETA_QU_TO_METERS + 0.5f ),
++				                  seen ? "shoot it from where you are" : "shoot it as it comes round"));
++			}
+ 			return;
+ 		}
+ 	}
+diff --git a/SP/code/cgame/cg_local.h b/SP/code/cgame/cg_local.h
+index 4e033c85..7f9e9509 100644
+--- a/SP/code/cgame/cg_local.h
++++ b/SP/code/cgame/cg_local.h
+@@ -2534,6 +2534,7 @@ int CG_AccessibilityUseTargets( etaAimTarget_t *list, int max );
+ int CG_AccessibilityEnemyTargets( etaAimTarget_t *list, int max, qboolean allRound );
+ const char *CG_AccessibilityCharacterName( int entityNum );
+ qboolean CG_AccessibilityEnemyAimPoint( int entityNum, vec3_t out );
++qboolean CG_AccessibilityInSight(const vec3_t at);
+ qboolean CG_AccessibilityEnemyHeard( vec3_t at, int *aichar );
+ qboolean CG_AccessibilityDoorAhead( void );
+ int CG_AccessibilityDoorAheadModel( vec3_t doorAt );

@@ -1550,6 +1550,8 @@ static const char *ETA_HudNarrator_AwarePlural(ETA_AwareKind kind)
     return gAwareRules[kind].plural;
 }
 
+#define ETA_AWARE_HEARD_GAP_MS 12000
+
 typedef struct
 {
     int           used;
@@ -1565,6 +1567,7 @@ typedef struct
     float         meters;
     float         leftOfView;
     char          name[48];
+    int           heard;        /* not in sight: closer and away said seldom */
 } ETA_AwareSlot;
 
 enum
@@ -1814,6 +1817,7 @@ int ETA_HudNarrator_UpdateAwareness(const ETA_AwareThing *things, int count,
         slot->lastSeen    = nowMs;
         slot->meters      = thing->meters;
         slot->leftOfView = thing->leftOfView;
+        slot->heard       = thing->heard;
         snprintf(slot->name, sizeof(slot->name), "%s", thing->name);
         slot->band = ETA_HudNarrator_AwareBand(&gAwareRules[thing->kind], thing->meters, slot->band);
         /* Further than the kind is said from, where the integration asks:
@@ -1898,8 +1902,12 @@ int ETA_HudNarrator_UpdateAwareness(const ETA_AwareThing *things, int count,
             continue;
         }
 
+        /* Heard, not seen: closer and away seldom. A loper bounding to
+           and fro round a wall was said closer, then away, every few
+           seconds - nothing a player there would see. */
         if ((event == ETA_AWARE_EVENT_CLOSER || event == ETA_AWARE_EVENT_AWAY)
-            && ETA_HudNarrator_Since(slot->spokeSet, slot->spokeAt, nowMs) < gAwareRules[slot->kind].gapMs)
+            && ETA_HudNarrator_Since(slot->spokeSet, slot->spokeAt, nowMs)
+               < (slot->heard ? ETA_AWARE_HEARD_GAP_MS : gAwareRules[slot->kind].gapMs))
         {
             continue;
         }
