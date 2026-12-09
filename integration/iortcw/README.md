@@ -7327,3 +7327,13 @@ Facility's way on; what a player did is the route.
   body at one spot. Stepping up into so narrow a gap is a jump, lined
   up and made for the player. A jump gone on past its landing is
   "Landed", not "missed".
+
+## 0416 - A door that unlocks as you walk up to it
+
+- Norway's first cabin, the one with the secret area, has its door
+  locked by the game, and a spot just inside it unlocks it as the
+  player walks up. The door was taken as locked: O sent the tester down
+  the ladder into the crawl space under the floor, round and round. A
+  locked door whose unlocking spot is right in front of it, on the
+  player's side, is now a way through, and O says "A locked door that
+  unlocks as you walk up to it: walk on to it, then F opens it".

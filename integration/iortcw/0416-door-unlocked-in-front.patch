@@ -1,0 +1,85 @@
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index ef347371..3fec6042 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -10964,6 +10964,12 @@ static void ETA_FaceTheWayNowInner(void)
+ 				   nothing. The soldiers come through it; a sighted player
+ 				   does not wait for them but looks round, and the tester
+ 				   asked for the same. */
++				if (CG_AccessibilityDoorLive(model) == 'L' && CG_AccessibilityDoorUnlocksBeside(model, ps->origin))
++				{
++					ETA_Speech_Say("Facing the way. A locked door that unlocks as you walk up to it: walk on to it, "
++					               "then F opens it");
++					return;
++				}
+ 				if (CG_AccessibilityDoorLive(model) == 'L')
+ 				{
+ 					ETA_Speech_Say("Facing the way. A locked door: soldiers open it from the other side. "
+diff --git a/SP/code/cgame/cg_accessibility_route.c b/SP/code/cgame/cg_accessibility_route.c
+index 77c5d7f7..5a1e72a6 100644
+--- a/SP/code/cgame/cg_accessibility_route.c
++++ b/SP/code/cgame/cg_accessibility_route.c
+@@ -1248,7 +1248,7 @@ static void ETA_RouteLockedDoors(void)
+ 				break;
+ 			}
+ 		}
+-		if (open)
++		if (open || CG_AccessibilityDoorUnlocksBeside(model, cg.predictedPlayerState.origin))
+ 		{
+ 			continue;
+ 		}
+diff --git a/SP/code/cgame/cg_accessibility_unlock.c b/SP/code/cgame/cg_accessibility_unlock.c
+index 5f78f416..f9913485 100644
+--- a/SP/code/cgame/cg_accessibility_unlock.c
++++ b/SP/code/cgame/cg_accessibility_unlock.c
+@@ -1606,6 +1606,38 @@ static void ETA_UnlockDoorMiddle(int model, vec3_t mid)
+ 	VectorCopy(cgs.inlineModelMidpoints[model], mid);
+ }
+ 
++/* A locked door unlocked by a spot right in front of it, on the side
++   from is on: walked to, it unlocks as it is reached, so it is a way
++   through. Norway's first cabin is shut behind the player, and the
++   spot inside its door unlocks it; the door taken as locked, O sent
++   the tester down the ladder into the crawl space under the floor,
++   round and round. */
++qboolean CG_AccessibilityDoorUnlocksBeside(int model, const vec3_t from)
++{
++	vec3_t   mins, maxs, mid, at;
++	qboolean opens;
++	int      index, thin;
++	float    flat;
++
++	if (!CG_AccessibilityUnlockSpotForDoor(model, at, &index) || CG_AccessibilityUnlockState(index) != 1)
++	{
++		return qfalse;
++	}
++	if (!CG_AccessibilityDoorBox(model, mins, maxs, &opens))
++	{
++		return qfalse;
++	}
++	VectorAdd(mins, maxs, mid);
++	VectorScale(mid, 0.5f, mid);
++	flat = sqrtf(( at[0] - mid[0] ) * ( at[0] - mid[0] ) + ( at[1] - mid[1] ) * ( at[1] - mid[1] ));
++	if (flat > 160.0f || fabsf(at[2] - mid[2]) > 96.0f)
++	{
++		return qfalse;
++	}
++	thin = ( maxs[0] - mins[0] <= maxs[1] - mins[1] ) ? 0 : 1;
++	return (qboolean)( ( at[thin] - mid[thin] ) * ( from[thin] - mid[thin] ) > 0.0f );
++}
++
+ qboolean CG_AccessibilityUnlockSpotForDoor(int model, vec3_t at, int *index)
+ {
+ 	vec3_t mid, otherMid;
+diff --git a/SP/code/cgame/cg_local.h b/SP/code/cgame/cg_local.h
+index 230d76e1..3ccfc092 100644
+--- a/SP/code/cgame/cg_local.h
++++ b/SP/code/cgame/cg_local.h
+@@ -2412,6 +2412,7 @@ qboolean CG_AccessibilityMarkerPartial( void );
+ void CG_AccessibilityThingsNoWayForget( void );
+ void CG_AccessibilityRouteDoorsChanged( void );
+ qboolean CG_AccessibilityUnlockSpotForDoor( int model, vec3_t at, int *index );
++qboolean CG_AccessibilityDoorUnlocksBeside( int model, const vec3_t from );
+ qboolean CG_AccessibilityMarkerUnreachable( void );
+ void CG_AccessibilityCrouch_f( void );
+ void CG_AccessibilityThingsNoWay( const vec3_t at );
