@@ -1,0 +1,54 @@
+diff --git a/SP/code/cgame/cg_accessibility_unlock.c b/SP/code/cgame/cg_accessibility_unlock.c
+index bfb99563..de26fe96 100644
+--- a/SP/code/cgame/cg_accessibility_unlock.c
++++ b/SP/code/cgame/cg_accessibility_unlock.c
+@@ -489,19 +489,40 @@ static int ETA_UnlockAddSpot(const eta_unlockRecord_t *r, const char *name)
+ 
+ 		for (t = lo + 32.0f; t <= hi - 32.0f; t += 64.0f)
+ 		{
+-			trace_t trace;
+-			vec3_t  top, bottom;
++			vec3_t top;
++			float  from = maxs[2];
+ 
+ 			top[0] = alongX ? t : ( mins[0] + maxs[0] ) * 0.5f;
+ 			top[1] = alongX ? ( mins[1] + maxs[1] ) * 0.5f : t;
+-			top[2] = maxs[2];
+-			VectorCopy(top, bottom);
+-			bottom[2] = mins[2];
+-			CG_Trace(&trace, top, NULL, NULL, bottom, ENTITYNUM_NONE, MASK_PLAYERSOLID);
+-			if (trace.fraction < 1.0f && !trace.startsolid && trace.plane.normal[2] >= 0.7f && trace.endpos[2] < bestZ)
++			/* Every floor down through it, not the top one only: a gate's
++			   way through at the foot of a wall whose top is walkable too. */
++			while (from > mins[2])
+ 			{
+-				bestZ = trace.endpos[2];
+-				VectorCopy(trace.endpos, best);
++				trace_t trace, up;
++				vec3_t  start, bottom, head;
++
++				VectorSet(start, top[0], top[1], from);
++				VectorSet(bottom, top[0], top[1], mins[2]);
++				CG_Trace(&trace, start, NULL, NULL, bottom, ENTITYNUM_NONE, MASK_PLAYERSOLID);
++				if (trace.startsolid)
++				{
++					from -= 16.0f;
++					continue;
++				}
++				if (trace.fraction >= 1.0f)
++				{
++					break;
++				}
++				VectorCopy(trace.endpos, head);
++				head[2] += 64.0f;
++				VectorSet(start, trace.endpos[0], trace.endpos[1], trace.endpos[2] + 1.0f);
++				CG_Trace(&up, start, NULL, NULL, head, ENTITYNUM_NONE, MASK_PLAYERSOLID);
++				if (trace.plane.normal[2] >= 0.7f && up.fraction >= 1.0f && trace.endpos[2] < bestZ)
++				{
++					bestZ = trace.endpos[2];
++					VectorCopy(trace.endpos, best);
++				}
++				from = trace.endpos[2] - 16.0f;
+ 			}
+ 		}
+ 		if (bestZ < 1.0e8f)

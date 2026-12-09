@@ -7285,3 +7285,12 @@ Facility's way on; what a player did is the route.
   compound's face, had its place inside the mountain the compound is
   built into; now it is the snowy alley along the facade's top, where
   the objective is met. The way up to that alley is still to be found.
+
+## 0413 - A long trigger's place: every floor down through it
+
+- 0412 took the top floor along a long trigger only. Norway's compound
+  face is crossed at ground level, by the west end of its gate; its top,
+  the snowy alley along the facade, is walkable too. Every floor down
+  through the trigger, with room to stand, is looked at now and the
+  lowest taken: O led a test player from outside straight to it, and the
+  objective was met.
