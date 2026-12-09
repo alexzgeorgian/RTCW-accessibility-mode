@@ -1,0 +1,204 @@
+diff --git a/SP/code/cgame/cg_accessibility_record.c b/SP/code/cgame/cg_accessibility_record.c
+index 54c0675b..cd753e0f 100644
+--- a/SP/code/cgame/cg_accessibility_record.c
++++ b/SP/code/cgame/cg_accessibility_record.c
+@@ -189,6 +189,8 @@ static struct
+ 	int      along;      /* how far along the player has got */
+ 	int      saidIndex;  /* the last thing done there said */
+ 	char     stage[ETA_FOLLOW_MAX];   /* the objectives done when the point is on the way */
++	char     pressed[ETA_FOLLOW_MAX]; /* a "use" seen done: its switch or door moved */
++	int      saidAgainAt;             /* when an F not yet done was last said again */
+ 	int      first, last;             /* the points of the part for the objectives done now */
+ } eta_follow;
+ 
+@@ -309,6 +311,93 @@ static float ETA_FollowFar(const vec3_t a, const vec3_t b)
+ 	return VectorLength(d);
+ }
+ 
++/* The switch or door a "use" point presses: the nearest moving thing
++   in reach of the point, in the view now. -1 with none in view. */
++static int ETA_FollowUseMover(int i, vec3_t mid)
++{
++	int   n, best = -1;
++	float bestFar = 128.0f;
++
++	if (!cg.snap)
++	{
++		return -1;
++	}
++	for (n = 0; n < cg.snap->numEntities; n++)
++	{
++		const entityState_t *es = &cg.snap->entities[n];
++		vec3_t              m;
++
++		if (es->eType != ET_MOVER || es->modelindex <= 0 || es->modelindex >= cgs.numInlineModels)
++		{
++			continue;
++		}
++		VectorAdd(cg_entities[es->number].lerpOrigin, cgs.inlineModelMidpoints[es->modelindex], m);
++		if (Distance(m, eta_follow.at[i]) < bestFar)
++		{
++			bestFar = Distance(m, eta_follow.at[i]);
++			best    = es->number;
++			if (mid)
++			{
++				VectorCopy(m, mid);
++			}
++		}
++	}
++	return best;
++}
++
++/* Whether a "use" on the route is done: its switch pressed in, its door
++   moved open. Reaching the spot is not doing it - in Norway the tester
++   heard "F here, as recorded" in the cabin, F missed the switch, and
++   O led on to the gates it opens, still shut, and from there over the
++   wall toward the town. Out of view, or nothing there to move: not held
++   up by it. */
++static qboolean ETA_FollowUseDone(int i)
++{
++	int          n;
++	centity_t   *cent;
++
++	if (Q_stricmp(eta_follow.what[i], "use") || eta_follow.pressed[i])
++	{
++		return qtrue;
++	}
++	n = ETA_FollowUseMover(i, NULL);
++	if (n < 0)
++	{
++		/* Close by with nothing to press: done; further off, not known. */
++		if (ETA_FollowFar(cg.predictedPlayerState.origin, eta_follow.at[i]) < 200.0f)
++		{
++			eta_follow.pressed[i] = 1;
++		}
++		return qtrue;
++	}
++	cent = &cg_entities[n];
++	/* A button or door without an origin of its own stands at 0 0 0 until
++	   it moves; a turning door turns. */
++	if (VectorLength(cent->lerpOrigin) > 1.0f || fabs(cent->lerpAngles[0]) > 1.0f || fabs(cent->lerpAngles[1]) > 1.0f
++	    || fabs(cent->lerpAngles[2]) > 1.0f)
++	{
++		eta_follow.pressed[i] = 1;
++		return qtrue;
++	}
++	return qfalse;
++}
++
++/* The first "use" from point from up to upTo whose switch is still to
++   be pressed, or -1. */
++static int ETA_FollowUseUndone(int from, int upTo)
++{
++	int i;
++
++	for (i = from < eta_follow.first ? eta_follow.first : from; i <= upTo && i <= eta_follow.last; i++)
++	{
++		if (!Q_stricmp(eta_follow.what[i], "use") && !ETA_FollowUseDone(i))
++		{
++			return i;
++		}
++	}
++	return -1;
++}
++
+ static qboolean ETA_FollowEvent(int i)
+ {
+ 	const char *w = eta_follow.what[i];
+@@ -322,9 +411,24 @@ static qboolean ETA_FollowEvent(int i)
+ static int ETA_FollowAlong(void)
+ {
+ 	const float *at = cg.predictedPlayerState.origin;
+-	int         i, best = -1, from, upTo;
++	int         i, best = -1, from, upTo, undone;
+ 	float       bestFar = 0.0f;
+ 
++	/* A press of F the route has come past and not done - the switch
++	   still out, the door still shut: back to it. What lies beyond it
++	   waits on it. */
++	undone = ETA_FollowUseUndone(eta_follow.first, eta_follow.along > eta_follow.saidIndex ? eta_follow.along : eta_follow.saidIndex);
++	if (undone >= 0)
++	{
++		if (eta_follow.saidIndex > undone)
++		{
++			eta_follow.saidIndex = undone;
++		}
++		if (eta_follow.along > undone)
++		{
++			eta_follow.along = undone;
++		}
++	}
+ 	from = eta_follow.along - 5 < eta_follow.first ? eta_follow.first : eta_follow.along - 5;
+ 	if (ETA_FollowFar(at, eta_follow.at[eta_follow.along]) > ETA_FOLLOW_ONTO)
+ 	{
+@@ -342,6 +446,10 @@ static int ETA_FollowAlong(void)
+ 			break;
+ 		}
+ 	}
++	if (undone >= 0 && upTo > undone)
++	{
++		upTo = undone;
++	}
+ 	for (i = from; i <= upTo; i++)
+ 	{
+ 		float far = ETA_FollowFar(at, eta_follow.at[i]);
+@@ -355,7 +463,7 @@ static int ETA_FollowAlong(void)
+ 	/* Far from all of that, and near the route further on - a game
+ 	   loaded beyond a thing to do, or a way found round it: what lies
+ 	   before is done. */
+-	if (upTo < eta_follow.last && ( best < 0 || bestFar > ETA_FOLLOW_ONTO ))
++	if (upTo < eta_follow.last && ( best < 0 || bestFar > ETA_FOLLOW_ONTO ) && ETA_FollowUseDone(upTo))
+ 	{
+ 		int   later = -1, k;
+ 		float laterFar = 0.0f;
+@@ -432,6 +540,13 @@ qboolean CG_AccessibilityRecordedNext(vec3_t out, char *name, int nameSize)
+ 		Q_strncpyz(name, "the recorded route", nameSize);
+ 		return qtrue;
+ 	}
++	/* At a press of F not done yet: there still, not on past it. */
++	if (!ETA_FollowUseDone(along))
++	{
++		VectorCopy(eta_follow.at[along], out);
++		Q_strncpyz(name, "the thing to press on the recorded route", nameSize);
++		return qtrue;
++	}
+ 	for (i = along + 1; i <= eta_follow.last; i++)
+ 	{
+ 		leg += Distance(eta_follow.at[i - 1], eta_follow.at[i]);
+@@ -472,11 +587,34 @@ static void ETA_FollowFrame(void)
+ 	{
+ 		const char *w = eta_follow.what[i];
+ 
+-		if (i == eta_follow.saidIndex || !ETA_FollowEvent(i) || ETA_FollowFar(at, eta_follow.at[i]) > ETA_FOLLOW_SAY_AT)
++		if (!ETA_FollowEvent(i) || ETA_FollowFar(at, eta_follow.at[i]) > ETA_FOLLOW_SAY_AT)
++		{
++			continue;
++		}
++		/* Said once; an F not done yet, said again every few seconds
++		   while the player stands there. */
++		if (i == eta_follow.saidIndex
++		    && ( ETA_FollowUseDone(i) || cg.time - eta_follow.saidAgainAt < 10000 ))
+ 		{
+ 			continue;
+ 		}
+-		eta_follow.saidIndex = i;
++		if (i == eta_follow.saidIndex)
++		{
++			eta_follow.saidAgainAt = cg.time;
++			if (!Q_stricmp(w, "use"))
++			{
++				vec3_t mid;
++
++				if (ETA_FollowUseMover(i, mid) >= 0)
++				{
++					CG_AccessibilityAimPoint(mid);
++				}
++				ETA_Speech_Say("Not pressed yet. F here, facing it, as recorded");
++			}
++			break;
++		}
++		eta_follow.saidIndex   = i;
++		eta_follow.saidAgainAt = cg.time;
+ 		/* F: turned to what it presses - the switch or the door, the
+ 		   nearest within reach - for F works only facing it. The test
+ 		   player stood at the Norway cabin's button facing the wall

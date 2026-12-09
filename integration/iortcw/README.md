@@ -7360,3 +7360,17 @@ Facility's way on; what a player did is the route.
   answers are kept for a few seconds, and a way end already tried is not
   searched again at once. The steep-slope warning only stops you where
   the ground really drops away.
+
+## 0418 - A press of F on the route is done once its switch moves
+
+- In Norway the tester came down the mountain to the cabin that opens the
+  gates. O said "F here, as recorded"; F missed the switch, but reaching
+  the spot counted as pressing it. O led on to the gates, still shut, and
+  from there found a way over the wall toward the town, never back to the
+  cabin.
+- Now a press of F on the route is done only once the thing it presses
+  has moved: the switch pushed in, the door open. Until then O leads back
+  to it, and there says "Not pressed yet. F here, facing it, as recorded"
+  every ten seconds, turned to the switch. The way beyond waits on it.
+- Tested in Norway from the foot of the mountain: with F pressed, through
+  the gates and on west; with F never pressed, kept at the cabin's switch.
