@@ -1,0 +1,386 @@
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index 3fec6042..90500c95 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -6582,8 +6582,13 @@ static void ETA_EdgeGuardFrame(void)
+ 		CG_Trace(&slope, ahead, NULL, NULL, down, ps->clientNum, MASK_PLAYERSOLID);
+ 		/* The map's own ground only: the tram's slanted sides, met inside
+ 		   it, are no slope to slide down. */
++		/* Only one that goes down from the feet: a steep slope rising
++		   ahead slides the player back to where they stand, no further -
++		   on Norway's mountain trail, going up, the tester was stopped
++		   at every few steps, and the way up was never walked. */
+ 		if (!slope.startsolid && slope.fraction < 1.0f && slope.plane.normal[2] < 0.7f && slope.plane.normal[2] > 0.05f
+-		    && slope.entityNum == ENTITYNUM_WORLD && cg.predictedPlayerState.groundEntityNum == ENTITYNUM_WORLD)
++		    && slope.entityNum == ENTITYNUM_WORLD && cg.predictedPlayerState.groundEntityNum == ENTITYNUM_WORLD
++		    && slope.endpos[2] < ps->origin[2] - 24.0f + 4.0f)
+ 		{
+ 			vec3_t  far, bottom2;
+ 			trace_t fall;
+diff --git a/SP/code/cgame/cg_accessibility_record.c b/SP/code/cgame/cg_accessibility_record.c
+index 7ea6ebe8..54c0675b 100644
+--- a/SP/code/cgame/cg_accessibility_record.c
++++ b/SP/code/cgame/cg_accessibility_record.c
+@@ -9,7 +9,11 @@
+  *
+  * accessibilityRouteRecord start|stop|status. Written as
+  * eta_routes/<map>.route in the home path: one line a point,
+- * "x y z what", what being walk, jump, crouch, ladder or use.
++ * "x y z what", what being walk, jump, crouch, stand, ladder or use.
++ * A line "0 0 0 stageN" starts the part of the route for when N of the
++ * level's objectives are done. The mode's own routes - the route book -
++ * ship in sp_zaccessibility.pk3; one recorded in the home path is used
++ * instead of the shipped one.
+  */
+ 
+ #include "cg_local.h"
+@@ -184,13 +188,15 @@ static struct
+ 	char     what[ETA_FOLLOW_MAX][8];
+ 	int      along;      /* how far along the player has got */
+ 	int      saidIndex;  /* the last thing done there said */
++	char     stage[ETA_FOLLOW_MAX];   /* the objectives done when the point is on the way */
++	int      first, last;             /* the points of the part for the objectives done now */
+ } eta_follow;
+ 
+ static void ETA_FollowRead(void)
+ {
+ 	fileHandle_t f;
+ 	char         name[MAX_QPATH], mapname[MAX_QPATH], *text, *p;
+-	int          length;
++	int          length, stage = 0;
+ 
+ 	COM_StripExtension(COM_SkipPath(cgs.mapname), mapname, sizeof(mapname));
+ 	if (eta_follow.read && !Q_stricmp(eta_follow.map, mapname))
+@@ -224,8 +230,15 @@ static void ETA_FollowRead(void)
+ 		float x, y, z;
+ 		char  what[16];
+ 
+-		if (sscanf(p, "%f %f %f %15s", &x, &y, &z, what) == 4)
++		if (sscanf(p, "%f %f %f %15s", &x, &y, &z, what) == 4 && !Q_stricmpn(what, "stage", 5))
+ 		{
++			/* "0 0 0 stageN": the points after it are the way once N of
++			   the level's objectives are done. */
++			stage = atoi(what + 5);
++		}
++		else if (sscanf(p, "%f %f %f %15s", &x, &y, &z, what) == 4)
++		{
++			eta_follow.stage[eta_follow.count] = (char)stage;
+ 			VectorSet(eta_follow.at[eta_follow.count], x, y, z);
+ 			Q_strncpyz(eta_follow.what[eta_follow.count], what, sizeof(eta_follow.what[0]));
+ 			eta_follow.count++;
+@@ -242,6 +255,50 @@ static void ETA_FollowRead(void)
+ 	CG_Printf("eta: recorded route for %s, %d points\n", mapname, eta_follow.count);
+ }
+ 
++/* The part of the route for the objectives done now: a level's route
++   goes on from each objective to the next, and parts of it pass close
++   by each other - Norway's, from the start down to the compound, and
++   from the compound back west past the same hills. The part is chosen
++   by the objectives done, not by the nearest point. qfalse with none. */
++static int ETA_FollowObjectivesDone(void)
++{
++	int i, n = 0;
++
++	for (i = 1; i <= 16; i++)
++	{
++		n += CG_AccessibilityObjectiveDone(i) ? 1 : 0;
++	}
++	return n;
++}
++
++static qboolean ETA_FollowPart(void)
++{
++	int stage = ETA_FollowObjectivesDone(), i;
++
++	eta_follow.first = -1;
++	eta_follow.last  = -1;
++	for (i = 0; i < eta_follow.count; i++)
++	{
++		if (eta_follow.stage[i] == stage)
++		{
++			if (eta_follow.first < 0)
++			{
++				eta_follow.first = i;
++			}
++			eta_follow.last = i;
++		}
++	}
++	if (eta_follow.first < 0 || eta_follow.last <= eta_follow.first)
++	{
++		return qfalse;
++	}
++	if (eta_follow.along < eta_follow.first || eta_follow.along > eta_follow.last)
++	{
++		eta_follow.along = eta_follow.first;
++	}
++	return qtrue;
++}
++
+ /* How far a point is, the height counted double: a floor above is far. */
+ static float ETA_FollowFar(const vec3_t a, const vec3_t b)
+ {
+@@ -265,16 +322,27 @@ static qboolean ETA_FollowEvent(int i)
+ static int ETA_FollowAlong(void)
+ {
+ 	const float *at = cg.predictedPlayerState.origin;
+-	int         i, best = -1, from;
++	int         i, best = -1, from, upTo;
+ 	float       bestFar = 0.0f;
+ 
+-	from = eta_follow.along - 5 < 0 ? 0 : eta_follow.along - 5;
+-	if (eta_follow.along >= eta_follow.count
+-	    || ETA_FollowFar(at, eta_follow.at[eta_follow.along < eta_follow.count ? eta_follow.along : 0]) > ETA_FOLLOW_ONTO)
++	from = eta_follow.along - 5 < eta_follow.first ? eta_follow.first : eta_follow.along - 5;
++	if (ETA_FollowFar(at, eta_follow.at[eta_follow.along]) > ETA_FOLLOW_ONTO)
++	{
++		from = eta_follow.first;
++	}
++	/* Not past the next thing to do that has not been done yet: the way
++	   to a switch in an alcove comes back out along the same points, and
++	   the way out is no use before the switch is pressed. */
++	upTo = eta_follow.last;
++	for (i = eta_follow.saidIndex + 1 > from ? eta_follow.saidIndex + 1 : from; i <= eta_follow.last; i++)
+ 	{
+-		from = 0;
++		if (ETA_FollowEvent(i))
++		{
++			upTo = i;
++			break;
++		}
+ 	}
+-	for (i = from; i < eta_follow.count; i++)
++	for (i = from; i <= upTo; i++)
+ 	{
+ 		float far = ETA_FollowFar(at, eta_follow.at[i]);
+ 
+@@ -284,6 +352,50 @@ static int ETA_FollowAlong(void)
+ 			bestFar = far;
+ 		}
+ 	}
++	/* Far from all of that, and near the route further on - a game
++	   loaded beyond a thing to do, or a way found round it: what lies
++	   before is done. */
++	if (upTo < eta_follow.last && ( best < 0 || bestFar > ETA_FOLLOW_ONTO ))
++	{
++		int   later = -1, k;
++		float laterFar = 0.0f;
++
++		for (i = upTo + 1; i <= eta_follow.last; i++)
++		{
++			float far = ETA_FollowFar(at, eta_follow.at[i]);
++
++			if (later < 0 || far < laterFar)
++			{
++				later    = i;
++				laterFar = far;
++			}
++		}
++		if (later >= 0 && laterFar < ETA_FOLLOW_ONTO)
++		{
++			for (k = later; k > upTo; k--)
++			{
++				if (ETA_FollowEvent(k))
++				{
++					break;
++				}
++			}
++			eta_follow.saidIndex = k > upTo ? k : upTo;
++			best                 = later;
++			bestFar              = laterFar;
++			for (upTo = later + 1; upTo < eta_follow.last && !ETA_FollowEvent(upTo); upTo++)
++			{
++			}
++		}
++	}
++	/* Of points as near, the furthest on: coming back out the way the
++	   route went in, the way on, not back in again. */
++	for (i = best + 1; best >= 0 && i <= upTo; i++)
++	{
++		if (ETA_FollowFar(at, eta_follow.at[i]) <= bestFar + 24.0f)
++		{
++			best = i;
++		}
++	}
+ 	if (best >= 0)
+ 	{
+ 		eta_follow.along = best;
+@@ -294,7 +406,7 @@ static int ETA_FollowAlong(void)
+ qboolean CG_AccessibilityRecordedRoute(void)
+ {
+ 	ETA_FollowRead();
+-	return (qboolean)( eta_follow.count > 1 );
++	return (qboolean)( eta_follow.count > 1 && ETA_FollowPart() );
+ }
+ 
+ /* The next place on the recorded route to lead to, and its name. */
+@@ -309,8 +421,8 @@ qboolean CG_AccessibilityRecordedNext(vec3_t out, char *name, int nameSize)
+ 		return qfalse;
+ 	}
+ 	along = ETA_FollowAlong();
+-	if (along < 0 || along >= eta_follow.count - 1
+-	    || ETA_FollowFar(at, eta_follow.at[eta_follow.count - 1]) < 96.0f)
++	if (along < 0 || along >= eta_follow.last
++	    || ETA_FollowFar(at, eta_follow.at[eta_follow.last]) < 96.0f)
+ 	{
+ 		return qfalse;   /* at its end: O goes on as before */
+ 	}
+@@ -320,7 +432,7 @@ qboolean CG_AccessibilityRecordedNext(vec3_t out, char *name, int nameSize)
+ 		Q_strncpyz(name, "the recorded route", nameSize);
+ 		return qtrue;
+ 	}
+-	for (i = along + 1; i < eta_follow.count; i++)
++	for (i = along + 1; i <= eta_follow.last; i++)
+ 	{
+ 		leg += Distance(eta_follow.at[i - 1], eta_follow.at[i]);
+ 		if (ETA_FollowEvent(i))
+@@ -335,10 +447,10 @@ qboolean CG_AccessibilityRecordedNext(vec3_t out, char *name, int nameSize)
+ 			           : "the thing to press on the recorded route", nameSize);
+ 			return qtrue;
+ 		}
+-		if (leg >= ETA_FOLLOW_LEG || i == eta_follow.count - 1)
++		if (leg >= ETA_FOLLOW_LEG || i == eta_follow.last)
+ 		{
+ 			VectorCopy(eta_follow.at[i], out);
+-			Q_strncpyz(name, i == eta_follow.count - 1 ? "the end of the recorded route" : "the next stretch of the recorded route",
++			Q_strncpyz(name, i == eta_follow.last ? "the end of the recorded route" : "the next stretch of the recorded route",
+ 			           nameSize);
+ 			return qtrue;
+ 		}
+@@ -356,7 +468,7 @@ static void ETA_FollowFrame(void)
+ 	{
+ 		return;
+ 	}
+-	for (i = eta_follow.along; i < eta_follow.count && i <= eta_follow.along + 12; i++)
++	for (i = eta_follow.along; i <= eta_follow.last && i <= eta_follow.along + 12; i++)
+ 	{
+ 		const char *w = eta_follow.what[i];
+ 
+@@ -365,6 +477,37 @@ static void ETA_FollowFrame(void)
+ 			continue;
+ 		}
+ 		eta_follow.saidIndex = i;
++		/* F: turned to what it presses - the switch or the door, the
++		   nearest within reach - for F works only facing it. The test
++		   player stood at the Norway cabin's button facing the wall
++		   beside it, pressing F to no effect. */
++		if (!Q_stricmp(w, "use"))
++		{
++			int    n, best = -1;
++			float  bestFar = 128.0f;
++			vec3_t mid, bestMid;
++
++			for (n = 0; n < cg.snap->numEntities; n++)
++			{
++				const entityState_t *es = &cg.snap->entities[n];
++
++				if (es->eType != ET_MOVER || es->modelindex <= 0 || es->modelindex >= cgs.numInlineModels)
++				{
++					continue;
++				}
++				VectorAdd(cg_entities[es->number].lerpOrigin, cgs.inlineModelMidpoints[es->modelindex], mid);
++				if (Distance(mid, at) < bestFar)
++				{
++					bestFar = Distance(mid, at);
++					best    = n;
++					VectorCopy(mid, bestMid);
++				}
++			}
++			if (best >= 0)
++			{
++				CG_AccessibilityAimPoint(bestMid);
++			}
++		}
+ 		ETA_Speech_Say(!Q_stricmp(w, "jump") ? "Jump here, as recorded"
+ 		               : !Q_stricmp(w, "crouch") ? "Crouch here, as recorded: C"
+ 		               : !Q_stricmp(w, "stand") ? "Stand up here, as recorded"
+diff --git a/SP/code/cgame/cg_accessibility_route.c b/SP/code/cgame/cg_accessibility_route.c
+index 5a1e72a6..f14830b4 100644
+--- a/SP/code/cgame/cg_accessibility_route.c
++++ b/SP/code/cgame/cg_accessibility_route.c
+@@ -2197,12 +2197,36 @@ static void ETA_RouteForget(void)
+    search only. */
+ #define ETA_ROUTE_REACHES_MS 3000
+ 
++/* The answers given lately, kept a few seconds: O asks the same thing
++   several times over while it works out what to say - a door's switch,
++   another door, the spot behind it - and each search held the game
++   still for up to three seconds. The tester heard the game stop
++   answering, and come back. */
++#define ETA_REACHES_KEPT    8
++#define ETA_REACHES_KEPT_MS 5000
++
++static struct
++{
++	vec3_t goal, from;
++	int    at, answer;
++} eta_reachesKept[ETA_REACHES_KEPT];
++static int eta_reachesNext;
++
+ int CG_AccessibilityRouteReaches(const vec3_t goal)
+ {
+ 	float         start[3], to[3];
+-	int           began;
++	int           began, k, answer;
+ 	ETA_PathState state;
+ 
++	for (k = 0; k < ETA_REACHES_KEPT; k++)
++	{
++		if (eta_reachesKept[k].at && cg.time >= eta_reachesKept[k].at && cg.time - eta_reachesKept[k].at < ETA_REACHES_KEPT_MS
++		    && Distance(eta_reachesKept[k].goal, goal) < 8.0f
++		    && Distance(eta_reachesKept[k].from, cg.predictedPlayerState.origin) < 48.0f)
++		{
++			return eta_reachesKept[k].answer;
++		}
++	}
+ 	ETA_RouteLockedDoors();
+ 	/* Jumps and the deeper drops let in, as O's own second search does:
+ 	   from the rooms past the Secret Weapons Facility's lift the way to
+@@ -2220,7 +2244,13 @@ int CG_AccessibilityRouteReaches(const vec3_t goal)
+ 	}
+ 	while (state == ETA_PATH_SEARCHING && trap_Milliseconds() - began < ETA_ROUTE_REACHES_MS);
+ 	ETA_RouteForget();
+-	return state == ETA_PATH_FOUND ? 1 : state == ETA_PATH_SEARCHING ? -1 : 0;
++	answer = state == ETA_PATH_FOUND ? 1 : state == ETA_PATH_SEARCHING ? -1 : 0;
++	k      = eta_reachesNext++ % ETA_REACHES_KEPT;
++	VectorCopy(goal, eta_reachesKept[k].goal);
++	VectorCopy(cg.predictedPlayerState.origin, eta_reachesKept[k].from);
++	eta_reachesKept[k].at     = cg.time ? cg.time : 1;
++	eta_reachesKept[k].answer = answer;
++	return answer;
+ }
+ 
+ /*
+@@ -2742,7 +2772,7 @@ void CG_AccessibilityNavSweep_f(void)
+ 			ETA_PathFinder_SetExtra(ETA_RouteEdgeExtra);
+ 			state = ETA_PathFinder_Step(ETA_ROUTE_BUDGET_STEP, ETA_RouteMove, NULL);
+ 		}
+-		while (state == ETA_PATH_SEARCHING && trap_Milliseconds() - began < 4000);
++		while (state == ETA_PATH_SEARCHING && trap_Milliseconds() - began < 30000);
+ 		count = ETA_PathFinder_PointCount();
+ 		CG_Printf("ETASWEEP route state %d start %.0f %.0f %.0f points %d locked %d breakables %d floors %d alltried %d ms %d\n",
+ 		          state, start[0], start[1], start[2], count, eta_routeLockedCount, eta_routeBreakables, eta_routeFloorCount,
+@@ -2833,7 +2863,7 @@ void CG_AccessibilityNavSweep_f(void)
+ 				ETA_PathFinder_SetLeap(ETA_RouteLeap);
+ 				state = ETA_PathFinder_Step(ETA_ROUTE_BUDGET_STEP, ETA_RouteMove, NULL);
+ 			}
+-			while (state == ETA_PATH_SEARCHING && trap_Milliseconds() - began < 4000);
++			while (state == ETA_PATH_SEARCHING && trap_Milliseconds() - began < 30000);
+ 			ms    = trap_Milliseconds() - began;
+ 			count = ETA_PathFinder_PointCount();
+ 			for (k = 0; k < count; k++)
+@@ -3502,6 +3532,15 @@ static void ETA_RouteFollow(ETA_PathState state, const vec3_t here)
+ 		}
+ 	}
+ 
++	/* At the end of a way that ran out short of the marker, with every
++	   square tried: looked for again only now and then, not every frame
++	   - each search of a big level is long, and done every frame it held
++	   the game up. */
++	if (state == ETA_PATH_PARTIAL && count - nearest < 4 && nearestDistance <= ETA_ROUTE_STRAY
++	    && ETA_PathFinder_AllTried() && cg.time >= eta_route.doneAt && cg.time - eta_route.doneAt < 2000)
++	{
++		return;
++	}
+ 	if (nearestDistance > ETA_ROUTE_STRAY
+ 	    || cg.time - eta_route.doneAt > ETA_ROUTE_REPLAN_MS || cg.time < eta_route.doneAt
+ 	    || (state == ETA_PATH_PARTIAL && count - nearest < 4))

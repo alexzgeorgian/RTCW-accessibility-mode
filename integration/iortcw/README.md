@@ -7337,3 +7337,26 @@ Facility's way on; what a player did is the route.
   locked door whose unlocking spot is right in front of it, on the
   player's side, is now a way through, and O says "A locked door that
   unlocks as you walk up to it: walk on to it, then F opens it".
+
+## 0417 - The route book
+
+- The way O led was worked out by rules from the map's objects, made for
+  Enemy Territory's open maps. In RTCW's levels - cabins, crawl spaces,
+  ridges, doors opened by spots in front of them - those rules kept
+  guessing wrong, and O circled. Now a level can have a route: the way
+  through it, part by part, made from the game's own data and proven by
+  playing it through with O, W, F and fire alone.
+- A route is release/rtcw/eta_routes/<level>.route, shipped in
+  sp_zaccessibility.pk3. Each line is a point, "x y z what" - walk,
+  jump, crouch, stand, ladder or use - and "0 0 0 stageN" starts the
+  part for when N of the level's objectives are done. O follows it on
+  from the nearest point ahead, never back, and F at a "use" point
+  presses the nearest button or door. A route recorded in the home path
+  is used instead of the shipped one.
+- Norway is the first: from the start, through the cabin and over the
+  ridge to the compound, the breach, the fuel tank and the exit, played
+  to "Mission complete" with O alone. The boss fights keep their own way.
+- The way searches no longer freeze the game for a moment: their last
+  answers are kept for a few seconds, and a way end already tried is not
+  searched again at once. The steep-slope warning only stops you where
+  the ground really drops away.
