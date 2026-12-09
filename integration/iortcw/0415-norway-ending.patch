@@ -1,0 +1,663 @@
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index 3d88dde1..ef347371 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -7200,13 +7200,23 @@ static qboolean ETA_WayJumpFrame(void)
+ 		}
+ 		/* Down: where. */
+ 		{
+-			vec3_t toLanding, toEdge;
++			vec3_t toLanding, toEdge, across, gone;
++			float  span;
+ 
+ 			ETA_WayJumpSprint(qfalse);
+ 			VectorSubtract(eta_wayJump.landing, ps->origin, toLanding);
+ 			VectorSubtract(eta_wayJump.edge, ps->origin, toEdge);
+ 			ETA_HudNarrator_HoldPassive(cg.time);
+-			if (fabsf(toLanding[2] + 24.0f) < 40.0f || ps->origin[2] - 24.0f > eta_wayJump.edge[2] + 8.0f)
++			/* Past the landing, on along the jump: landed, whatever the
++			   height - through the hole Norway's fuel tank blows, up onto
++			   the rubble and down its far side, a jump made was said
++			   missed. */
++			VectorSubtract(eta_wayJump.landing, eta_wayJump.edge, across);
++			VectorSubtract(ps->origin, eta_wayJump.edge, gone);
++			across[2] = gone[2] = 0.0f;
++			span = DotProduct(across, across);
++			if (( span > 1.0f && DotProduct(gone, across) >= 0.8f * span && fabsf(toLanding[2]) < 64.0f )
++			    || fabsf(toLanding[2] + 24.0f) < 40.0f || ps->origin[2] - 24.0f > eta_wayJump.edge[2] + 8.0f)
+ 			{
+ 				/* On something small: the walk stopped there, so W held on
+ 				   does not take the player off its far side - at the
+@@ -7590,7 +7600,7 @@ static int eta_facePendingAt;
+ static void ETA_FaceTheWayNow(void);
+ static void ETA_FaceTheWayUnreachable(void);
+ static qboolean ETA_ShutInByDoor(void);
+-static qboolean ETA_OpeningToward(float wanted, float *yaw);
++static qboolean ETA_OpeningToward(float wanted, float *yaw, float need);
+ 
+ /*
+  * O's turn to the way, made exactly, with W held. The tester holds W all
+@@ -7793,7 +7803,7 @@ static void ETA_FaceTheWayGuess(void)
+ 		what[0] = (char)toupper((unsigned char)what[0]);
+ 	}
+ 	toward[2] = 0.0f;
+-	if (VectorLength(toward) >= 16.0f && ETA_OpeningToward(vectoyaw(toward), &yaw))
++	if (VectorLength(toward) >= 16.0f && ETA_OpeningToward(vectoyaw(toward), &yaw, 112.0f))
+ 	{
+ 		etaAimTarget_t way;
+ 		vec3_t         dir;
+@@ -8882,7 +8892,12 @@ static void ETA_FacePendingFrame(void)
+ #define ETA_OPENING_CLEAR 112.0f   /* this far walked on: an opening */
+ #define ETA_OPENING_SOME  32.0f    /* at the least this far, for want of better */
+ 
+-static qboolean ETA_OpeningToward(float wanted, float *yaw)
++/* need: how far clear counts as an opening - less than the usual when
++   the way goes only so far before it turns. Beside Norway's fuel tank
++   the way ran three metres south to the spot to fire from; nothing that
++   short was an opening, the nearest that was lay fifty degrees off, and
++   O turned the test player at it, round and round. */
++static qboolean ETA_OpeningToward(float wanted, float *yaw, float need)
+ {
+ 	float best = 0.0f, bestYaw = wanted;
+ 	int   off, k;
+@@ -8899,7 +8914,7 @@ static qboolean ETA_OpeningToward(float wanted, float *yaw)
+ 			{
+ 				continue;
+ 			}
+-			if (walked >= ETA_OPENING_CLEAR)
++			if (walked >= ( off ? ETA_OPENING_CLEAR : MIN(ETA_OPENING_CLEAR, need) ))
+ 			{
+ 				*yaw = AngleNormalize360(tryYaw);
+ 				return qtrue;
+@@ -10974,7 +10989,7 @@ static void ETA_FaceTheWayNowInner(void)
+ 			}
+ 		}
+ 
+-		if (VectorLength(delta) >= 16.0f && ETA_OpeningToward(vectoyaw(delta), &yaw))
++		if (VectorLength(delta) >= 16.0f && ETA_OpeningToward(vectoyaw(delta), &yaw, VectorLength(delta) - 8.0f))
+ 		{
+ 			etaAimTarget_t way;
+ 			vec3_t         dir;
+diff --git a/SP/code/cgame/cg_accessibility_route.c b/SP/code/cgame/cg_accessibility_route.c
+index f059d57d..77c5d7f7 100644
+--- a/SP/code/cgame/cg_accessibility_route.c
++++ b/SP/code/cgame/cg_accessibility_route.c
+@@ -631,6 +631,24 @@ static int ETA_RouteMoveExact(void *context, const float from[3], float to[3])
+ 		}
+ 	}
+ 
++	/* Landed on a slant: rubble - the hole Norway's fuel tank blows is
++	   heaped with broken blocks at all angles, walked over in the game,
++	   and none of it was floor here, so the way out through it was
++	   never found. Under the body's middle a flat piece is floor. */
++	if (!trace.startsolid && !trace.allsolid && trace.fraction < 1.0f && trace.plane.normal[2] < 0.7f)
++	{
++		static const vec3_t midMins = { -4.0f, -4.0f, -24.0f };
++		static const vec3_t midMaxs = { 4.0f, 4.0f, 24.0f - 18.0f };
++		trace_t             mid;
++
++		ETA_RouteFloorTrace(&mid, start, down, midMins, midMaxs);
++		if (!mid.startsolid && !mid.allsolid && mid.fraction < 1.0f && mid.plane.normal[2] >= 0.7f
++		    && trace.endpos[2] - mid.endpos[2] <= 18.0f)
++		{
++			trace = mid;
++		}
++	}
++
+ 	if (trace.startsolid || trace.allsolid || trace.fraction >= 1.0f
+ 	    || trace.plane.normal[2] < 0.7f)
+ 	{
+@@ -1080,6 +1098,68 @@ static int ETA_RouteMove(void *context, const float from[3], float to[3])
+ 		}
+ 	}
+ 
++	/* Nothing at all at whole shifts: at the half ones between. The hole
++	   the fuel tank blows in Norway's last hall is just wider than a
++	   body at one spot, a hand's width either way the rubble stops it,
++	   and the shifts stepped over that spot: the way out was "a locked
++	   door", round and round. */
++	if (found == ETA_PATH_NONE && across >= 0)
++	{
++		static const float halves[4] = { 0.5f * ETA_ROUTE_SHIFT, -0.5f * ETA_ROUTE_SHIFT,
++			                             1.5f * ETA_ROUTE_SHIFT, -1.5f * ETA_ROUTE_SHIFT };
++
++		for (i = 0; i < 4; i++)
++		{
++			float tried[3];
++			int   kind;
++
++			VectorCopy(to, tried);
++			tried[across] += halves[i];
++			if (ETA_RouteLineAvoided(from, tried))
++			{
++				continue;
++			}
++			kind = ETA_RouteMoveExact(context, from, tried);
++			if (kind == ETA_PATH_NONE)
++			{
++				continue;
++			}
++			if (kind == ETA_PATH_JUMP && tried[2] > from[2] + 18.0f)
++			{
++				float fromUp[3], toUp[3];
++
++				VectorCopy(from, fromUp);
++				VectorCopy(tried, toUp);
++				fromUp[2] = toUp[2] = MAX(from[2], tried[2]) + 18.0f;
++				if (ETA_RouteThroughLocked(fromUp, toUp))
++				{
++					continue;
++				}
++			}
++			else if (ETA_RouteThroughLocked(from, tried))
++			{
++				continue;
++			}
++			/* Up into so narrow a gap - a step onto the rubble in the
++			   blown hole - walked at, the body caught on its sides each
++			   try: jumped, lined up straight at it as a jump is. */
++			if (kind == ETA_PATH_WALK && tried[2] > from[2] + 8.0f)
++			{
++				kind = ETA_PATH_JUMP;
++			}
++			if (kind == ETA_PATH_WALK)
++			{
++				VectorCopy(tried, to);
++				return kind;
++			}
++			if (found == ETA_PATH_NONE || (kind == ETA_PATH_CROUCH && found == ETA_PATH_JUMP))
++			{
++				found = kind;
++				VectorCopy(tried, jumpTo);
++			}
++		}
++	}
++
+ 	/* Near a plate: the strip beside one is narrower than a square, so
+ 	   a step stopped there, by the plate or the wall beyond it, is moved
+ 	   a little either way, along it or across, to land in the strip. */
+@@ -1860,12 +1940,12 @@ int CG_AccessibilityRouteStep(const float from[3], float to[3])
+  * the player's feet was taken - the box met the door frame - and O said
+  * "No way found from here yet" however often it was pressed.
+  */
+-static qboolean ETA_RouteStartFrom(const float at[3])
++static qboolean ETA_RouteStartFrom(const float at[3], qboolean walkOnly)
+ {
+ 	static const vec3_t mins = { -ETA_ROUTE_HALF_WIDTH, -ETA_ROUTE_HALF_WIDTH, -24.0f + 18.0f };
+ 	static const vec3_t maxs = { ETA_ROUTE_HALF_WIDTH, ETA_ROUTE_HALF_WIDTH, 24.0f };
+ 	trace_t trace;
+-	int     k;
++	int     k, kind;
+ 
+ 	trap_CM_BoxTrace(&trace, at, at, mins, maxs, 0, MASK_PLAYERSOLID);
+ 	if (trace.startsolid)
+@@ -1879,7 +1959,8 @@ static qboolean ETA_RouteStartFrom(const float at[3])
+ 		to[0] = at[0] + ETA_ROUTE_CELL * cosf(DEG2RAD(45.0f * k));
+ 		to[1] = at[1] + ETA_ROUTE_CELL * sinf(DEG2RAD(45.0f * k));
+ 		to[2] = at[2];
+-		if (ETA_RouteMove(NULL, at, to) != ETA_PATH_NONE)
++		kind  = ETA_RouteMove(NULL, at, to);
++		if (walkOnly ? kind == ETA_PATH_WALK : kind != ETA_PATH_NONE)
+ 		{
+ 			return qtrue;
+ 		}
+@@ -1887,30 +1968,68 @@ static qboolean ETA_RouteStartFrom(const float at[3])
+ 	return qfalse;
+ }
+ 
++/* A spot off the player's feet as near the same floor: open in a
++   straight line from them, with ground under it no lower than a step. */
++static qboolean ETA_RouteStartBeside(const vec3_t origin, const float at[3])
++{
++	static const vec3_t mins = { -4.0f, -4.0f, -6.0f };
++	static const vec3_t maxs = { 4.0f, 4.0f, 24.0f };
++	static const vec3_t foot = { -8.0f, -8.0f, 0.0f };
++	static const vec3_t footTop = { 8.0f, 8.0f, 1.0f };
++	trace_t trace;
++	vec3_t  from, down;
++
++	VectorSet(from, origin[0], origin[1], at[2]);
++	trap_CM_BoxTrace(&trace, from, at, mins, maxs, 0, MASK_PLAYERSOLID);
++	if (trace.startsolid || trace.fraction < 1.0f)
++	{
++		return qfalse;
++	}
++	VectorSet(down, at[0], at[1], origin[2] - 24.0f - 18.0f);
++	trap_CM_BoxTrace(&trace, at, down, foot, footTop, 0, MASK_PLAYERSOLID);
++	return (qboolean)( !trace.startsolid && trace.fraction < 1.0f && trace.plane.normal[2] >= 0.7f );
++}
++
+ static void ETA_RouteStartAt(const vec3_t origin, float out[3])
+ {
+ 	static const float dirs[8][2] = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 }, { 1, 1 }, { -1, 1 }, { -1, -1 }, { 1, -1 } };
+-	int lift, ring, i;
++	int lift, ring, i, pass;
+ 
+ 	/* Out of the wall a step at a time, to two squares' width: in a
+ 	   corner of the second catacomb level, the test player's square was
+ 	   in the walls on two sides, no way was found from it at all, and O
+ 	   only said to try again. */
+-	for (lift = 0; lift <= 16; lift += 8)
+-	{
+-		VectorSet(out, origin[0], origin[1], origin[2] + lift);
+-		if (ETA_RouteStartFrom(out))
+-		{
+-			return;
+-		}
+-		for (ring = 8; ring <= 32; ring += 8)
+-		{
+-			for (i = 0; i < 8; i++)
++	/* First where a step can be walked, then where one can be jumped:
++	   pressed against the truck in Norway's last hall, the only step
++	   from the player's feet was a jump onto the truck, the search
++	   started there, and the way went over the truck - a jump the
++	   tester's walk fell short of, round and round - with the floor
++	   round the truck a hand's width off. */
++	for (pass = 0; pass < 2; pass++)
++	{
++		for (lift = 0; lift <= 16; lift += 8)
++		{
++			VectorSet(out, origin[0], origin[1], origin[2] + lift);
++			if (ETA_RouteStartFrom(out, (qboolean)( pass == 0 )))
+ 			{
+-				VectorSet(out, origin[0] + dirs[i][0] * ring, origin[1] + dirs[i][1] * ring, origin[2] + lift);
+-				if (ETA_RouteStartFrom(out))
++				return;
++			}
++			for (ring = 8; ring <= 32; ring += 8)
++			{
++				for (i = 0; i < 8; i++)
+ 				{
+-					return;
++					VectorSet(out, origin[0] + dirs[i][0] * ring, origin[1] + dirs[i][1] * ring, origin[2] + lift);
++					/* Walking, only a spot on the same floor, reached in a
++					   straight line: not in the air off a ledge, nor past a
++					   thin wall. */
++					if (pass == 0 && !ETA_RouteStartBeside(origin, out))
++					{
++						continue;
++					}
++					if (ETA_RouteStartFrom(out, (qboolean)( pass == 0 )))
++					{
++						return;
++					}
+ 				}
+ 			}
+ 		}
+@@ -3473,9 +3592,21 @@ static void ETA_RouteFollow(ETA_PathState state, const vec3_t here)
+ 
+ 	if (state == ETA_PATH_FOUND && best == count - 1 && special == count)
+ 	{
+-		/* The marker is in a straight line from the end of the way. */
+-		eta_route.steering = qfalse;
+-		return;
++		vec3_t end, off;
++
++		/* The marker is in a straight line from the end of the way -
++		   unless the way ends well short of it, at a spot to stand: the
++		   spot Norway's fuel tank is fired at from, seven metres back,
++		   and the ping went straight at the tank, through the wall
++		   behind it. */
++		ETA_PathFinder_Point(count - 1, end);
++		VectorSubtract(eta_marker.origin, end, off);
++		off[2] = 0.0f;
++		if (VectorLength(off) <= 160.0f)
++		{
++			eta_route.steering = qfalse;
++			return;
++		}
+ 	}
+ 
+ 	/* Off to the side of the way, with not even its nearest point in a
+@@ -4116,15 +4247,41 @@ static qboolean ETA_MarkerSwitchFront(float out[3])
+    of its open face. Its middle is in the wall, and the way to it ended
+    behind that wall, within the way's reach of the middle but with no
+    shot at it - the radar base's radar control backs onto a corridor. */
+-static qboolean ETA_MarkerBreakableFace(float out[3])
++/* The thing to break the marker is on: its box, its entity number (-1
++   when the game has not sent it) and its brush model. An objective's is
++   known from the level's data, sent or not; any other, the first sent
++   whose box holds the marker. qfalse when there is none, or it is gone. */
++static qboolean ETA_MarkerBreakableBox(vec3_t mins, vec3_t maxs, int *number, int *model)
+ {
+-	int n;
++	int n, k;
++	int want = !Q_stricmp(eta_marker.name, "your next objective") ? CG_AccessibilityObjectiveBreakModel(eta_marker.origin) : 0;
++
++	if (want > 0 && want < cgs.numInlineModels && cgs.inlineDrawModel[want])
++	{
++		*number = -1;
++		*model  = want;
++		trap_R_ModelBounds(cgs.inlineDrawModel[want], mins, maxs);
++		for (n = 0; cg.snap && n < cg.snap->numEntities; n++)
++		{
++			const entityState_t *es = &cg.snap->entities[n];
+ 
++			if (es->eType == ET_EXPLOSIVE && es->modelindex == want)
++			{
++				if (!es->solid)
++				{
++					return qfalse;
++				}
++				*number = es->number;
++				VectorAdd(mins, cg_entities[es->number].lerpOrigin, mins);
++				VectorAdd(maxs, cg_entities[es->number].lerpOrigin, maxs);
++				break;
++			}
++		}
++		return qtrue;
++	}
+ 	for (n = 0; cg.snap && n < cg.snap->numEntities; n++)
+ 	{
+ 		const entityState_t *es = &cg.snap->entities[n];
+-		vec3_t               mins, maxs, mid;
+-		int                  k, thin = 0, side;
+ 
+ 		if (es->eType != ET_EXPLOSIVE || es->modelindex <= 0 || es->modelindex >= cgs.numInlineModels
+ 		    || !cgs.inlineDrawModel[es->modelindex] || !es->solid)
+@@ -4141,78 +4298,148 @@ static qboolean ETA_MarkerBreakableFace(float out[3])
+ 				break;
+ 			}
+ 		}
+-		if (k < 3)
++		if (k == 3)
+ 		{
+-			continue;
++			*number = es->number;
++			*model  = es->modelindex;
++			return qtrue;
+ 		}
+-		VectorAdd(mins, maxs, mid);
+-		VectorScale(mid, 0.5f, mid);
+-		thin = ( maxs[0] - mins[0] <= maxs[1] - mins[1] ) ? 0 : 1;
+-		for (side = -1; side <= 1; side += 2)
++	}
++	return qfalse;
++}
++
++/* An objective to break is fired at from back along the floor in front
++   of it, as far as six metres while it stays in sight: what blows up
++   blows up beside it. Norway's fuel tank, fired at from a step away,
++   left the test player at 10 health. */
++#define ETA_BREAK_STAND_BACK 256.0f
++
++static void ETA_MarkerBreakableStandBack(float out[3], int thin, int side, const vec3_t mid, int number)
++{
++	static const vec3_t mins     = { -15.0f, -15.0f, -6.0f };
++	static const vec3_t maxs     = { 15.0f, 15.0f, 32.0f };
++	static const float  aside[5] = { 0.0f, 24.0f, -24.0f, 48.0f, -48.0f };
++	vec3_t  start, down;
++	trace_t tr;
++	float   back, floorZ;
++	int     k;
++
++	/* The floor under the spot in front of it. The level's own walls
++	   and floors: a barrel stood by the thing is not the floor. */
++	VectorCopy(out, start);
++	VectorCopy(out, down);
++	down[2] -= 96.0f;
++	trap_CM_BoxTrace(&tr, start, down, mins, maxs, 0, MASK_PLAYERSOLID);
++	if (tr.startsolid || tr.fraction >= 1.0f)
++	{
++		return;
++	}
++	floorZ = tr.endpos[2];
++	VectorCopy(tr.endpos, start);
++	for (back = ETA_BREAK_STAND_BACK; back > 40.0f; back -= 32.0f)
++	{
++		for (k = 0; k < 5; k++)
+ 		{
+-			vec3_t  front;
+-			trace_t tr;
++			vec3_t spot, eye, under;
+ 
+-			VectorCopy(mid, front);
+-			front[thin] = ( side < 0 ? mins[thin] : maxs[thin] ) + side * 40.0f;
+-			if (CG_PointContents(front, -1) & MASK_PLAYERSOLID)
++			VectorCopy(start, spot);
++			spot[thin]     = out[thin] + side * ( back - 40.0f );
++			spot[1 - thin] = out[1 - thin] + aside[k];
++			/* Room to stand, on the same floor. */
++			trap_CM_BoxTrace(&tr, spot, spot, mins, maxs, 0, MASK_PLAYERSOLID);
++			if (tr.startsolid || tr.allsolid)
+ 			{
+ 				continue;
+ 			}
+-			CG_Trace(&tr, front, NULL, NULL, mid, cg.predictedPlayerState.clientNum, MASK_SHOT);
+-			if (tr.fraction >= 1.0f || tr.entityNum == es->number)
++			VectorCopy(spot, under);
++			under[2] -= 24.0f;
++			trap_CM_BoxTrace(&tr, spot, under, mins, maxs, 0, MASK_PLAYERSOLID);
++			if (tr.startsolid || tr.fraction >= 1.0f || tr.plane.normal[2] < 0.7f || fabsf(tr.endpos[2] - floorZ) > 18.0f)
+ 			{
+-				VectorCopy(front, out);
+-				return qtrue;
++				continue;
+ 			}
++			/* And it in sight from there, from the eyes, as when the
++			   marker is reached: nothing in the way, a barrel neither. */
++			VectorCopy(tr.endpos, eye);
++			eye[2] += 64.0f;
++			CG_Trace(&tr, eye, NULL, NULL, mid, cg.predictedPlayerState.clientNum, MASK_SHOT);
++			if (tr.fraction < 1.0f
++			    && !( tr.entityNum >= 0 && tr.entityNum < ENTITYNUM_WORLD
++			          && ( tr.entityNum == number || cg_entities[tr.entityNum].currentState.eType == ET_EXPLOSIVE ) )
++			    && !( number < 0 && Distance(tr.endpos, mid) <= 48.0f ))
++			{
++				continue;
++			}
++			VectorCopy(spot, out);
++			return;
+ 		}
+ 	}
+-	return qfalse;
+ }
+ 
+-/* A point on the thing to break the marker is on that a shot from in
+-   front of it hits: its middle may be a gap. The radar base's radar
+-   control is a frame of plates with gaps between, its middle one of them,
+-   and every shot turned to the middle went through. Nearest the middle,
+-   tried a hand's width apart across its face. */
+-static qboolean ETA_MarkerBreakableAim(vec3_t out)
++static qboolean ETA_MarkerBreakableFace(float out[3])
+ {
+-	int n;
++	vec3_t mins, maxs, mid;
++	int    number, model, thin, side;
+ 
+-	for (n = 0; cg.snap && n < cg.snap->numEntities; n++)
++	if (!ETA_MarkerBreakableBox(mins, maxs, &number, &model))
+ 	{
+-		const entityState_t *es = &cg.snap->entities[n];
+-		vec3_t               mins, maxs, mid;
+-		clipHandle_t         clip;
+-		int                  k, thin, a, b;
+-		float                side, best = -1.0f, u, v;
++		return qfalse;
++	}
++	VectorAdd(mins, maxs, mid);
++	VectorScale(mid, 0.5f, mid);
++	thin = ( maxs[0] - mins[0] <= maxs[1] - mins[1] ) ? 0 : 1;
++	for (side = -1; side <= 1; side += 2)
++	{
++		vec3_t  front;
++		trace_t tr;
+ 
+-		if (es->eType != ET_EXPLOSIVE || es->modelindex <= 0 || es->modelindex >= cgs.numInlineModels
+-		    || !cgs.inlineDrawModel[es->modelindex] || !es->solid)
++		VectorCopy(mid, front);
++		front[thin] = ( side < 0 ? mins[thin] : maxs[thin] ) + side * 40.0f;
++		if (CG_PointContents(front, -1) & MASK_PLAYERSOLID)
+ 		{
+ 			continue;
+ 		}
+-		trap_R_ModelBounds(cgs.inlineDrawModel[es->modelindex], mins, maxs);
+-		VectorAdd(mins, cg_entities[es->number].lerpOrigin, mins);
+-		VectorAdd(maxs, cg_entities[es->number].lerpOrigin, maxs);
+-		for (k = 0; k < 3; k++)
++		CG_Trace(&tr, front, NULL, NULL, mid, cg.predictedPlayerState.clientNum, MASK_SHOT);
++		if (tr.fraction >= 1.0f || ( number >= 0 && tr.entityNum == number )
++		    /* Not sent, so not in the trace: open up to its face. */
++		    || ( number < 0 && Distance(tr.endpos, mid) <= ( maxs[thin] - mins[thin] ) * 0.5f + 2.0f ))
+ 		{
+-			if (eta_marker.origin[k] < mins[k] - 8.0f || eta_marker.origin[k] > maxs[k] + 8.0f)
++			VectorCopy(front, out);
++			if (CG_AccessibilityObjectiveBreakModel(eta_marker.origin) == model)
+ 			{
+-				break;
++				ETA_MarkerBreakableStandBack(out, thin, side, mid, number);
+ 			}
++			return qtrue;
+ 		}
+-		if (k < 3)
+-		{
+-			continue;
+-		}
++	}
++	return qfalse;
++}
++
++/* A point on the thing to break the marker is on that a shot from in
++   front of it hits: its middle may be a gap. The radar base's radar
++   control is a frame of plates with gaps between, its middle one of them,
++   and every shot turned to the middle went through. Nearest the middle,
++   tried a hand's width apart across its face. */
++static qboolean ETA_MarkerBreakableAim(vec3_t out)
++{
++	vec3_t       mins, maxs, mid;
++	clipHandle_t clip;
++	int          number, model, thin, a, b;
++	float        side, best = -1.0f, u, v;
++
++	if (!ETA_MarkerBreakableBox(mins, maxs, &number, &model))
++	{
++		return qfalse;
++	}
++	(void)number;
++	{
+ 		VectorAdd(mins, maxs, mid);
+ 		VectorScale(mid, 0.5f, mid);
+ 		thin = ( maxs[0] - mins[0] <= maxs[1] - mins[1] ) ? 0 : 1;
+ 		a    = thin == 0 ? 1 : 0;   /* across the face */
+ 		b    = 2;                   /* up it */
+ 		side = cg.predictedPlayerState.origin[thin] >= mid[thin] ? 1.0f : -1.0f;
+-		clip = trap_CM_InlineModel(es->modelindex);
++		clip = trap_CM_InlineModel(model);
+ 		for (u = mins[a] + 4.0f; u <= maxs[a] - 4.0f; u += 4.0f)
+ 		{
+ 			for (v = mins[b] + 4.0f; v <= maxs[b] - 4.0f; v += 4.0f)
+@@ -4239,7 +4466,6 @@ static qboolean ETA_MarkerBreakableAim(vec3_t out)
+ 		}
+ 		return (qboolean)( best >= 0.0f );
+ 	}
+-	return qfalse;
+ }
+ 
+ /* Where to run once an objective broken is done: back along the way
+@@ -5103,7 +5329,11 @@ void CG_AccessibilityMarkerFrame(void)
+ 	   two metres short of it, the objective was not met - the rocket
+ 	   base's "Locate exit" said "Marker reached" again and again, a
+ 	   step from its strip. Reached on it. */
+-	if (( arrived || ETA_MarkerThrowCase() ) && !Q_stricmp(eta_marker.name, "your next objective"))
++	/* An objective to break with a spot to fire from, back from it:
++	   reached there, however far that is from the thing. */
++	if (( arrived || ETA_MarkerThrowCase()
++	      || ( eta_marker.leftIt && CG_AccessibilityObjectiveBreakModel(eta_marker.origin) && ETA_MarkerOnBreakable() ) )
++	    && !Q_stricmp(eta_marker.name, "your next objective"))
+ 	{
+ 		vec3_t flat;
+ 
+@@ -5128,8 +5358,26 @@ void CG_AccessibilityMarkerFrame(void)
+ 			/* A switch is pressed from in front of it: the air base's lift
+ 			   lever is set in a console, its middle a step in, and the
+ 			   test player stood before it hearing "3 meters". */
++			vec3_t   stand, toStand;
++			qboolean standBack = qfalse;
++
++			if (ETA_MarkerOnBreakable() && ETA_MarkerBreakableFace(stand))
++			{
++				VectorSubtract(stand, cg.predictedPlayerState.origin, toStand);
++				toStand[2] = 0.0f;
++				standBack  = (qboolean)( CG_AccessibilityObjectiveBreakModel(eta_marker.origin) != 0 );
++			}
++			else
++			{
++				VectorSet(toStand, 9999.0f, 0.0f, 0.0f);
++			}
++			/* Something to break: at the spot it is fired at from - for
++			   an objective, back from it, and only there, not passing
++			   close by on the way - or else beside it. */
+ 			arrived = ETA_MarkerOnBreakable()
+-			          ? (qboolean)( VectorLength(flat) <= 96.0f && ETA_MarkerBreakableInSight() )
++			          ? (qboolean)( ( standBack ? VectorLength(toStand) <= 48.0f
++			                          : ( VectorLength(flat) <= 96.0f || VectorLength(toStand) <= 40.0f ) )
++			                        && ETA_MarkerBreakableInSight() )
+ 			          : ETA_MarkerSwitchFront(spot)
+ 			          ? (qboolean)( ( VectorLength(flat) <= 64.0f && fabsf(eta_marker.origin[2] - cg.predictedPlayerState.origin[2]) < 64.0f )
+ 			                        || ( fabsf(spot[0] - cg.predictedPlayerState.origin[0]) <= 24.0f
+diff --git a/SP/code/cgame/cg_accessibility_unlock.c b/SP/code/cgame/cg_accessibility_unlock.c
+index de26fe96..5f78f416 100644
+--- a/SP/code/cgame/cg_accessibility_unlock.c
++++ b/SP/code/cgame/cg_accessibility_unlock.c
+@@ -103,6 +103,7 @@ static struct
+ 	qboolean used;        /* a switch there pressed, and something moved */
+ 	int      triedAt;     /* pressed, and nothing moved: another part first */
+ 	qboolean isSwitch;    /* pressed with F, not walked onto */
++	int      breakModel;  /* a thing to break: its brush model, else 0 */
+ } eta_objectivePlaces[ETA_OBJECTIVE_PLACES];
+ static int eta_objectivePlaceCount;
+ static int eta_unlockObjective;   /* being followed back, from 1; 0 a door */
+@@ -310,6 +311,7 @@ static void ETA_UnlockObjectiveAt(const vec3_t at)
+ 		eta_objectivePlaces[eta_objectivePlaceCount].used      = qfalse;
+ 		eta_objectivePlaces[eta_objectivePlaceCount].triedAt   = 0;
+ 		eta_objectivePlaces[eta_objectivePlaceCount].isSwitch  = qfalse;
++		eta_objectivePlaces[eta_objectivePlaceCount].breakModel = 0;
+ 		eta_objectivePlaceCount++;
+ 	}
+ }
+@@ -579,6 +581,7 @@ static int ETA_UnlockAddSpot(const eta_unlockRecord_t *r, const char *name)
+ 			eta_objectivePlaces[eta_objectivePlaceCount].triedAt   = 0;
+ 			eta_objectivePlaces[eta_objectivePlaceCount].isSwitch  = (qboolean)( !Q_stricmp(r->classname, "func_button")
+ 			                                                                 || !Q_stricmp(r->classname, "func_invisible_user") );
++			eta_objectivePlaces[eta_objectivePlaceCount].breakModel = !Q_stricmp(r->classname, "func_explosive") ? r->model : 0;
+ 			eta_objectivePlaceCount++;
+ 		}
+ 		return -1;
+@@ -1128,6 +1131,25 @@ qboolean CG_AccessibilityObjectiveSwitchAt(const vec3_t point)
+ 	return qfalse;
+ }
+ 
++/* The brush model of the thing to break that an objective's place there
++   is, or 0: from the level's own data, for a thing the game has not
++   sent yet - out of sight from the far end of Norway's last hall - and
++   for the one meant where two stand together, the fuel tank there in
++   front of the rock it blows open. */
++int CG_AccessibilityObjectiveBreakModel(const vec3_t point)
++{
++	int i;
++
++	for (i = 0; i < eta_objectivePlaceCount; i++)
++	{
++		if (eta_objectivePlaces[i].breakModel && Distance(eta_objectivePlaces[i].at, point) < 32.0f)
++		{
++			return eta_objectivePlaces[i].breakModel;
++		}
++	}
++	return 0;
++}
++
+ /* F pressed on something, where: an objective's switch there is watched. */
+ void CG_AccessibilityObjectiveSwitchPressed(const vec3_t point)
+ {
+diff --git a/SP/code/cgame/cg_local.h b/SP/code/cgame/cg_local.h
+index c6fc45f0..230d76e1 100644
+--- a/SP/code/cgame/cg_local.h
++++ b/SP/code/cgame/cg_local.h
+@@ -2361,6 +2361,7 @@ const char *CG_AccessibilityScriptDoorAhead(void);
+ qboolean CG_AccessibilityLiftSenderSpot(const char *liftScript, vec3_t out);
+ qboolean CG_AccessibilityLiftSenderCountdown(void);
+ int CG_AccessibilityObjectiveOfEvent(const char *event);
++int CG_AccessibilityObjectiveBreakModel(const vec3_t point);
+ qboolean CG_AccessibilityObjectiveCounts(int objective, const char *ainame);
+ qboolean CG_AccessibilityObjectiveByCount(int objective);
+ qboolean CG_AccessibilityModelScriptMover(int model);

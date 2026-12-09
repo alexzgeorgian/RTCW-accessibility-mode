@@ -7304,3 +7304,26 @@ Facility's way on; what a player did is the route.
 - Sent to a switch for a door on the way, O said "The door is open" at
   once: a door a switch works is never locked, and not locked was taken
   for open. Done now once it is open, or to be opened by hand.
+
+## 0415 - Norway's ending: from the last hall to the exit
+
+- Pressed against the truck in the last hall, the way search started
+  where the only step was a jump onto the truck, and led over it; the
+  jump fell short, round and round. The search now starts where a step
+  can be walked, a hand's width off if need be, on the same floor.
+- The fuel tank to shoot is known from the level's own data, sent by
+  the game or not, and not mixed up with the rock behind it. Out of
+  sight from the far end of the hall it was not known, and O sent the
+  tester back two hundred metres to a "locked door".
+- An objective to break is fired at from up to six metres back, in
+  sight of it, and reached only there. Fired at from a step away, the
+  tank's blast left the test player at 10 health.
+- With the way ending at that spot, the ping follows the way to it,
+  not straight at the tank through the wall; and a short way to a turn
+  counts as the opening to face.
+- A step blocked at every whole shift across is tried at the half
+  shifts too, and a slanting piece of rubble with a flat piece under the
+  body's middle is floor: the hole the tank blows is just wider than a
+  body at one spot. Stepping up into so narrow a gap is a jump, lined
+  up and made for the player. A jump gone on past its landing is
+  "Landed", not "missed".
