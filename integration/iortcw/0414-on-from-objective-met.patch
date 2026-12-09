@@ -1,0 +1,43 @@
+diff --git a/SP/code/cgame/cg_accessibility.c b/SP/code/cgame/cg_accessibility.c
+index c468e7d8..51504a13 100644
+--- a/SP/code/cgame/cg_accessibility.c
++++ b/SP/code/cgame/cg_accessibility.c
+@@ -1759,6 +1759,20 @@ void CG_AccessibilityFrame( void ) {
+ 									 : va( "Objective %i done%s", i + 1, run ) );
+ 			}
+ 		}
++		/* An objective met: the marker on "your next objective" is the
++		   one just done - taken away, so O sets the next. In Norway the
++		   compound was breached walking to its marker, a spot just behind
++		   the gate; O went on toward it, "3 meters", and the tester was
++		   kept at the gate. */
++		{
++			vec3_t      at;
++			const char *name = NULL;
++
++			if ( bits & ~eta.objectives && CG_AccessibilityMarkerInfo( at, &name ) && name
++				 && !Q_stricmp( name, "your next objective" ) ) {
++				CG_AccessibilityMarkerForget();
++			}
++		}
+ 		eta.objectives = bits;
+ 	}
+ 
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index efe03c3f..3d88dde1 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -9633,7 +9633,12 @@ static qboolean ETA_SwitchLeadBack(void)
+ 		eta_switchLead.active = qfalse;
+ 		return qfalse;
+ 	}
+-	if (eta_switchLead.door ? CG_AccessibilityDoorLive(eta_switchLead.door) == 'L'
++	/* The door led to: open, or to be opened by hand now. A door a switch
++	   works is never locked ('S'), and was taken for open at once - in
++	   Norway "The door is open", 180 metres from the cabin's button, and
++	   the tester sent round again. */
++	if (eta_switchLead.door ? ( CG_AccessibilityDoorLive(eta_switchLead.door) != 'O'
++	                            && CG_AccessibilityDoorLive(eta_switchLead.door) != 'd' )
+ 	    : !CG_AccessibilityThingPressedAt(eta_switchLead.switchAt))
+ 	{
+ 		return qfalse;

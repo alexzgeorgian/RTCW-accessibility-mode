@@ -7294,3 +7294,13 @@ Facility's way on; what a player did is the route.
   through the trigger, with room to stand, is looked at now and the
   lowest taken: O led a test player from outside straight to it, and the
   objective was met.
+
+## 0414 - On from an objective met; a switch's door done once open
+
+- An objective met takes its marker away, and O sets the next. In Norway
+  the compound was breached walking to its marker, a spot just behind
+  the gate, and O went on toward it, "3 meters", keeping the tester
+  there.
+- Sent to a switch for a door on the way, O said "The door is open" at
+  once: a door a switch works is never locked, and not locked was taken
+  for open. Done now once it is open, or to be opened by hand.
