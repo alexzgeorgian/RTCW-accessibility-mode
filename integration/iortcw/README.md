@@ -7276,3 +7276,12 @@ Facility's way on; what a player did is the route.
   the soldiers open in the same wall, within thirteen metres, is the one
   led to, to wait at. Norway's X-Labs compound has a great gate that
   opens for nothing and a small door beside it for the soldiers.
+
+## 0412 - A long trigger's objective place: the lowest walkable ground along it
+
+- An objective met crossing a long trigger - more than thirteen metres
+  along - is placed on the lowest walkable ground inside it, not at the
+  foot of its middle. Norway's first objective, crossing the X-Labs
+  compound's face, had its place inside the mountain the compound is
+  built into; now it is the snowy alley along the facade's top, where
+  the objective is met. The way up to that alley is still to be found.

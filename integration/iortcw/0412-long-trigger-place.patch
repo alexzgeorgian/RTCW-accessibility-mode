@@ -1,0 +1,46 @@
+diff --git a/SP/code/cgame/cg_accessibility_unlock.c b/SP/code/cgame/cg_accessibility_unlock.c
+index 259db9c1..bfb99563 100644
+--- a/SP/code/cgame/cg_accessibility_unlock.c
++++ b/SP/code/cgame/cg_accessibility_unlock.c
+@@ -475,6 +475,41 @@ static int ETA_UnlockAddSpot(const eta_unlockRecord_t *r, const char *name)
+ 	/* A trigger stands from the floor up: led to its foot, not its
+ 	   middle in the air. */
+ 	at[2] = mins[2] + 24.0f;
++	/* A long one - a line across the level, crossed anywhere along it:
++	   the lowest walkable ground inside it, where a player crosses it.
++	   Norway's first objective is met crossing the X-Labs compound's
++	   face, a line 39 metres long up the mountain the compound is built
++	   into; its middle foot is inside the mountain, and O found no way to
++	   it. The tester got in walking up the hill at its eastern end. */
++	if (Q_stricmpn(r->classname, "func_", 5) && ( maxs[0] - mins[0] > 512.0f || maxs[1] - mins[1] > 512.0f ))
++	{
++		qboolean alongX = (qboolean)( maxs[0] - mins[0] >= maxs[1] - mins[1] );
++		float    lo     = alongX ? mins[0] : mins[1], hi = alongX ? maxs[0] : maxs[1], t, bestZ = 1.0e9f;
++		vec3_t   best   = { 0.0f, 0.0f, 0.0f };
++
++		for (t = lo + 32.0f; t <= hi - 32.0f; t += 64.0f)
++		{
++			trace_t trace;
++			vec3_t  top, bottom;
++
++			top[0] = alongX ? t : ( mins[0] + maxs[0] ) * 0.5f;
++			top[1] = alongX ? ( mins[1] + maxs[1] ) * 0.5f : t;
++			top[2] = maxs[2];
++			VectorCopy(top, bottom);
++			bottom[2] = mins[2];
++			CG_Trace(&trace, top, NULL, NULL, bottom, ENTITYNUM_NONE, MASK_PLAYERSOLID);
++			if (trace.fraction < 1.0f && !trace.startsolid && trace.plane.normal[2] >= 0.7f && trace.endpos[2] < bestZ)
++			{
++				bestZ = trace.endpos[2];
++				VectorCopy(trace.endpos, best);
++			}
++		}
++		if (bestZ < 1.0e8f)
++		{
++			VectorCopy(best, at);
++			at[2] += 24.0f;
++		}
++	}
+ 
+ 	/* A gate's switch: only a switch the player presses. */
+ 	if (eta_unlockGate)
