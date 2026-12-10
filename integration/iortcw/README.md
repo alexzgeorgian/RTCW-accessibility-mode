@@ -7554,3 +7554,31 @@ Checked on Beach Invasion with 10 bots, as Axis at the Sea Wall door:
 "1 of 3, Enemy dynamite, not armed, south-west, 1 meter. Not armed
 yet", then after the Allied engineer's pliers "Enemy dynamite, armed,
 south-west, 1 meter. An engineer defuses it".
+
+## 0426 - X-Labs: electric barriers warned of, stopped at, and kept out of
+
+X-Labs has six electric barriers across its corridors, each a field
+that kills at once, most switched off and on by a lever on the wall.
+O knew nothing of them: it led the tester into a live one, and they
+died. Now:
+
+- **Read from the level**: each barrier, the sparks that show it, and
+  the lever that switches it. A barrier is live while its sparks are
+  sent; seen from close by with none, it is off.
+- **Warned of**: within six metres of a live one, "Electric barrier,
+  live, 6 meters, ahead. It kills. Its lever, which switches it off, 10
+  meters, behind".
+- **Stopped at**: walking into a live one lets go of the walk keys -
+  "Stopped: electric barrier, live, it kills" - every time, however
+  often W is pressed.
+- **Kept out of**: the way never goes through a live barrier. Where one
+  is all that is in the way and its lever can be reached, O leads to
+  the lever first and F pulls it; once the barrier goes off, "Electric
+  barrier switched off, 4 meters, ahead. Safe to cross. O again for the
+  way on". At the lever already, O says to wait for it, rather than
+  lead back to it, where F would switch it on again.
+
+Checked on X-Labs: all six barriers found, five with their levers (the
+sixth's lever is broken in the level and never works). O no longer led
+through the barrier by the first hall; the walk keys were let go at it
+every time, and the warnings came with the lever's place.

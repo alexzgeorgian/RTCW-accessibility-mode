@@ -1,0 +1,702 @@
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index 9959e8fd..8c982fe4 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -10035,6 +10035,47 @@ static void ETA_FaceTheWayUnreachable(void)
+ 		CG_AccessibilityHatchSwitchNoWay(origin);
+ 	}
+ 
++	/* A live electric gate across the way, and its lever to be got to:
++	   to the lever first, F switches the gate off, then on. In X-Labs O
++	   knew nothing of the gates, and led the tester into one, live. */
++	if (Q_stricmpn(what, "the switch that", 15))
++	{
++		vec3_t   stand, aim;
++		int      toGate = 0;
++		qboolean waiting = qfalse;
++
++		qboolean gated = CG_AccessibilityGateLever(origin, stand, aim, &toGate, &waiting);
++
++		if (gated && waiting)
++		{
++			ETA_NoWaySay("At the lever of the electric barrier. If it is not pulled yet, F pulls it; the barrier "
++			             "goes off a few seconds after, and is said. Then O again");
++			return;
++		}
++		if (gated)
++		{
++			vec3_t toLever;
++			int    meters;
++			char   thing[48];
++
++			Q_strncpyz(thing, what, sizeof(thing));
++			VectorSubtract(aim, cg.predictedPlayerState.origin, toLever);
++			toLever[2] = 0.0f;
++			meters     = (int)(VectorLength(toLever) * ETA_QU_TO_METERS + 0.5f);
++			ETA_HudNarrator_HoldPassive(cg.time);
++			ETA_SwitchLeadStart(origin, thing, aim);
++			CG_AccessibilityChoose(stand, "the switch that turns off the electric barrier");
++			CG_AccessibilityChosenIsThing();
++			CG_AccessibilityChosenAimAt(aim);
++			ETA_Speech_Say(va("The way to %s goes through a live electric barrier, %d %s away. It kills. Its lever "
++			                  "switches it off: %d %s, %s. O again leads to the lever, and F pulls it there; then O "
++			                  "goes on to %s", thing, toGate < 1 ? 1 : toGate, toGate == 1 ? "meter" : "meters",
++			                  meters < 1 ? 1 : meters, meters == 1 ? "meter" : "meters",
++			                  ETA_HudNarrator_RelativeDirection(CG_AccessibilityLeftOfView(aim)), thing));
++			return;
++		}
++	}
++
+ 	/* A step of a level's hidden way, or a hidden place: outdoors, open
+ 	   ground, and no worked-out way to it from here - from inside a
+ 	   tree's trunk, or off the ground the way is worked out on - faced
+diff --git a/SP/code/cgame/cg_accessibility_route.c b/SP/code/cgame/cg_accessibility_route.c
+index bd18953a..80323ab6 100644
+--- a/SP/code/cgame/cg_accessibility_route.c
++++ b/SP/code/cgame/cg_accessibility_route.c
+@@ -896,6 +896,11 @@ static qboolean ETA_RouteBlockedNear(const float from[3], const float to[3])
+ 	float length2 = dx * dx + dy * dy;
+ 	int   i, backs;
+ 
++	/* A live electric gate: the way keeps out of it, as out of a wall. */
++	if (CG_AccessibilityGateCrosses(from, to))
++	{
++		return qtrue;
++	}
+ 	ETA_LadderBacks();
+ 	backs = eta_ladderBackCount > 0 ? eta_ladderBackCount : 0;
+ 	for (i = 0; i < eta_routeBlockedCount + backs; i++)
+diff --git a/SP/code/cgame/cg_accessibility_world.c b/SP/code/cgame/cg_accessibility_world.c
+index c9eec716..b3925442 100644
+--- a/SP/code/cgame/cg_accessibility_world.c
++++ b/SP/code/cgame/cg_accessibility_world.c
+@@ -5664,7 +5664,44 @@ static struct
+ #define ETA_MAX_HURTS 64
+ static int eta_hurtModels[ETA_MAX_HURTS];
+ static qboolean eta_hurtStartsOff[ETA_MAX_HURTS];   /* off till something sets it off */
++static char eta_hurtName[ETA_MAX_HURTS][48];
+ static int eta_hurtCount;
++
++/*
++ * Electric gates: a hurt trigger that kills, and the tesla shooters that
++ * draw its sparks, sharing one name - X-Labs has six across its
++ * corridors, each switched off and on again by a lever on the wall
++ * beside it. O knew nothing of them: it led the tester straight into
++ * one, live, and they died. A gate is live while its shooters are sent
++ * (the game unlinks them when it is switched off); out of sight, it is
++ * as it was last seen, or as the level starts it.
++ */
++#define ETA_MAX_GATES        16
++#define ETA_GATE_ZAPPERS     8
++#define ETA_GATE_HURTS       3
++typedef struct
++{
++	char     name[48];
++	int      hurt[ETA_GATE_HURTS];
++	int      hurts;
++	vec3_t   zapper[ETA_GATE_ZAPPERS];
++	int      zappers;
++	qboolean live;
++	int      seenAt;           /* last time its state was seen, 0 never */
++	int      saidAt, stoppedAt, warnedAt;
++	int      ledAt;            /* when O last sent the player to its lever */
++	qboolean hasLever;
++	int      leverModel;       /* the invisible trigger pressed for its lever */
++} etaGate_t;
++static etaGate_t eta_gates[ETA_MAX_GATES];
++static int       eta_gateCount;
++static struct
++{
++	char     name[48];
++	vec3_t   at;
++	qboolean on;
++} eta_zapperRead[64];
++static int eta_zapperReadCount;
+ static int eta_trapGroupCount;
+ static int eta_plateSaidAt[MAX_MODELS];
+ static char eta_plateWall[MAX_MODELS];   /* 0 not yet found; 'n' 's' 'e' 'w' the wall to keep to; '-' none */
+@@ -7510,6 +7547,9 @@ static void ETA_ReadMapEntities(void)
+ 	eta_trapMoverCount = 0;
+ 	eta_trapGroupCount = 0;
+ 	eta_hurtCount      = 0;
++	eta_gateCount      = 0;
++	eta_zapperReadCount = 0;
++	memset(eta_gates, 0, sizeof(eta_gates));
+ 	memset(eta_plateSaidAt, 0, sizeof(eta_plateSaidAt));
+ 	memset(eta_plateWall, 0, sizeof(eta_plateWall));
+ 	memset(eta_crushSwitch, 0, sizeof(eta_crushSwitch));
+@@ -7836,9 +7876,20 @@ static void ETA_ReadMapEntities(void)
+ 		if (!Q_stricmp(classname, "trigger_hurt") && model[0] == '*' && eta_hurtCount < ETA_MAX_HURTS)
+ 		{
+ 			eta_hurtStartsOff[eta_hurtCount] = (qboolean)( atoi(spawnflags) & 1 );
++			Q_strncpyz(eta_hurtName[eta_hurtCount], targetname, sizeof(eta_hurtName[0]));
+ 			eta_hurtModels[eta_hurtCount++]  = atoi(model + 1);
+ 		}
+ 
++		if (!Q_stricmp(classname, "shooter_tesla") && targetname[0] && origin[0]
++		    && eta_zapperReadCount < (int)ARRAY_LEN(eta_zapperRead)
++		    && sscanf(origin, "%f %f %f", &eta_zapperRead[eta_zapperReadCount].at[0],
++		              &eta_zapperRead[eta_zapperReadCount].at[1], &eta_zapperRead[eta_zapperReadCount].at[2]) == 3)
++		{
++			Q_strncpyz(eta_zapperRead[eta_zapperReadCount].name, targetname, sizeof(eta_zapperRead[0].name));
++			eta_zapperRead[eta_zapperReadCount].on = (qboolean)( atoi(spawnflags) & 1 );
++			eta_zapperReadCount++;
++		}
++
+ 		if (!Q_stricmp(classname, "script_mover") && model[0] == '*' && eta_trapMoverCount < ETA_MAX_TRAP_MOVERS)
+ 		{
+ 			const char *name = scriptname[0] ? scriptname : targetname;
+@@ -8512,6 +8563,92 @@ static void ETA_ReadMapEntities(void)
+ 		                                              cgs.inlineModelMidpoints[i][1] - middle[1]), sizeof(eta_switchSide[0]));
+ 	}
+ 
++	/* The electric gates: the shooters by name, with the hurt triggers of
++	   that name - shooters with none are only sparks, harmless. Then each
++	   gate's lever: the relay aimed at the gate is named for it
++	   ("lever1_electric"), and the invisible trigger pressed for the
++	   lever is aimed at a name that starts the same ("lever1_toggle"). */
++	for (i = 0; i < eta_zapperReadCount; i++)
++	{
++		etaGate_t *gate = NULL;
++		int       g, h;
++
++		for (g = 0; g < eta_gateCount; g++)
++		{
++			if (!Q_stricmp(eta_gates[g].name, eta_zapperRead[i].name))
++			{
++				gate = &eta_gates[g];
++				break;
++			}
++		}
++		if (!gate)
++		{
++			int hurts = 0;
++
++			for (h = 0; h < eta_hurtCount; h++)
++			{
++				hurts += !Q_stricmp(eta_hurtName[h], eta_zapperRead[i].name);
++			}
++			if (!hurts || eta_gateCount >= ETA_MAX_GATES)
++			{
++				continue;
++			}
++			gate = &eta_gates[eta_gateCount++];
++			Q_strncpyz(gate->name, eta_zapperRead[i].name, sizeof(gate->name));
++			for (h = 0; h < eta_hurtCount && gate->hurts < ETA_GATE_HURTS; h++)
++			{
++				if (!Q_stricmp(eta_hurtName[h], gate->name))
++				{
++					gate->hurt[gate->hurts++] = eta_hurtModels[h];
++				}
++			}
++		}
++		if (gate->zappers < ETA_GATE_ZAPPERS)
++		{
++			VectorCopy(eta_zapperRead[i].at, gate->zapper[gate->zappers]);
++			gate->zappers++;
++		}
++		gate->live = (qboolean)( gate->live || eta_zapperRead[i].on );
++	}
++	for (i = 0; i < eta_gateCount; i++)
++	{
++		int j, u;
++
++		for (j = 0; j < linkCount && !eta_gates[i].hasLever; j++)
++		{
++			char       prefix[48];
++			char       *cut;
++			const char *name = links[j].targetname;
++
++			if (links[j].kind != 'r' || Q_stricmp(links[j].target, eta_gates[i].name) || !name[0])
++			{
++				continue;
++			}
++			Q_strncpyz(prefix, name, sizeof(prefix));
++			cut = strrchr(prefix, '_');
++			if (cut && cut != prefix)
++			{
++				*cut = '\0';
++			}
++			for (u = 0; u < userCount; u++)
++			{
++				size_t n = strlen(prefix);
++
++				if (!Q_stricmpn(users[u].target, prefix, (int)n)
++				    && ( users[u].target[n] == '\0' || users[u].target[n] == '_' )
++				    && Q_stricmp(users[u].target, name))
++				{
++					eta_gates[i].hasLever   = qtrue;
++					eta_gates[i].leverModel = users[u].model;
++					break;
++				}
++			}
++		}
++		CG_Printf("eta: electric gate %s, %d shooters, %s, lever %s\n", eta_gates[i].name, eta_gates[i].zappers,
++		          eta_gates[i].live ? "starts live" : "starts off",
++		          eta_gates[i].hasLever ? va("*%d", eta_gates[i].leverModel) : "none found");
++	}
++
+ 	CG_AccessibilityUnlockResolve();
+ }
+ 
+@@ -14445,6 +14582,9 @@ void CG_AccessibilityWorldFrame(qboolean held)
+ 		}
+ 	}
+ 
++	/* The electric gates, held or not: a live one walked into kills. */
++	CG_AccessibilityGatesFrame();
++
+ 	/* Not while F climbs: "Step up" at the ladder's foot and "Ladder" as
+ 	   its face came ahead cut "Climbing up, 11 meters" off at once -
+ 	   VoiceOver does not queue - and the tester, up the forest's
+@@ -16077,6 +16217,436 @@ qboolean CG_AccessibilityDoorAhead(void)
+ 	return qfalse;
+ }
+ 
++/*
++ * ---------------------------------------------------------------------
++ * Electric gates, as play goes on (read with the map, above).
++ * ---------------------------------------------------------------------
++ */
++static int eta_gateIgnore = -1;   /* a gate taken as off, to ask whether it alone is in the way */
++
++static qboolean ETA_GateBox(const etaGate_t *gate, vec3_t mins, vec3_t maxs)
++{
++	int      h;
++	qboolean any = qfalse;
++
++	for (h = 0; h < gate->hurts; h++)
++	{
++		vec3_t a, b;
++		int    k;
++
++		if (gate->hurt[h] <= 0 || gate->hurt[h] >= MAX_MODELS || !cgs.inlineDrawModel[gate->hurt[h]])
++		{
++			continue;
++		}
++		trap_R_ModelBounds(cgs.inlineDrawModel[gate->hurt[h]], a, b);
++		for (k = 0; k < 3; k++)
++		{
++			mins[k] = any ? MIN(mins[k], a[k]) : a[k];
++			maxs[k] = any ? MAX(maxs[k], b[k]) : b[k];
++		}
++		any = qtrue;
++	}
++	return any;
++}
++
++/* Whether a flat walk from a to b goes into a box, on the ground plan. */
++static qboolean ETA_GateSegHits(const float a[3], const float b[3], const vec3_t mins, const vec3_t maxs)
++{
++	float t0 = 0.0f, t1 = 1.0f;
++	int   k;
++
++	for (k = 0; k < 2; k++)
++	{
++		float d = b[k] - a[k];
++
++		if (fabsf(d) < 0.001f)
++		{
++			if (a[k] < mins[k] || a[k] > maxs[k])
++			{
++				return qfalse;
++			}
++		}
++		else
++		{
++			float u = (mins[k] - a[k]) / d, v = (maxs[k] - a[k]) / d;
++
++			if (u > v)
++			{
++				float t = u;
++
++				u = v;
++				v = t;
++			}
++			t0 = MAX(t0, u);
++			t1 = MIN(t1, v);
++			if (t0 > t1)
++			{
++				return qfalse;
++			}
++		}
++	}
++	return qtrue;
++}
++
++static float ETA_GateFlatDistance(const vec3_t at, const vec3_t mins, const vec3_t maxs)
++{
++	float dx = at[0] < mins[0] ? mins[0] - at[0] : at[0] > maxs[0] ? at[0] - maxs[0] : 0.0f;
++	float dy = at[1] < mins[1] ? mins[1] - at[1] : at[1] > maxs[1] ? at[1] - maxs[1] : 0.0f;
++
++	return sqrtf(dx * dx + dy * dy);
++}
++
++static void ETA_GateMiddle(const etaGate_t *gate, vec3_t mid)
++{
++	vec3_t mins, maxs;
++
++	if (ETA_GateBox(gate, mins, maxs))
++	{
++		VectorAdd(mins, maxs, mid);
++		VectorScale(mid, 0.5f, mid);
++		/* At the player's own height: "below you" for a box a little
++		   lower than the eyes was no help. */
++		mid[2] = MAX(mins[2], MIN(maxs[2], cg.predictedPlayerState.origin[2]));
++		return;
++	}
++	VectorCopy(gate->zapper[0], mid);
++}
++
++/* Where its lever is pressed from, and the lever itself. */
++static qboolean ETA_GateLeverAt(const etaGate_t *gate, vec3_t stand, vec3_t aim)
++{
++	if (!gate->hasLever || gate->leverModel <= 0 || gate->leverModel >= MAX_MODELS
++	    || gate->leverModel >= cgs.numInlineModels)
++	{
++		return qfalse;
++	}
++	VectorCopy(cgs.inlineModelMidpoints[gate->leverModel], aim);
++	if (!CG_AccessibilitySwitchStand(aim, stand))
++	{
++		VectorCopy(aim, stand);
++	}
++	return qtrue;
++}
++
++static const char *ETA_GateLeverWords(const etaGate_t *gate)
++{
++	vec3_t stand, aim, to;
++	int    meters;
++
++	if (!ETA_GateLeverAt(gate, stand, aim))
++	{
++		return "";
++	}
++	VectorSubtract(aim, cg.predictedPlayerState.origin, to);
++	to[2]  = 0.0f;
++	meters = (int)(VectorLength(to) * ETA_QU_TO_METERS + 0.5f);
++	return va(". Its lever, which switches it off, %d %s, %s", meters < 1 ? 1 : meters, meters == 1 ? "meter" : "meters",
++	          ETA_HudNarrator_RelativeDirection(CG_AccessibilityLeftOfView(aim)));
++}
++
++/* What is seen of each gate now: live while its shooters are in the
++   snapshot; off when a shooter is in plain sight and not sent. */
++static void ETA_GatesSee(void)
++{
++	const playerState_t *ps = &cg.predictedPlayerState;
++	vec3_t              eye;
++	int                 g, i, z;
++
++	if (!cg.snap)
++	{
++		return;
++	}
++	VectorCopy(ps->origin, eye);
++	eye[2] += ps->viewheight;
++	for (g = 0; g < eta_gateCount; g++)
++	{
++		etaGate_t *gate = &eta_gates[g];
++		qboolean  sent  = qfalse, inSight = qfalse, was = gate->live;
++
++		for (i = 0; i < cg.snap->numEntities && !sent; i++)
++		{
++			const entityState_t *es = &cg.snap->entities[i];
++
++			if (es->eType != ET_TESLA_EF)
++			{
++				continue;
++			}
++			for (z = 0; z < gate->zappers; z++)
++			{
++				if (Distance(es->pos.trBase, gate->zapper[z]) < 16.0f || Distance(es->origin, gate->zapper[z]) < 16.0f)
++				{
++					sent = qtrue;
++					break;
++				}
++			}
++		}
++		for (z = 0; z < gate->zappers && !sent && !inSight; z++)
++		{
++			trace_t tr;
++
++			if (Distance(eye, gate->zapper[z]) > 1500.0f)
++			{
++				continue;
++			}
++			CG_Trace(&tr, eye, NULL, NULL, gate->zapper[z], ps->clientNum, MASK_SOLID);
++			inSight = (qboolean)( tr.fraction >= 1.0f || Distance(tr.endpos, gate->zapper[z]) < 32.0f );
++		}
++		if (!sent && !inSight)
++		{
++			continue;
++		}
++		gate->live = sent;
++		if (gate->seenAt && was != gate->live)
++		{
++			vec3_t mid, to;
++			int    meters;
++
++			vec3_t      markAt;
++			const char  *marked = NULL;
++			qboolean    leverMarked;
++
++			/* Off, with O at its lever: the marker let go, so that O
++			   finds the way on again, through it now. */
++			leverMarked = (qboolean)( !gate->live && CG_AccessibilityMarkerInfo(markAt, &marked) && marked
++			                          && !Q_stricmp(marked, "the switch that turns off the electric barrier") );
++			if (leverMarked)
++			{
++				CG_AccessibilityMarkerForget();
++			}
++			ETA_GateMiddle(gate, mid);
++			VectorSubtract(mid, ps->origin, to);
++			to[2]  = 0.0f;
++			meters = (int)(VectorLength(to) * ETA_QU_TO_METERS + 0.5f);
++			CG_AccessibilityRouteDoorsChanged();
++			gate->ledAt = 0;
++			if (meters <= 40)
++			{
++				ETA_HudNarrator_HoldPassive(cg.time);
++				ETA_Speech_Say(gate->live ? va("Electric barrier switched on, %d %s, %s", meters < 1 ? 1 : meters,
++				                               meters == 1 ? "meter" : "meters",
++				                               ETA_HudNarrator_RelativeDirection(CG_AccessibilityLeftOfView(mid)))
++				               : va("Electric barrier switched off, %d %s, %s. Safe to cross%s", meters < 1 ? 1 : meters,
++				                    meters == 1 ? "meter" : "meters",
++				                    ETA_HudNarrator_RelativeDirection(CG_AccessibilityLeftOfView(mid)),
++				                    leverMarked ? ". O again for the way on" : ""));
++				gate->saidAt = cg.time;
++			}
++		}
++		gate->seenAt = cg.time;
++	}
++}
++
++/**
++ * @brief Whether a walk from one point to another goes through a live
++ * electric gate - for the way, which keeps out of them. A walk out of
++ * one the player is already in is let through.
++ */
++qboolean CG_AccessibilityGateCrosses(const float from[3], const float to[3])
++{
++	int g;
++
++	for (g = 0; g < eta_gateCount; g++)
++	{
++		vec3_t mins, maxs;
++
++		if (!eta_gates[g].live || g == eta_gateIgnore || !ETA_GateBox(&eta_gates[g], mins, maxs))
++		{
++			continue;
++		}
++		mins[0] -= 20.0f;
++		mins[1] -= 20.0f;
++		maxs[0] += 20.0f;
++		maxs[1] += 20.0f;
++		if (MAX(from[2], to[2]) < mins[2] - 64.0f || MIN(from[2], to[2]) > maxs[2] + 16.0f)
++		{
++			continue;
++		}
++		if (from[0] > mins[0] && from[0] < maxs[0] && from[1] > mins[1] && from[1] < maxs[1])
++		{
++			continue;
++		}
++		if (ETA_GateSegHits(from, to, mins, maxs))
++		{
++			return qtrue;
++		}
++	}
++	return qfalse;
++}
++
++/**
++ * @brief No way to a place: a live electric gate is what is in the way,
++ * and its lever can be got to. The gate whose lever is nearest is taken
++ * as off, and the way looked for again; the first that alone makes the
++ * way is the one. Its lever's stand and the lever itself.
++ */
++qboolean CG_AccessibilityGateLever(const vec3_t goal, vec3_t stand, vec3_t aim, int *metersToGate, qboolean *waiting)
++{
++	int tried = 0, g;
++
++	ETA_WorldRead();
++	*waiting = qfalse;
++	/* Sent to a lever a moment ago, and there now: the lever pulled, the
++	   gate goes off a few seconds later, by the level's script - not led
++	   to the lever again, where F would switch it back on. */
++	for (g = 0; g < eta_gateCount; g++)
++	{
++		vec3_t s, a;
++
++		if (eta_gates[g].live && eta_gates[g].ledAt && cg.time >= eta_gates[g].ledAt
++		    && cg.time - eta_gates[g].ledAt < 45000 && ETA_GateLeverAt(&eta_gates[g], s, a)
++		    && Distance(s, cg.predictedPlayerState.origin) < 160.0f)
++		{
++			VectorCopy(s, stand);
++			VectorCopy(a, aim);
++			*waiting = qtrue;
++			return qtrue;
++		}
++	}
++	while (tried < 3)
++	{
++		int    best = -1;
++		float  bestFar = 2400.0f;
++		vec3_t bestStand, bestAim;
++		static int skip[ETA_MAX_GATES];
++
++		if (!tried)
++		{
++			memset(skip, 0, sizeof(skip));
++		}
++		for (g = 0; g < eta_gateCount; g++)
++		{
++			vec3_t s, a;
++			float  far;
++
++			if (!eta_gates[g].live || skip[g] || !ETA_GateLeverAt(&eta_gates[g], s, a))
++			{
++				continue;
++			}
++			far = Distance(s, cg.predictedPlayerState.origin);
++			if (far < bestFar)
++			{
++				best    = g;
++				bestFar = far;
++				VectorCopy(s, bestStand);
++				VectorCopy(a, bestAim);
++			}
++		}
++		if (best < 0)
++		{
++			return qfalse;
++		}
++		skip[best] = 1;
++		tried++;
++		if (CG_AccessibilityRouteReaches(bestStand) == 0)
++		{
++			continue;
++		}
++		eta_gateIgnore = best;
++		if (CG_AccessibilityRouteReaches(goal) != 0)
++		{
++			vec3_t mid, to;
++
++			eta_gateIgnore = -1;
++			eta_gates[best].ledAt = cg.time;
++			VectorCopy(bestStand, stand);
++			VectorCopy(bestAim, aim);
++			ETA_GateMiddle(&eta_gates[best], mid);
++			VectorSubtract(mid, cg.predictedPlayerState.origin, to);
++			to[2] = 0.0f;
++			if (metersToGate)
++			{
++				*metersToGate = (int)(VectorLength(to) * ETA_QU_TO_METERS + 0.5f);
++			}
++			return qtrue;
++		}
++		eta_gateIgnore = -1;
++	}
++	return qfalse;
++}
++
++/**
++ * @brief The electric gates, each frame: their state, a warning as a
++ * live one comes near, and the player stopped short of walking into
++ * one - never let through while it is live, however often W is pressed.
++ */
++void CG_AccessibilityGatesFrame(void)
++{
++	const playerState_t *ps = &cg.predictedPlayerState;
++	int                 g;
++
++	ETA_WorldRead();
++	if (!eta_gateCount || ps->pm_type != PM_NORMAL || ps->stats[STAT_HEALTH] <= 0)
++	{
++		return;
++	}
++	ETA_GatesSee();
++	for (g = 0; g < eta_gateCount; g++)
++	{
++		etaGate_t *gate = &eta_gates[g];
++		vec3_t    mins, maxs, mid, ahead, vel;
++		float     away, speed;
++
++		if (!gate->live || !ETA_GateBox(gate, mins, maxs))
++		{
++			continue;
++		}
++		if (ps->origin[2] < mins[2] - 64.0f || ps->origin[2] > maxs[2] + 16.0f)
++		{
++			continue;
++		}
++		away = ETA_GateFlatDistance(ps->origin, mins, maxs);
++		ETA_GateMiddle(gate, mid);
++
++		/* Near: said once as it comes within six metres, and again only
++		   after the player has gone off and come back, or half a minute. */
++		if (away < 240.0f && ( !gate->warnedAt || cg.time < gate->warnedAt || cg.time - gate->warnedAt > 30000 ))
++		{
++			int meters = (int)(away * ETA_QU_TO_METERS + 0.5f);
++
++			gate->warnedAt = cg.time;
++			ETA_HudNarrator_HoldPassive(cg.time);
++			ETA_Speech_Say(va("Electric barrier, live, %d %s, %s. It kills%s", meters < 1 ? 1 : meters,
++			                  meters == 1 ? "meter" : "meters",
++			                  ETA_HudNarrator_RelativeDirection(CG_AccessibilityLeftOfView(mid)),
++			                  ETA_GateLeverWords(gate)));
++		}
++		else if (away > 480.0f && gate->warnedAt && cg.time - gate->warnedAt > 5000)
++		{
++			gate->warnedAt = 0;
++		}
++
++		/* Walking into it: stopped. */
++		VectorCopy(ps->velocity, vel);
++		vel[2] = 0.0f;
++		speed  = VectorNormalize(vel);
++		if (speed < 10.0f)
++		{
++			continue;
++		}
++		mins[0] -= 24.0f;
++		mins[1] -= 24.0f;
++		maxs[0] += 24.0f;
++		maxs[1] += 24.0f;
++		if (ps->origin[0] > mins[0] && ps->origin[0] < maxs[0] && ps->origin[1] > mins[1] && ps->origin[1] < maxs[1])
++		{
++			continue;   /* already in it: the way out is let be */
++		}
++		VectorMA(ps->origin, speed * 0.3f + 24.0f, vel, ahead);
++		if (!ETA_GateSegHits(ps->origin, ahead, mins, maxs))
++		{
++			continue;
++		}
++		trap_SendConsoleCommand("-forward\n-back\n-moveleft\n-moveright\n-sprint\n");
++		if (!gate->stoppedAt || cg.time < gate->stoppedAt || cg.time - gate->stoppedAt > 3000)
++		{
++			ETA_HudNarrator_HoldPassive(cg.time);
++			ETA_Speech_Say(va("Stopped: electric barrier, live, it kills%s", ETA_GateLeverWords(gate)));
++			gate->warnedAt = cg.time;
++		}
++		gate->stoppedAt = cg.time;
++	}
++}
++
+ #endif
+ 
+ /* The map read now, for a test command typed before the first frame. */
+diff --git a/SP/code/cgame/cg_local.h b/SP/code/cgame/cg_local.h
+index 3ccfc092..9aab01b7 100644
+--- a/SP/code/cgame/cg_local.h
++++ b/SP/code/cgame/cg_local.h
+@@ -2545,6 +2545,9 @@ int CG_AccessibilityDoorAheadModel( vec3_t doorAt );
+ qboolean CG_AccessibilityDoorOpener( int model, const vec3_t doorAt, vec3_t out );
+ qboolean CG_AccessibilityWayOutSwitch( const vec3_t wayOut, vec3_t out, vec3_t aim );
+ qboolean CG_AccessibilityHatchSwitch( vec3_t out, vec3_t aim );
++qboolean CG_AccessibilityGateCrosses( const float from[3], const float to[3] );
++qboolean CG_AccessibilityGateLever( const vec3_t goal, vec3_t stand, vec3_t aim, int *metersToGate, qboolean *waiting );
++void CG_AccessibilityGatesFrame( void );
+ void CG_AccessibilityHatchSwitchNoWay( const vec3_t at );
+ int CG_AccessibilityRouteReaches( const vec3_t goal );
+ qboolean CG_AccessibilityLockedDoorOnWay( const vec3_t goal, vec3_t doorAt, int *doorModel );
