@@ -146,13 +146,14 @@ menuDef {
 	ETA_KEY(116, "Weapon and ammo", "accessibilityAmmo")
 	ETA_KEY(132, "The way you face", "accessibilityFacing")
 	ETA_KEY(148, "The objectives", "accessibilityReadScreen")
-	ETA_KEY(164, "Turn to the next objective", "accessibilityMarkerObjective")
-	ETA_KEY(180, "Next thing to pick up", "accessibilityUseNext")
-	ETA_KEY(196, "Previous thing to pick up", "accessibilityUsePrev")
-	ETA_KEY(212, "Say the last thing again", "accessibilityRepeat")
-	ETA_KEY(228, "Stop speech", "accessibilityStopSpeech")
-	ETA_BOTS(244)
-	ETA_BUTTON(266, "BACK", close eta_accessibility_mp)
+	ETA_KEY(164, "Lead to the next objective", "accessibilityMarkerObjective")
+	ETA_KEY(180, "Take the marker away", "accessibilityMarkerClear")
+	ETA_KEY(196, "Next thing to pick up", "accessibilityUseNext")
+	ETA_KEY(212, "Previous thing to pick up", "accessibilityUsePrev")
+	ETA_KEY(228, "Say the last thing again", "accessibilityRepeat")
+	ETA_KEY(244, "Stop speech", "accessibilityStopSpeech")
+	ETA_BOTS(260)
+	ETA_BUTTON(282, "BACK", close eta_accessibility_mp)
 }
 
 }

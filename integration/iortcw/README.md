@@ -7414,3 +7414,36 @@ Facility's way on; what a player did is the route.
   dynamite at the Sea Wall door and at the breach, both blew, and the
   Forward Bunker flag changed hands four times, each step followed by the
   map's bot script.
+
+## 0421 - Multiplayer: the marker leads to the objective
+
+Backslash in a match turned the player to the objective chosen, once,
+in a straight line - into the wall between, on most maps. It now also
+puts the marker on it, as the campaign's marker: its ping leads round
+the walls, up the stairs and ladders, and the way is said as it comes -
+"Stairs up, ahead right, 6 meters", "50 meters to marker", "Marker is
+9 meters above you", "Getting closer".
+
+- **The campaign's way-finder, the same file.** The multiplayer cgame
+  builds SP/code/cgame/cg_accessibility_route.c itself, through
+  MP/code/cgame/cg_accessibility_route_mp.c, so a fix to the way in
+  one game is a fix in the other.
+- **What it asks of the level, answered for a match**
+  (MP/code/cgame/cg_accessibility_nav.c): the map's ladders, read
+  from its file as the campaign reads them; its doors - a door with no
+  name opens as a player walks up, one a script or a switch opens is a
+  wall to the way until it stands open; and the marker's three pings,
+  ahead, to the side and behind, written once to the home folder as the
+  aim tones are, since the mode carries no sound into a pure game. The
+  campaign's own knowledge of its levels - traps, lifts, secret jumps,
+  its scripts - a match has none of.
+- **Backspace takes the marker away**, as in the campaign; on the
+  Accessibility page as "Take the marker away", and Backslash is now
+  "Lead to the next objective".
+
+Checked on Beach Invasion: as Axis from the bunker, Backslash, the Sea
+Wall door, 37 meters; walked, "9 meters to marker", "Marker is 2
+meters below you", "Stairs down, right". As Allies from the beach, a
+way of 98 steps up the dunes to the Sea Wall door, and from the far
+spawn one of 233; walked, "50 meters to marker", "Getting closer";
+Backspace, "Marker removed". 3 ladders read, 2 joining two floors.

@@ -1,0 +1,1250 @@
+diff --git a/MP/Makefile b/MP/Makefile
+index ac39ba4f..24136c5a 100644
+--- a/MP/Makefile
++++ b/MP/Makefile
+@@ -2615,6 +2615,8 @@ Q3CGOBJ_ = \
+   $(B)/$(BASEGAME)/cgame/cg_view.o \
+   $(B)/$(BASEGAME)/cgame/cg_weapons.o \
+   $(B)/$(BASEGAME)/cgame/cg_accessibility.o \
++  $(B)/$(BASEGAME)/cgame/cg_accessibility_route_mp.o \
++  $(B)/$(BASEGAME)/cgame/cg_accessibility_nav.o \
+   $(B)/$(BASEGAME)/ui/ui_shared.o \
+   \
+   $(B)/$(BASEGAME)/qcommon/q_math.o \
+diff --git a/MP/code/cgame/cg_accessibility.c b/MP/code/cgame/cg_accessibility.c
+index de87da53..8c066c13 100644
+--- a/MP/code/cgame/cg_accessibility.c
++++ b/MP/code/cgame/cg_accessibility.c
+@@ -16,6 +16,7 @@
+ 
+ #include "core/accessibility_runtime.h"
+ #include "speech/speech_manager.h"
++#include "cg_accessibility_nav.h"
+ 
+ static struct {
+ 	qboolean read;          /* a first frame seen: what follows is a change */
+@@ -259,6 +260,7 @@ static void CG_AccessibilityAddPlace( etaPlace_t *list, int *count, int max, con
+ void CG_AccessibilityPlacesReset( void ) {
+ 	etaPlaceCount = etaLocationCount = 0;
+ 	etaPlaceAt = -1;
++	CG_AccessibilityNavReset();
+ }
+ 
+ /* Called for each of the map's entities as the level loads. */
+@@ -271,6 +273,7 @@ void CG_AccessibilitySpawnVars( void ) {
+ 	}
+ 	CG_SpawnVector( "origin", "0 0 0", origin );
+ 	CG_SpawnString( "model", "", &model );
++	CG_AccessibilityNavSpawnVars( classname, model );
+ 
+ 	if ( !Q_stricmp( classname, "trigger_objective_info" ) && CG_SpawnString( "track", "", &text ) ) {
+ 		CG_AccessibilityAddPlace( etaPlaces, &etaPlaceCount, ETA_MAX_PLACES, text, origin,
+@@ -368,6 +371,11 @@ static void CG_AccessibilityTurnFrame( void ) {
+ 	CG_AccessibilityTurnHold( diff > 0 ? -1 : 1 );
+ }
+ 
++/* The way-finder's turn toward a point (cg_accessibility_nav.c). */
++void CG_AccessibilityTurnToPoint( const vec3_t point ) {
++	CG_AccessibilityTurnTo( point );
++}
++
+ /* Where a point is from the player: "north-east, 40 meters, 3 meters up". */
+ static const char *CG_AccessibilityWhere( const vec3_t point ) {
+ 	static char text[128];
+@@ -389,7 +397,9 @@ static const char *CG_AccessibilityWhere( const vec3_t point ) {
+ 	return text;
+ }
+ 
+-/* Backslash: the next objective place, said and turned to. */
++/* Backslash: the next objective place, said and turned to, and the
++   marker put on it: its sound then leads there round the walls, and the
++   turns on the way are said, as the campaign's marker leads. */
+ static void CG_AccessibilityObjectiveNext_f( void ) {
+ 	vec3_t at;
+ 
+@@ -402,6 +412,7 @@ static void CG_AccessibilityObjectiveNext_f( void ) {
+ 	CG_AccessibilitySay( va( "%d of %d, %s, %s", etaPlaceAt + 1, etaPlaceCount, etaPlaces[etaPlaceAt].name,
+ 							 CG_AccessibilityWhere( at ) ) );
+ 	CG_AccessibilityTurnTo( at );
++	CG_AccessibilityMarkerSet( at, etaPlaces[etaPlaceAt].name );
+ }
+ 
+ /* What lies about to pick up: dropped packs, ammo, weapons. */
+@@ -787,6 +798,10 @@ void CG_AccessibilityFrame( void ) {
+ 	}
+ 	CG_AccessibilityHudFrame( &cg.snap->ps );
+ 	CG_AccessibilityTurnFrame();
++	if ( cg.snap->ps.stats[STAT_HEALTH] > 0 && !( cg.snap->ps.pm_flags & PMF_LIMBO )
++		 && cg.snap->ps.persistant[PERS_TEAM] != TEAM_SPECTATOR ) {
++		CG_AccessibilityNavFrame();
++	}
+ 	CG_AccessibilityAimFrame();
+ }
+ 
+@@ -804,6 +819,9 @@ void CG_AccessibilityInit( void ) {
+ 	trap_AddCommand( "accessibilityUseNext" );
+ 	trap_AddCommand( "accessibilityUsePrev" );
+ 	CG_AccessibilityAimInit();
++	trap_AddCommand( "accessibilityMarkerClear" );
++	trap_AddCommand( "accessibilityNavSweep" );
++	CG_AccessibilityNavInit();
+ }
+ 
+ void CG_AccessibilityShutdown( void ) {
+@@ -830,6 +848,10 @@ qboolean CG_AccessibilityCommand( const char *cmd ) {
+ 		CG_AccessibilityObjectives_f();
+ 	} else if ( !Q_stricmp( cmd, "accessibilityMarkerObjective" ) ) {
+ 		CG_AccessibilityObjectiveNext_f();
++	} else if ( !Q_stricmp( cmd, "accessibilityNavSweep" ) ) {
++		CG_AccessibilityNavSweep_f();
++	} else if ( !Q_stricmp( cmd, "accessibilityMarkerClear" ) ) {
++		CG_AccessibilityMarkerClear();
+ 	} else if ( !Q_stricmp( cmd, "accessibilityUseNext" ) ) {
+ 		CG_AccessibilityItemStep( 1 );
+ 	} else if ( !Q_stricmp( cmd, "accessibilityUsePrev" ) ) {
+diff --git a/MP/code/cgame/cg_accessibility_nav.c b/MP/code/cgame/cg_accessibility_nav.c
+new file mode 100644
+index 00000000..b1fe1afa
+--- /dev/null
++++ b/MP/code/cgame/cg_accessibility_nav.c
+@@ -0,0 +1,939 @@
++/*
++ * name:	cg_accessibility_nav.c
++ *
++ * desc:	[Accessibility]: what the campaign's way-finder
++ *			(cg_accessibility_route.c) asks of the level, answered for a
++ *			multiplayer match: the map's ladders, read from its file as the
++ *			campaign reads them; its doors, from its entities - one with no
++ *			name opens as a player walks up, one a script or a switch opens
++ *			stays shut to the way; and the marker's sound, a ping written
++ *			once to the home folder as the aim tones are, since the mode
++ *			carries no sound of its own into a pure game. What the campaign
++ *			knows of its own levels - traps, lifts, secret jumps, the
++ *			soldiers' areas, its scripts - a match does not have: none.
++ *
++ *			Only built with FEATURE_ACCESSIBILITY.
++ */
++
++#include "cg_local.h"
++
++#ifdef FEATURE_ACCESSIBILITY
++
++#include "cg_accessibility_nav.h"
++#include "map/bsp_ladders.h"
++#include "navigation/navigation_system.h"
++
++vmCvar_t eta_markerCues;
++
++/* ---- the map's doors ---------------------------------------------- */
++
++#define ETA_NAV_DOORS 256
++
++static struct {
++	int      model;
++	qboolean opens;     /* walked up to, it opens: no name for a script or switch to open it by */
++} eta_navDoors[ETA_NAV_DOORS];
++static int eta_navDoorCount;
++
++static int ETA_NavDoorIndex(int model)
++{
++	int i;
++
++	for (i = 0; i < eta_navDoorCount; i++)
++	{
++		if (eta_navDoors[i].model == model)
++		{
++			return i;
++		}
++	}
++	return -1;
++}
++
++void CG_AccessibilityNavReset(void)
++{
++	eta_navDoorCount = 0;
++}
++
++/* Called for each of the map's entities as the level loads. */
++void CG_AccessibilityNavSpawnVars(const char *classname, const char *model)
++{
++	char *targetname;
++
++	if (!classname || !model || model[0] != '*' || eta_navDoorCount >= ETA_NAV_DOORS
++	    || (Q_stricmp(classname, "func_door") && Q_stricmp(classname, "func_door_rotating")))
++	{
++		return;
++	}
++	CG_SpawnString("targetname", "", &targetname);
++	eta_navDoors[eta_navDoorCount].model = atoi(model + 1);
++	eta_navDoors[eta_navDoorCount].opens = (qboolean)!targetname[0];
++	eta_navDoorCount++;
++}
++
++/* Where a door's entity is now, and whether it stands open. */
++static const centity_t *ETA_NavDoorEntity(int model)
++{
++	int i;
++
++	for (i = 0; cg.snap && i < cg.snap->numEntities; i++)
++	{
++		const entityState_t *es = &cg.snap->entities[i];
++
++		if (es->eType == ET_MOVER && es->modelindex == model)
++		{
++			return &cg_entities[es->number];
++		}
++	}
++	return NULL;
++}
++
++static qboolean ETA_NavDoorOpenNow(int model)
++{
++	const centity_t *cent = ETA_NavDoorEntity(model);
++
++	/* Moved off where it stands shut, or turned: open, or opening. */
++	return (qboolean)( cent && ( cent->currentState.pos.trType != TR_STATIONARY
++	                             || cent->currentState.apos.trType != TR_STATIONARY
++	                             || VectorLength(cent->lerpOrigin) > 1.0f
++	                             || VectorLength(cent->lerpAngles) > 1.0f ) );
++}
++
++qboolean CG_AccessibilityDoorModel(int modelindex, qboolean *opens)
++{
++	int i = ETA_NavDoorIndex(modelindex);
++
++	if (i < 0)
++	{
++		return qfalse;
++	}
++	*opens = (qboolean)( eta_navDoors[i].opens || ETA_NavDoorOpenNow(modelindex) );
++	return qtrue;
++}
++
++qboolean CG_AccessibilityDoorBox(int model, vec3_t mins, vec3_t maxs, qboolean *opens)
++{
++	if (!CG_AccessibilityDoorModel(model, opens) || model <= 0 || model >= MAX_MODELS || !cgs.inlineDrawModel[model])
++	{
++		return qfalse;
++	}
++	trap_R_ModelBounds(cgs.inlineDrawModel[model], mins, maxs);
++	return qtrue;
++}
++
++/* The doors the way cannot pass: a script's or a switch's, shut. */
++qboolean CG_AccessibilityLockedDoor(int index, int *model, vec3_t origin)
++{
++	int i, n = 0;
++
++	for (i = 0; i < eta_navDoorCount; i++)
++	{
++		if (eta_navDoors[i].opens)
++		{
++			continue;
++		}
++		if (n++ == index)
++		{
++			*model = eta_navDoors[i].model;
++			VectorCopy(cgs.inlineModelMidpoints[*model], origin);
++			return qtrue;
++		}
++	}
++	return qfalse;
++}
++
++qboolean CG_AccessibilityDoorOpenUnseen(int model)
++{
++	return ETA_NavDoorOpenNow(model);
++}
++
++char CG_AccessibilityDoorLive(int model)
++{
++	return ETA_NavDoorOpenNow(model) ? 'O' : 0;
++}
++
++int CG_AccessibilityDoorPartner(int model)
++{
++	return 0;
++}
++
++qboolean CG_AccessibilityDoorHalfOpens(int model)
++{
++	return qfalse;
++}
++
++qboolean CG_AccessibilityDoorUnlocksBeside(int model, const vec3_t from)
++{
++	return qfalse;
++}
++
++/* ---- the map's ladders, as the campaign reads them ------------------ */
++
++#define CG_DPrintf CG_Printf
++
++/* Whether a trace ended on a ladder - the same test the game's own
++   movement makes, SURF_LADDER on a wall-like face. */
++static qboolean ETA_LadderHit(const trace_t *tr)
++{
++	return (qboolean)( tr->fraction < 1.0f && !tr->startsolid && !tr->allsolid
++	                   && ( tr->surfaceFlags & SURF_LADDER ) && Q_fabs(tr->plane.normal[2]) < 0.7f );
++}
++
++/*
++ * The ladders, from the map file. In the campaign a
++ * tester at the top of the Oasis tunnels knew there was a ladder down
++ * and nothing about where. The map file lists every brush, and which
++ * of them are ladders, so it is read once as the map loads
++ * (bsp_ladders.c) and the boxes are kept for the sound below and the
++ * command map survey.
++ *
++ * The file is the one the engine has just loaded the collision map
++ * from, read through the same file system - the pak the server named,
++ * so a pure server sees exactly what the game is using.
++ */
++#define ETA_MAP_LADDERS 128
++
++static ETA_BspLadder eta_mapLadders[ETA_MAP_LADDERS];
++/* Each ladder's foot and top, where it joins two floors: for X. */
++static vec3_t        eta_ladderFoot[ETA_MAP_LADDERS], eta_ladderTop[ETA_MAP_LADDERS];
++static qboolean      eta_ladderJoins[ETA_MAP_LADDERS];
++static int           eta_mapLadderCount;
++
++typedef struct
++{
++	fileHandle_t handle;
++	int          left;
++} etaMapFile_t;
++
++static int ETA_MapFileRead(void *context, void *buffer, int length)
++{
++	etaMapFile_t *file = (etaMapFile_t *)context;
++
++	if (length > file->left)
++	{
++		length = file->left;
++	}
++	if (length <= 0 || !file->handle)
++	{
++		return 0;
++	}
++
++	trap_FS_Read(buffer, length, file->handle);
++	file->left -= length;
++	return length;
++}
++
++static int ETA_MapFileRestart(void *context)
++{
++	etaMapFile_t *file = (etaMapFile_t *)context;
++
++	if (file->handle)
++	{
++		trap_FS_FCloseFile(file->handle);
++		file->handle = 0;
++	}
++
++	file->left = trap_FS_FOpenFile(cgs.mapname, &file->handle, FS_READ);
++	return file->left > 0 && file->handle;
++}
++
++/**
++ * @brief A floor a player could stand on, looking down from a point.
++ *
++ * The body is the route probe's (cg_commandmap.c), so the height found
++ * is the one the way is searched at: the player's origin, standing.
++ */
++static qboolean ETA_LadderFloor(vec3_t point, float drop)
++{
++	static const vec3_t mins = { -12.0f, -12.0f, -24.0f };
++	static const vec3_t maxs = { 12.0f, 12.0f, 24.0f };
++	trace_t trace;
++	vec3_t  end;
++
++	VectorCopy(point, end);
++	end[2] -= drop;
++	trap_CM_BoxTrace(&trace, point, end, mins, maxs, 0, MASK_PLAYERSOLID);
++
++	if (trace.startsolid || trace.allsolid || trace.fraction >= 1.0f || trace.plane.normal[2] < 0.7f)
++	{
++		return qfalse;
++	}
++
++	VectorCopy(trace.endpos, point);
++	return qtrue;
++}
++
++/**
++ * @brief Whether the game climbs a ladder from this face: something in
++ *        front of the painted face - a clip brush over it - stops the
++ *        player before it, and the ladder is climbed from the other side.
++ *        The middle station's ladder down to the power room has a clip
++ *        over its back: its foot was put behind it, out of the shaft, and
++ *        the tester at the open hatch could not get down it.
++ */
++static qboolean ETA_LadderFaceClimbed(const ETA_BspLadder *ladder, const vec3_t centre, float half, const vec3_t face)
++{
++	trace_t trace;
++	vec3_t  from, to;
++	float   z;
++
++	for (z = 0.25f; z < 1.0f; z += 0.25f)
++	{
++		VectorMA(centre, half + 40.0f, face, from);
++		from[2] = ladder->mins[2] + (ladder->maxs[2] - ladder->mins[2]) * z;
++		VectorMA(centre, -half, face, to);
++		to[2] = from[2];
++		trap_CM_BoxTrace(&trace, from, to, NULL, NULL, 0, MASK_PLAYERSOLID);
++		if (!trace.startsolid && trace.fraction < 1.0f && (trace.surfaceFlags & SURF_LADDER)
++		    && DotProduct(trace.plane.normal, face) > 0.7f)
++		{
++			return qtrue;
++		}
++	}
++	return qfalse;
++}
++
++/**
++ * @brief Whether a body climbing on this face can rise to the ladder's
++ *        top: room overhead all the way up. The train yard's store room
++ *        has a ladder painted on both faces, through the edge of the floor
++ *        above; on its north face that floor is overhead, and the tester
++ *        was set to climb there - "Climbing up, 7 meters", then "Could
++ *        not get onto the ladder", again and again. It is climbed from
++ *        its south face, through the doorway.
++ */
++static qboolean ETA_LadderFaceRoom(const ETA_BspLadder *ladder, const vec3_t centre, float half, const vec3_t face)
++{
++	vec3_t  from, to, mins = { -15.0f, -15.0f, -24.0f }, maxs = { 15.0f, 15.0f, 40.0f };
++	trace_t trace;
++
++	VectorMA(centre, half + 20.0f, face, from);
++	from[2] = ladder->mins[2] + 32.0f;
++	VectorCopy(from, to);
++	to[2] = ladder->maxs[2] - 24.0f;
++	if (to[2] <= from[2])
++	{
++		return qtrue;
++	}
++	trap_CM_BoxTrace(&trace, from, to, mins, maxs, 0, MASK_PLAYERSOLID);
++	if (trace.startsolid || trace.allsolid)
++	{
++		return qtrue;   /* not this test's to say */
++	}
++	return (qboolean)( trace.endpos[2] >= to[2] - 16.0f );
++}
++
++/* Whether the top found is reached from the ladder's head, with no wall
++   between: the ladder up from the last tram station has a wall over its
++   head, and the floor found past it was another room's, behind a door
++   only the soldiers open. The player at its top steps off onto the
++   ledge on its own side. */
++static qboolean ETA_LadderTopReached(const vec3_t centre, const vec3_t top)
++{
++	trace_t trace;
++	vec3_t  from, to;
++
++	/* From just off the ladder on that side, at standing height. */
++	vec3_t dir;
++	float  far;
++
++	VectorSubtract(top, centre, dir);
++	dir[2] = 0.0f;
++	far    = VectorNormalize(dir);
++	if (far < 1.0f)
++	{
++		return qtrue;
++	}
++	VectorMA(centre, MIN(far, 12.0f), dir, from);
++	from[2] = top[2] + 16.0f;
++	VectorSet(to, top[0], top[1], top[2] + 16.0f);
++	trap_CM_BoxTrace(&trace, from, to, NULL, NULL, 0, MASK_PLAYERSOLID);
++	if (trace.startsolid)
++	{
++		from[2] = top[2] + 32.0f;
++		to[2]   = top[2] + 32.0f;
++		trap_CM_BoxTrace(&trace, from, to, NULL, NULL, 0, MASK_PLAYERSOLID);
++	}
++	return (qboolean)( !trace.startsolid && trace.fraction >= 1.0f );
++}
++
++/* A ladder's end moved, if it must, to where the way's own body fits:
++   on along the way off the ladder, or to one side. */
++static void ETA_LadderEndClear(vec3_t at, const vec3_t out)
++{
++	/* The player's own width, which the way's room test takes. */
++	static const vec3_t mins = { -18.0f, -18.0f, -24.0f + 18.0f };
++	static const vec3_t maxs = { 18.0f, 18.0f, 24.0f };
++	vec3_t  side, tried;
++	trace_t trace;
++	float   far;
++	int     k;
++
++	trap_CM_BoxTrace(&trace, at, at, mins, maxs, 0, MASK_PLAYERSOLID);
++	if (!trace.startsolid)
++	{
++		return;
++	}
++	VectorSet(side, -out[1], out[0], 0.0f);
++	for (far = 4.0f; far <= 24.0f; far += 4.0f)
++	{
++		for (k = 0; k < 3; k++)
++		{
++			const float *dir = k == 0 ? out : side;
++			float        sign = k == 2 ? -1.0f : 1.0f;
++
++			VectorMA(at, far * sign, dir, tried);
++			trap_CM_BoxTrace(&trace, tried, tried, mins, maxs, 0, MASK_PLAYERSOLID);
++			if (!trace.startsolid)
++			{
++				VectorCopy(tried, at);
++				return;
++			}
++		}
++	}
++}
++
++/* Whether a point lies on a door lying flat - a hatch - as the map has
++   it, shut. */
++static qboolean ETA_LadderTopOnHatch(const vec3_t at)
++{
++	int model;
++
++	for (model = 1; model < MAX_MODELS; model++)
++	{
++		vec3_t   mins, maxs;
++		qboolean opens;
++
++		if (CG_AccessibilityDoorBox(model, mins, maxs, &opens) && maxs[2] - mins[2] <= 48.0f
++		    && maxs[0] - mins[0] >= 48.0f && maxs[1] - mins[1] >= 48.0f
++		    && at[0] > mins[0] && at[0] < maxs[0] && at[1] > mins[1] && at[1] < maxs[1]
++		    && fabsf(at[2] - ( mins[2] + maxs[2] ) * 0.5f) < 64.0f)
++		{
++			return qtrue;
++		}
++	}
++	return qfalse;
++}
++
++/**
++ * @brief Each ladder's foot and top, handed to the way-finder as links.
++ *
++ * The way to somewhere on a floor above can go up a ladder only if the
++ * search knows where the ladder starts and where it lets the player off.
++ * The foot is in front of the climbing face, on the floor near the
++ * ladder's bottom. The top is over the ladder's head, on the floor the
++ * ladder reaches - usually beyond the wall it stands against, sometimes
++ * on its own side, at a hatch. A ladder painted on every face does not
++ * say which face is climbed, so both are tried. A ladder whose foot or
++ * top has no floor - one that ends in mid air - joins nothing.
++ */
++/* How far down a ladder goes as the level stands now: its own bottom, or
++   the bottom of a ladder a script has moved in under it. The factory's
++   ladder up to the north yard is a fixed one from mid-height to the top
++   and a piece below that its lever lowers once the paratroopers are in;
++   the fixed one alone ended in mid air and joined nothing, so no way
++   went up there, and O led the tester round the floor below, round and
++   round. Felt down the face from the bottom, as a hand would. */
++
++static float ETA_LadderBottomNow(const ETA_BspLadder *ladder)
++{
++	const playerState_t *ps = &cg.predictedPlayerState;
++	int                 axis = Q_fabs(ladder->normal[0]) > 0.5f ? 0 : 1;
++	float               bottom = ladder->mins[2], z;
++	vec3_t              centre;
++	int                 side;
++
++	VectorAdd(ladder->mins, ladder->maxs, centre);
++	VectorScale(centre, 0.5f, centre);
++	for (z = ladder->mins[2] - 8.0f; z >= ladder->mins[2] - 512.0f; z -= 8.0f)
++	{
++		qboolean hit = qfalse;
++
++		for (side = 0; side < 2 && !hit; side++)
++		{
++			vec3_t  from, to;
++			trace_t tr;
++
++			VectorCopy(centre, from);
++			from[axis] += ( side ? -1.0f : 1.0f ) * ( ( ladder->maxs[axis] - ladder->mins[axis] ) * 0.5f + 16.0f );
++			from[2]     = z;
++			VectorCopy(centre, to);
++			to[2] = z;
++			CG_Trace(&tr, from, NULL, NULL, to, ps->clientNum, MASK_PLAYERSOLID & ~CONTENTS_BODY);
++			hit = ETA_LadderHit(&tr);
++		}
++		if (!hit)
++		{
++			break;
++		}
++		bottom = z;
++	}
++	return bottom;
++}
++
++static float eta_ladderBottomKept[ETA_MAP_LADDERS];
++
++static void ETA_LadderLinks(void)
++{
++	int i, linked = 0;
++
++	ETA_PathFinder_ClearLinks();
++	memset(eta_ladderJoins, 0, sizeof(eta_ladderJoins));
++
++	for (i = 0; i < eta_mapLadderCount; i++)
++	{
++		ETA_BspLadder        moved  = eta_mapLadders[i];
++		const ETA_BspLadder *ladder = &moved;
++
++		eta_ladderBottomKept[i] = ETA_LadderBottomNow(&eta_mapLadders[i]);
++		moved.mins[2]           = eta_ladderBottomKept[i];
++		int                 axis    = Q_fabs(ladder->normal[0]) > 0.5f ? 0 : 1;
++		float               half    = (ladder->maxs[axis] - ladder->mins[axis]) * 0.5f;
++		vec3_t              centre;
++		int                 side, sides = ladder->oneFace ? 1 : 2;
++		qboolean            climbed[2] = { qfalse, qfalse }, any = qfalse;
++
++		VectorAdd(ladder->mins, ladder->maxs, centre);
++		VectorScale(centre, 0.5f, centre);
++
++		for (side = 0; side < sides; side++)
++		{
++			vec3_t face;
++
++			VectorScale(ladder->normal, side ? -1.0f : 1.0f, face);
++			climbed[side] = ETA_LadderFaceClimbed(ladder, centre, half, face);
++			any           = (qboolean)( any || climbed[side] );
++		}
++
++		/* Of two faces, one with no room to climb is not the one: the
++		   floor above overhangs it. */
++		if (sides == 2)
++		{
++			qboolean room[2];
++
++			for (side = 0; side < 2; side++)
++			{
++				vec3_t face;
++
++				VectorScale(ladder->normal, side ? -1.0f : 1.0f, face);
++				room[side] = ETA_LadderFaceRoom(ladder, centre, half, face);
++			}
++			if (room[0] != room[1])
++			{
++				climbed[0] = room[0];
++				climbed[1] = room[1];
++				any        = qtrue;
++			}
++		}
++
++		/* The faces the game climbs, and only when it climbs none of
++		   them - a ladder this test misses - any face. */
++		for (side = 0; side < sides; side++)
++		{
++			float  sign = side ? -1.0f : 1.0f;
++			vec3_t face, foot, top;
++			int    exit;
++			float  reach;
++			qboolean found = qfalse;
++
++			if (any && !climbed[side])
++			{
++				continue;
++			}
++			VectorScale(ladder->normal, sign, face);
++
++			/* A body's width and a little out from the face: 16 units
++			   put the way's square against the ladder, where no step
++			   could be taken off it - the way down the middle station's
++			   ladder onto the platform went nowhere from its foot. */
++			VectorMA(centre, half + 28.0f, face, foot);
++			foot[2] = ladder->mins[2] + 24.0f + 8.0f;
++
++			/* A foot in deep water: swum to, at the top of the water. The
++			   Secret Weapons Facility's U-boat pen is left by a ladder up
++			   out of its water; with no floor at its foot it joined
++			   nothing, and a player in the water had no way out. */
++			if (!ETA_LadderFloor(foot, 56.0f))
++			{
++				trace_t water;
++				vec3_t  above;
++
++				if (!( CG_PointContents(foot, -1) & CONTENTS_WATER ))
++				{
++					continue;
++				}
++				VectorSet(above, foot[0], foot[1], ladder->maxs[2] + 24.0f);
++				trap_CM_BoxTrace(&water, above, foot, NULL, NULL, 0, CONTENTS_WATER);
++				if (water.startsolid || water.fraction >= 1.0f)
++				{
++					continue;
++				}
++				foot[2] = MIN(foot[2], water.endpos[2] - 24.0f);
++			}
++
++			/* Over the head, then on the same side. */
++			for (exit = 0; exit < 2 && !found; exit++)
++			{
++				for (reach = 24.0f; reach <= 56.0f && !found; reach += 16.0f)
++				{
++					VectorMA(centre, (exit ? 1.0f : -1.0f) * (half + reach), face, top);
++					top[2] = ladder->maxs[2] + 24.0f + 8.0f;
++
++					found = (qboolean)(ETA_LadderFloor(top, 48.0f)
++					                   && top[2] >= ladder->maxs[2] - 8.0f
++					                   && top[2] - foot[2] >= 48.0f
++					                   && ETA_LadderTopReached(centre, top));
++				}
++			}
++
++			/* Then nearer the ladder: a ledge no wider than the ladder's
++			   own top - the one the ladder up from the last tram station
++			   comes out on, its far side walled. */
++			for (exit = 0; exit < 2 && !found; exit++)
++			{
++				for (reach = 4.0f; reach <= 16.0f && !found; reach += 6.0f)
++				{
++					VectorMA(centre, (exit ? 1.0f : -1.0f) * (half + reach), face, top);
++					top[2] = ladder->maxs[2] + 24.0f + 8.0f;
++
++					found = (qboolean)(ETA_LadderFloor(top, 48.0f)
++					                   && top[2] >= ladder->maxs[2] - 8.0f
++					                   && top[2] - foot[2] >= 48.0f
++					                   && ETA_LadderTopReached(centre, top));
++				}
++			}
++
++			/* Over the head, but on a hatch over the ladder: open, it
++			   stands up there as a wall - the middle station's, over the
++			   ladder down to the power room, walled the way in off, and
++			   the climb walked into it. Then across the hatchway on the
++			   ladder's own side, where the player steps off the edge
++			   facing the ladder and the game catches it. */
++			if (found && ETA_LadderTopOnHatch(top))
++			{
++				vec3_t across;
++				qboolean other = qfalse;
++
++				for (reach = 24.0f; reach <= 160.0f && !other; reach += 16.0f)
++				{
++					VectorMA(centre, half + reach, face, across);
++					across[2] = ladder->maxs[2] + 24.0f + 8.0f;
++
++					other = (qboolean)(ETA_LadderFloor(across, 48.0f)
++					                   && across[2] >= ladder->maxs[2] - 8.0f
++					                   && across[2] - foot[2] >= 48.0f && !ETA_LadderTopOnHatch(across));
++				}
++				if (other)
++				{
++					/* A body's width further out, off the hatchway's edge. */
++					VectorMA(across, 16.0f, face, top);
++					top[2] = across[2];
++					if (!ETA_LadderFloor(top, 48.0f))
++					{
++						VectorCopy(across, top);
++					}
++				}
++			}
++
++			if (found)
++			{
++				vec3_t out;
++
++				/* Clear of the walls by them, as the way's squares are:
++				   the top of the ladder up from the last tram station sat
++				   two units into the wall beside it, and the way never set
++				   off from there - up it to the balcony, and on. */
++				VectorSubtract(top, centre, out);
++				out[2] = 0.0f;
++				VectorNormalize(out);
++				ETA_LadderEndClear(top, out);
++				VectorSubtract(foot, centre, out);
++				out[2] = 0.0f;
++				VectorNormalize(out);
++				ETA_LadderEndClear(foot, out);
++
++				ETA_PathFinder_AddLink(foot, top, ETA_PATH_LADDER_UP);
++				ETA_PathFinder_AddLink(top, foot, ETA_PATH_LADDER_DOWN);
++				VectorCopy(foot, eta_ladderFoot[i]);
++				VectorCopy(top, eta_ladderTop[i]);
++				eta_ladderJoins[i] = qtrue;
++				linked++;
++				break;
++			}
++		}
++	}
++
++	CG_DPrintf("accessibility: %d of %d ladder(s) join two floors for the way-finder\n",
++	           linked, eta_mapLadderCount);
++}
++
++/* A script moving a ladder: the links again once it has. Looked at every
++   few seconds - a handful of traces a ladder. */
++static void ETA_LadderLinksFrame(void)
++{
++	static int nextAt;
++	int        i;
++
++	if (cg.time < nextAt && nextAt - cg.time <= 3000)
++	{
++		return;
++	}
++	nextAt = cg.time + 3000;
++	for (i = 0; i < eta_mapLadderCount; i++)
++	{
++		if (fabsf(ETA_LadderBottomNow(&eta_mapLadders[i]) - eta_ladderBottomKept[i]) >= 8.0f)
++		{
++			ETA_LadderLinks();
++			return;
++		}
++	}
++}
++
++void CG_AccessibilityLoadLadders(void)
++{
++	etaMapFile_t file;
++
++	eta_mapLadderCount = 0;
++	file.handle        = 0;
++
++	if (ETA_MapFileRestart(&file))
++	{
++		eta_mapLadderCount = ETA_BspLadders_Find(ETA_MapFileRead, ETA_MapFileRestart, &file,
++		                                         eta_mapLadders, ETA_MAP_LADDERS);
++	}
++
++	if (file.handle)
++	{
++		trap_FS_FCloseFile(file.handle);
++	}
++
++	CG_DPrintf("accessibility: %d ladder(s) in %s\n", eta_mapLadderCount, cgs.mapname);
++
++	ETA_LadderLinks();
++}
++
++/* A ladder's foot and top, where it joins two floors; qfalse for one
++   that ends in mid air. */
++qboolean CG_AccessibilityLadderEnds(int index, vec3_t foot, vec3_t top)
++{
++	if (index < 0 || index >= eta_mapLadderCount || !eta_ladderJoins[index])
++	{
++		return qfalse;
++	}
++	VectorCopy(eta_ladderFoot[index], foot);
++	VectorCopy(eta_ladderTop[index], top);
++	return qtrue;
++}
++
++int CG_AccessibilityLadderCount(void)
++{
++	return eta_mapLadderCount;
++}
++
++qboolean CG_AccessibilityMapLadder(int index, vec3_t mins, vec3_t maxs)
++{
++	if (index < 0 || index >= eta_mapLadderCount)
++	{
++		return qfalse;
++	}
++	VectorCopy(eta_mapLadders[index].mins, mins);
++	VectorCopy(eta_mapLadders[index].maxs, maxs);
++	return qtrue;
++}
++
++/* ---- the marker's sound ------------------------------------------- */
++
++/* One loop cycle of a ping with the overtones that let it be placed,
++   as release/make-cue-sounds.py makes the campaign's: a pulse of
++   `duration` seconds every `cycle`, raised-cosine ends, `count` of them
++   in a loop `length` seconds long. Written once to the home folder. */
++static void ETA_NavTone(const char *path, float hz, float duration, float cycle, int count, float length)
++{
++	static short    data[22050 * 2];
++	static float    wave[22050 * 2];
++	static const float harm[4][2] = { { 1, 1.0f }, { 2, 0.5f }, { 3, 0.28f }, { 4, 0.15f } };
++	fileHandle_t    f;
++	unsigned char   head[44];
++	int             rate = 22050, total = (int)( rate * length ), n = (int)( rate * duration );
++	int             i, c, k, bytes;
++	float           peak = 0.0001f;
++
++	if (trap_FS_FOpenFile(path, &f, FS_READ) > 0)
++	{
++		trap_FS_FCloseFile(f);
++		return;
++	}
++	if (total > (int)ARRAY_LEN(data))
++	{
++		total = ARRAY_LEN(data);
++	}
++	memset(wave, 0, sizeof(wave));
++	for (c = 0; c < count; c++)
++	{
++		int start = (int)( rate * cycle * c ), a = (int)( n * 0.08f ), r = (int)( n * 0.85f );
++
++		for (i = 0; i < n && start + i < total; i++)
++		{
++			float env = 1.0f, v = 0.0f, ph = 2.0f * (float)M_PI * hz * i / rate;
++
++			if (a && i < a)
++			{
++				env = 0.5f - 0.5f * cos(M_PI * i / a);
++			}
++			else if (r && i > n - r)
++			{
++				env = 0.5f + 0.5f * cos(M_PI * ( i - ( n - r ) ) / r);
++			}
++			for (k = 0; k < 4; k++)
++			{
++				v += harm[k][1] * sin(harm[k][0] * ph);
++			}
++			wave[start + i] = v * env;
++		}
++	}
++	for (i = 0; i < total; i++)
++	{
++		peak = MAX(peak, fabs(wave[i]));
++	}
++	for (i = 0; i < total; i++)
++	{
++		data[i] = (short)( wave[i] / peak * 0.7f * 32767.0f );
++	}
++	bytes = total * 2;
++	memcpy(head, "RIFF", 4);
++	head[4] = ( 36 + bytes ) & 255; head[5] = ( ( 36 + bytes ) >> 8 ) & 255;
++	head[6] = ( ( 36 + bytes ) >> 16 ) & 255; head[7] = ( ( 36 + bytes ) >> 24 ) & 255;
++	memcpy(head + 8, "WAVEfmt ", 8);
++	head[16] = 16; head[17] = head[18] = head[19] = 0;
++	head[20] = 1; head[21] = 0;
++	head[22] = 1; head[23] = 0;
++	head[24] = rate & 255; head[25] = ( rate >> 8 ) & 255; head[26] = head[27] = 0;
++	head[28] = ( rate * 2 ) & 255; head[29] = ( ( rate * 2 ) >> 8 ) & 255; head[30] = ( ( rate * 2 ) >> 16 ) & 255; head[31] = 0;
++	head[32] = 2; head[33] = 0;
++	head[34] = 16; head[35] = 0;
++	memcpy(head + 36, "data", 4);
++	head[40] = bytes & 255; head[41] = ( bytes >> 8 ) & 255; head[42] = ( bytes >> 16 ) & 255; head[43] = ( bytes >> 24 ) & 255;
++	if (trap_FS_FOpenFile(path, &f, FS_WRITE) < 0 || !f)
++	{
++		return;
++	}
++	trap_FS_Write(head, sizeof(head), f);
++	trap_FS_Write(data, bytes, f);
++	trap_FS_FCloseFile(f);
++}
++
++static sfxHandle_t eta_navLoops[ETA_LOOP_COUNT];
++
++sfxHandle_t CG_AccessibilityLoopSound(eta_loopSoundType_t which)
++{
++	return (int)which >= 0 && which < ETA_LOOP_COUNT ? eta_navLoops[which] : 0;
++}
++
++int CG_AccessibilityLoopVolume(eta_loopSoundType_t which)
++{
++	return 255;
++}
++
++/* RTCW keeps one looping sound to an entity, by its number; the marker
++   belongs to none, so it takes a number of its own just under the
++   world's, where a match's entities never reach. */
++#define ETA_LOOP_SLOT_TOP   ( ENTITYNUM_WORLD - 1 )
++#define ETA_LOOP_SLOTS      8
++
++void CG_AccessibilityLoopAt(const vec3_t origin, sfxHandle_t sfx, int volume, float range)
++{
++	static int frame = -1, used;
++
++	if (frame != cg.clientFrame)
++	{
++		frame = cg.clientFrame;
++		used  = 0;
++	}
++	if (!sfx || volume <= 0 || used >= ETA_LOOP_SLOTS)
++	{
++		return;
++	}
++	trap_S_AddLoopingSound(ETA_LOOP_SLOT_TOP - used, origin, vec3_origin, (int)range, sfx, volume > 255 ? 255 : volume);
++	used++;
++}
++
++/* ---- the player ---------------------------------------------------- */
++
++float CG_AccessibilityLeftOfView(const vec3_t point)
++{
++	const playerState_t *ps = &cg.predictedPlayerState;
++	vec3_t              delta;
++
++	VectorSubtract(point, ps->origin, delta);
++	return AngleNormalize180(vectoyaw(delta) - ps->viewangles[YAW]);
++}
++
++void CG_AccessibilityFacePoint(const vec3_t point)
++{
++	CG_AccessibilityTurnToPoint(point);
++}
++
++void CG_AccessibilityAimPoint(const vec3_t point)
++{
++	CG_AccessibilityTurnToPoint(point);
++}
++
++qboolean CG_AccessibilityClimbing(void)
++{
++	return qfalse;
++}
++
++void CG_AccessibilitySteerBack(void)
++{
++}
++
++/* ---- what the campaign knows of its own levels: a match has none ---- */
++
++void CG_AccessibilityAasWayArrived(void) { }
++int CG_AccessibilityAreaOf(const vec3_t at) { return 0; }
++qboolean CG_AccessibilityAreaSweepPoint(int index, vec3_t out, int *area) { return qfalse; }
++void CG_AccessibilityAreasDump(void) { }
++qboolean CG_AccessibilityBoardingInside(const vec3_t point, vec3_t inside) { return qfalse; }
++void CG_AccessibilityChoose(const vec3_t point, const char *name) { }
++int CG_AccessibilityDynamiteCount(void) { return 0; }
++qboolean CG_AccessibilityInTrapReach(const vec3_t origin) { return qfalse; }
++qboolean CG_AccessibilityInTunnel(const vec3_t at) { return qfalse; }
++const char *CG_AccessibilityItemRestsOn(const vec3_t at) { return NULL; }
++qboolean CG_AccessibilityItemStand(const vec3_t at, vec3_t out) { return qfalse; }
++qboolean CG_AccessibilityLiftShaft(const vec3_t mins, const vec3_t maxs) { return qfalse; }
++qboolean CG_AccessibilityModelScriptMover(int model) { return qfalse; }
++int CG_AccessibilityObjectiveBreakModel(const vec3_t point) { return 0; }
++qboolean CG_AccessibilityObjectiveSwitchAt(const vec3_t point) { return qfalse; }
++qboolean CG_AccessibilityPlateBox(int index, vec3_t mins, vec3_t maxs) { return qfalse; }
++qboolean CG_AccessibilityScriptMoverFloor(int i, int *model, vec3_t origin) { return qfalse; }
++qboolean CG_AccessibilitySecretJumpActive(void) { return qfalse; }
++qboolean CG_AccessibilityStepLedPassed(void) { return qfalse; }
++const char *CG_AccessibilityTrapUnder(const vec3_t point) { return NULL; }
++int CG_AccessibilityUseTargets(etaAimTarget_t *list, int max) { return 0; }
++qboolean CG_AccessibilityWayPlaceNamed(const char *name) { return qfalse; }
++void CG_AccessibilityWorldReadNow(void) { }
++
++/* ---- set up, and each frame ---------------------------------------- */
++
++void CG_AccessibilityNavInit(void)
++{
++	trap_Cvar_Register(&eta_markerCues, "eta_markerCues", "1", CVAR_ARCHIVE);
++	/* The campaign's ping: a high one ahead, a fourth lower to the side,
++	   an octave lower and twice behind - "turn round". */
++	ETA_NavTone("sound/accessibility/mp_marker_beacon.wav", 587.0f, 0.160f, 1.00f, 1, 1.00f);
++	ETA_NavTone("sound/accessibility/mp_marker_side.wav", 440.0f, 0.160f, 1.00f, 1, 1.00f);
++	ETA_NavTone("sound/accessibility/mp_marker_behind.wav", 294.0f, 0.120f, 0.24f, 2, 1.00f);
++	eta_navLoops[ETA_LOOP_MARKER]        = trap_S_RegisterSound("sound/accessibility/mp_marker_beacon.wav");
++	eta_navLoops[ETA_LOOP_MARKER_SIDE]   = trap_S_RegisterSound("sound/accessibility/mp_marker_side.wav");
++	eta_navLoops[ETA_LOOP_MARKER_BEHIND] = trap_S_RegisterSound("sound/accessibility/mp_marker_behind.wav");
++	CG_AccessibilityLoadLadders();
++	CG_AccessibilityMarkerReset();
++}
++
++void CG_AccessibilityNavFrame(void)
++{
++	ETA_LadderLinksFrame();
++	CG_AccessibilityMarkerFrame();
++	CG_AccessibilityMarkerApproach();
++}
++
++#endif
+diff --git a/MP/code/cgame/cg_accessibility_nav.h b/MP/code/cgame/cg_accessibility_nav.h
+new file mode 100644
+index 00000000..1965ac4a
+--- /dev/null
++++ b/MP/code/cgame/cg_accessibility_nav.h
+@@ -0,0 +1,129 @@
++/*
++ * [Accessibility]: getting around in a match - the marker and the way
++ * there round the walls, from the campaign's cg_accessibility_route.c,
++ * with the multiplayer game's own answers to what it asks of the level
++ * (cg_accessibility_nav.c): its ladders, its doors, the marker's sound.
++ *
++ * Only built with FEATURE_ACCESSIBILITY.
++ */
++#ifndef CG_ACCESSIBILITY_NAV_H
++#define CG_ACCESSIBILITY_NAV_H
++
++/* Metres from the game's units: id Tech 3's inch to the unit. */
++#define ETA_QU_TO_METERS 0.0254f
++
++typedef struct {
++	int			entityNum;
++	vec3_t		point;
++	float		meters;
++	char		name[64];
++	qboolean	ladder;
++	qboolean	locked;
++	qboolean	stairs;
++	vec3_t		along;
++	qboolean	enemy;
++	qboolean	ride;
++} etaAimTarget_t;
++
++typedef enum {
++	ETA_LOOP_MARKER = 0,
++	ETA_LOOP_MARKER_SIDE,		// the marker, off to one side
++	ETA_LOOP_MARKER_BEHIND,		// the marker, behind
++	ETA_LOOP_COUNT
++} eta_loopSoundType_t;
++
++extern vmCvar_t eta_markerCues;
++
++void CG_AccessibilityNavInit( void );
++void CG_AccessibilityNavFrame( void );
++void CG_AccessibilityNavSpawnVars( const char *classname, const char *model );
++void CG_AccessibilityNavReset( void );
++void CG_AccessibilityLoadLadders( void );
++void CG_AccessibilityTurnToPoint( const vec3_t point );
++
++char CG_AccessibilityDoorLive( int model );
++const char *CG_AccessibilityItemRestsOn( const vec3_t at );
++const char *CG_AccessibilityObjectiveDoneRun( void );
++const char *CG_AccessibilityTrapUnder( const vec3_t point );
++float CG_AccessibilityLeftOfView( const vec3_t point );
++int CG_AccessibilityAreaOf( const vec3_t at );
++int CG_AccessibilityDoorPartner( int model );
++int CG_AccessibilityDynamiteCount( void );
++int CG_AccessibilityLadderCount( void );
++int CG_AccessibilityLockedDoorsOnWay( const vec3_t goal, vec3_t doorAts[], int doorModels[], int max );
++int CG_AccessibilityLoopVolume( eta_loopSoundType_t which );
++int CG_AccessibilityMarkerSaidMeters( qboolean *alongWay );
++int CG_AccessibilityObjectiveBreakModel(const vec3_t point);
++int CG_AccessibilityRouteReaches( const vec3_t goal );
++int CG_AccessibilityRouteStep( const float from[3], float to[3] );
++int CG_AccessibilityUseTargets( etaAimTarget_t *list, int max );
++qboolean CG_AccessibilityAreaSweepPoint( int index, vec3_t out, int *area );
++qboolean CG_AccessibilityBoardingInside(const vec3_t point, vec3_t inside);
++qboolean CG_AccessibilityBreakableOnWay( const vec3_t goal, vec3_t breakAt );
++qboolean CG_AccessibilityClimbing( void );
++qboolean CG_AccessibilityDoorBox( int model, vec3_t mins, vec3_t maxs, qboolean *opens );
++qboolean CG_AccessibilityDoorHalfOpens( int model );
++qboolean CG_AccessibilityDoorModel( int modelindex, qboolean *opens );
++qboolean CG_AccessibilityDoorOpenUnseen( int model );
++qboolean CG_AccessibilityDoorUnlocksBeside( int model, const vec3_t from );
++qboolean CG_AccessibilityInTrapReach( const vec3_t origin );
++qboolean CG_AccessibilityInTunnel( const vec3_t at );
++qboolean CG_AccessibilityItemStand( const vec3_t at, vec3_t out );
++qboolean CG_AccessibilityLadderEnds( int index, vec3_t foot, vec3_t top );
++qboolean CG_AccessibilityLadderReached( vec3_t foot );
++qboolean CG_AccessibilityLiftShaft(const vec3_t mins, const vec3_t maxs);
++qboolean CG_AccessibilityLockedDoor( int index, int *model, vec3_t origin );
++qboolean CG_AccessibilityLockedDoorOnWay( const vec3_t goal, vec3_t doorAt, int *doorModel );
++qboolean CG_AccessibilityMapLadder( int index, vec3_t mins, vec3_t maxs );
++qboolean CG_AccessibilityMarkerActive( void );
++qboolean CG_AccessibilityMarkerCrouchNow( void );
++qboolean CG_AccessibilityMarkerInfo( vec3_t origin, const char **name );
++qboolean CG_AccessibilityMarkerJumpAhead( vec3_t landing, qboolean *up, vec3_t edge );
++qboolean CG_AccessibilityMarkerJumpInfo( vec3_t edge, vec3_t landing );
++qboolean CG_AccessibilityMarkerJumpNow( void );
++qboolean CG_AccessibilityMarkerJumpSmall( void );
++qboolean CG_AccessibilityMarkerLadderFrom( vec3_t from, qboolean *up );
++qboolean CG_AccessibilityMarkerLadderNext( void );
++qboolean CG_AccessibilityMarkerLegAhead( char *out, size_t size );
++qboolean CG_AccessibilityMarkerPartial( void );
++qboolean CG_AccessibilityMarkerPastTurn( vec3_t out );
++qboolean CG_AccessibilityMarkerSteerPoint( vec3_t out );
++qboolean CG_AccessibilityMarkerTurn( float *distance, int *side );
++qboolean CG_AccessibilityMarkerTurnLeg( char *out, size_t size );
++qboolean CG_AccessibilityMarkerUnreachable( void );
++qboolean CG_AccessibilityMarkerWayAhead( vec3_t out );
++qboolean CG_AccessibilityMarkerWayKnown( void );
++qboolean CG_AccessibilityModelScriptMover(int model);
++qboolean CG_AccessibilityObjectiveSwitchAt( const vec3_t point );
++qboolean CG_AccessibilityOnSmallFooting( void );
++qboolean CG_AccessibilityPlateBox( int index, vec3_t mins, vec3_t maxs );
++qboolean CG_AccessibilityRouteSearching( void );
++qboolean CG_AccessibilityScriptMoverFloor( int i, int *model, vec3_t origin );
++qboolean CG_AccessibilitySecretJumpActive( void );
++qboolean CG_AccessibilityStepLedPassed( void );
++qboolean CG_AccessibilityWayPlaceNamed(const char *name);
++sfxHandle_t CG_AccessibilityLoopSound( eta_loopSoundType_t which );
++void CG_AccessibilityAasWayArrived( void );
++void CG_AccessibilityAimPoint(const vec3_t point);
++void CG_AccessibilityAreasDump( void );
++void CG_AccessibilityBreakFrame( void );
++void CG_AccessibilityChoose( const vec3_t point, const char *name );
++void CG_AccessibilityFacePoint(const vec3_t point);
++void CG_AccessibilityLoopAt( const vec3_t origin, sfxHandle_t sfx, int volume, float range );
++void CG_AccessibilityMarkerApproach( void );
++void CG_AccessibilityMarkerBlocked( const vec3_t at, float radius );
++void CG_AccessibilityMarkerClear( void );
++void CG_AccessibilityMarkerForget( void );
++void CG_AccessibilityMarkerFrame( void );
++void CG_AccessibilityMarkerIntoArea( int area );
++void CG_AccessibilityMarkerReplan( void );
++void CG_AccessibilityMarkerReset( void );
++void CG_AccessibilityMarkerSet( const vec3_t origin, const char *name );
++void CG_AccessibilityMarkerWalkOnto( qboolean walkOnto );
++void CG_AccessibilityMarkerWhere( void );
++void CG_AccessibilityNavSweep_f( void );
++void CG_AccessibilityRouteDoorsChanged( void );
++void CG_AccessibilitySteerBack(void);
++void CG_AccessibilityWorldReadNow( void );
++
++#endif
+diff --git a/MP/code/cgame/cg_accessibility_route_mp.c b/MP/code/cgame/cg_accessibility_route_mp.c
+new file mode 100644
+index 00000000..8c2d9db3
+--- /dev/null
++++ b/MP/code/cgame/cg_accessibility_route_mp.c
+@@ -0,0 +1,19 @@
++/*
++ * name:	cg_accessibility_route_mp.c
++ *
++ * desc:	[Accessibility]: the campaign's marker and way-finder
++ *			(SP/code/cgame/cg_accessibility_route.c), built into the
++ *			multiplayer cgame as it is - one file for both games, so what is
++ *			mended in one is mended in the other. What it asks of the level
++ *			the multiplayer game answers in cg_accessibility_nav.c.
++ *
++ *			Only built with FEATURE_ACCESSIBILITY.
++ */
++
++#include "cg_local.h"
++
++#ifdef FEATURE_ACCESSIBILITY
++#include "cg_accessibility_nav.h"
++#define ETA_ROUTE_MP
++#include "../../../SP/code/cgame/cg_accessibility_route.c"
++#endif
+diff --git a/MP/code/ui/ui_main.c b/MP/code/ui/ui_main.c
+index 52282f94..7e159659 100644
+--- a/MP/code/ui/ui_main.c
++++ b/MP/code/ui/ui_main.c
+@@ -8455,6 +8455,8 @@ void UI_AccessibilityInstallBinds( void ) {
+ 		{ ']',  "accessibilityUseNext",    3, "weapprev" },
+ 		{ '[',  "accessibilityUsePrev",    3, "weapprev" },
+ 		{ '[',  "accessibilityUsePrev",    3, "weapnext" },
++		/* The marker taken away: Backspace, as in the campaign mode. */
++		{ K_BACKSPACE, "accessibilityMarkerClear", 4 },
+ 	};
+ 	vmCvar_t installed;
+ 	int i, newest = 0;
+diff --git a/MP/code/ui/ui_shared.c b/MP/code/ui/ui_shared.c
+index 479024ea..ebb92c57 100644
+--- a/MP/code/ui/ui_shared.c
++++ b/MP/code/ui/ui_shared.c
+@@ -4849,6 +4849,7 @@ static bind_t g_bindings[] =
+ 	{"accessibilityAmmo",            'i',            -1, -1, -1},
+ 	{"accessibilityFacing",          'n',            -1, -1, -1},
+ 	{"accessibilityMarkerObjective", '\\',           -1, -1, -1},
++	{"accessibilityMarkerClear",     K_BACKSPACE,    -1, -1, -1},
+ 	{"accessibilityUseNext",         ']',            -1, -1, -1},
+ 	{"accessibilityUsePrev",         '[',            -1, -1, -1},
+ 	{"accessibilityRepeat",          K_F6,           -1, -1, -1},
+diff --git a/SP/code/cgame/cg_accessibility_route.c b/SP/code/cgame/cg_accessibility_route.c
+index f14830b4..bd18953a 100644
+--- a/SP/code/cgame/cg_accessibility_route.c
++++ b/SP/code/cgame/cg_accessibility_route.c
+@@ -13,7 +13,11 @@
+ 
+ #ifdef FEATURE_ACCESSIBILITY
+ 
++/* Multiplayer builds this same file, by way of its own
++   cg_accessibility_route_mp.c, with its own cg_local.h already in. */
++#ifndef ETA_ROUTE_MP
+ #include "cg_local.h"
++#endif
+ #include "../client/keycodes.h"
+ 
+ #include "hud/hud_narrator.h"
