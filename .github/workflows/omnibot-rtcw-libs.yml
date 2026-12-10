@@ -1,0 +1,116 @@
+name: Omni-bot for RTCW multiplayer
+
+# The bots of RTCW's multiplayer: Omni-bot's library, built for Windows
+# and the Mac from its source (github.com/jswigart/omni-bot, GPL), with
+# its RTCW waypoints and scripts. The game finds them in its omni-bot
+# folder. Built once per Omni-bot commit and kept in the cache; the test
+# build takes them from here.
+on:
+  workflow_dispatch:
+  workflow_call:
+  push:
+    branches:
+      - claude/omnibot-libs
+
+env:
+  OMNIBOT_REPO: https://github.com/jswigart/omni-bot
+  # 0.93, "waypoint property class": the one the game's interface is built for.
+  OMNIBOT_COMMIT: b3f10f334de625765100bbfeacc5eac95c098607
+
+jobs:
+  windows:
+    name: Bot library for Windows
+    runs-on: windows-latest
+    steps:
+      - name: Fetch Omni-bot
+        shell: bash
+        run: |
+          git init -q ob && cd ob
+          git remote add origin "$OMNIBOT_REPO"
+          git fetch -q --depth 1 origin "$OMNIBOT_COMMIT"
+          git checkout -q FETCH_HEAD
+      - uses: actions/cache@v4
+        id: cache
+        with:
+          path: out
+          key: omnibot-rtcw-win64-${{ env.OMNIBOT_COMMIT }}-1
+      - name: Boost, static
+        if: steps.cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          "$VCPKG_INSTALLATION_ROOT/vcpkg" install --triplet x64-windows-static \
+            boost-system boost-filesystem boost-regex boost-date-time
+      - name: Build omnibot_rtcw_x64.dll
+        if: steps.cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          cmake -S ob/0.83/Omnibot -B build -G "Visual Studio 17 2022" -A x64 \
+            -DOMNIBOT_ET=OFF -DOMNIBOT_RTCW=ON \
+            -DCMAKE_TOOLCHAIN_FILE="$VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" \
+            -DVCPKG_TARGET_TRIPLET=x64-windows-static
+          cmake --build build --config Release --target omnibot-rtcw -- -m
+          mkdir -p out
+          find build -iname 'omnibot_rtcw*.dll' -exec cp {} out/ \;
+          ls -la out
+          test -s out/omnibot_rtcw_x64.dll
+      - uses: actions/upload-artifact@v4
+        with:
+          name: omnibot-rtcw-windows
+          path: out
+          if-no-files-found: error
+
+  mac:
+    name: Bot library for the Mac
+    runs-on: macos-15
+    steps:
+      - name: Fetch Omni-bot
+        run: |
+          git init -q ob && cd ob
+          git remote add origin "$OMNIBOT_REPO"
+          git fetch -q --depth 1 origin "$OMNIBOT_COMMIT"
+          git checkout -q FETCH_HEAD
+      - uses: actions/cache@v4
+        id: cache
+        with:
+          path: out
+          key: omnibot-rtcw-mac-${{ env.OMNIBOT_COMMIT }}-1
+      - name: Build omnibot_rtcw_mac.so
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          brew install boost
+          cmake -S ob/0.83/Omnibot -B build -DCMAKE_BUILD_TYPE=Release -DOMNIBOT_ET=OFF -DOMNIBOT_RTCW=ON
+          cmake --build build --target omnibot-rtcw -j"$(sysctl -n hw.ncpu)"
+          mkdir -p out
+          find build -name 'omnibot_rtcw*' -type f -exec cp {} out/ \;
+          ls -la out
+          otool -L out/omnibot_rtcw_mac.so
+      - uses: actions/upload-artifact@v4
+        with:
+          name: omnibot-rtcw-mac
+          path: out
+          if-no-files-found: error
+
+  data:
+    name: Waypoints and scripts
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fetch Omni-bot
+        run: |
+          git init -q ob && cd ob
+          git remote add origin "$OMNIBOT_REPO"
+          git fetch -q --depth 1 origin "$OMNIBOT_COMMIT"
+          git checkout -q FETCH_HEAD
+      - name: The omni-bot folder, without the libraries
+        run: |
+          mkdir -p omni-bot/rtcw
+          cp -r ob/0.83/Installer/Files/rtcw/nav ob/0.83/Installer/Files/rtcw/scripts omni-bot/rtcw/
+          git -C ob fetch -q --depth 1 origin master
+          git -C ob checkout -q FETCH_HEAD -- Installer/Files/global_scripts Omnibot/License.txt
+          cp -r ob/Installer/Files/global_scripts omni-bot/
+          cp ob/Omnibot/License.txt omni-bot/License.txt
+          du -sh omni-bot; ls omni-bot omni-bot/rtcw
+      - uses: actions/upload-artifact@v4
+        with:
+          name: omnibot-rtcw-data
+          path: omni-bot
+          if-no-files-found: error
