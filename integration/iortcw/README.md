@@ -7394,3 +7394,23 @@ Facility's way on; what a player did is the route.
   more of the game's events sent to them.
 - Tested on Beach with a dedicated server: 4 and 6 bots joined and stayed,
   and killed each other with the Venom, the sniper rifle and rockets.
+
+## 0420 - Multiplayer bots play the objectives
+
+- The bots now hear what happens in a match, as in Omni-bot's own RTCW
+  game, so each map's bot script sends them to its objectives: dynamite
+  planted, armed, defused; an objective destroyed or blown; flags
+  captured, reclaimed and neutralized; documents stolen and returned;
+  doors opening and closing; the map's announcements; the round's end.
+  And revives (a fallen teammate is a goal for a medic), health and ammo
+  packs handed out, drowning, and a bot changing class killing itself
+  just before it respawns.
+- The objective events (dynamited, defused, destroyed, exploded) are
+  raised as script events only for the bots: no map's script listens for
+  them, so nothing else changes.
+- An engineer finds the dynamite it dropped by the shot it fired, and arms
+  it with the pliers.
+- Tested on Beach with 10 bots: an Allied engineer planted and armed
+  dynamite at the Sea Wall door and at the breach, both blew, and the
+  Forward Bunker flag changed hands four times, each step followed by the
+  map's bot script.

@@ -1,0 +1,484 @@
+diff --git a/MP/code/game/g_active.c b/MP/code/game/g_active.c
+index 0a14d1f8..439f4d50 100644
+--- a/MP/code/game/g_active.c
++++ b/MP/code/game/g_active.c
+@@ -162,6 +162,8 @@ void P_WorldEffects( gentity_t *ent ) {
+ 						ent->damage = 15;
+ 					}
+ 
++					Bot_Event_Drowning( ent - g_entities );   // Omni-bot
++
+ 					// play a gurp sound instead of a normal pain sound
+ //					if ( ent->health <= ent->damage ) {
+ //						G_Sound( ent, G_SoundIndex( "*drown.wav" ) );
+@@ -1156,6 +1158,8 @@ void ClientThink_real( gentity_t *ent ) {
+ 		ent->client->ps.sprintTime = 20000;
+ 	}
+ 
++	// Omni-bot: a bot changing class kills itself just before it respawns
++	Bot_Util_CheckForSuicide( ent );
+ 
+ 	// check for respawning
+ 	if ( client->ps.stats[STAT_HEALTH] <= 0 ) {
+diff --git a/MP/code/game/g_combat.c b/MP/code/game/g_combat.c
+index a5194d24..3c2f8ce5 100644
+--- a/MP/code/game/g_combat.c
++++ b/MP/code/game/g_combat.c
+@@ -436,6 +436,11 @@ void player_die( gentity_t *self, gentity_t *inflictor, gentity_t *attacker, int
+ 		// send a fancy "MEDIC!" scream.  Sissies, ain' they?
+ 		if ( self->client != NULL ) {
+ 			if ( self->health > GIB_HEALTH && meansOfDeath != MOD_SUICIDE ) {
++				// Omni-bot: a medic bot can come to revive this player,
++				// unless the body lies in water.
++				if ( self->waterlevel <= 1 ) {
++					Bot_AddFallenTeammateGoals( self, self->client->sess.sessionTeam );
++				}
+ 
+ 				if ( self->client->sess.sessionTeam == TEAM_RED ) {
+ 					if ( random() > 0.5 ) {
+@@ -1125,6 +1130,18 @@ void G_Damage( gentity_t *targ, gentity_t *inflictor, gentity_t *attacker,
+ 		targ->client->lasthurt_mod = mod;
+ 	}
+ 
++	// Omni-bot: an explosive objective is about to blow - tell the bots
++	// before the damage, as the original Omni-bot game does.
++	if ( take && take > targ->health && targ->s.number >= MAX_CLIENTS && targ->health > 50 ) {
++		if ( targ->spawnflags & 16 ) {
++			if ( Q_stricmp( _GetEntityName( targ ), "" ) ) {
++				Bot_Util_SendTrigger( targ, NULL, va( "Explode_%s Exploded.", _GetEntityName( targ ) ), "exploded" );
++			} else {
++				Bot_Util_SendTrigger( targ, NULL, va( "Explode_%d Exploded", targ->s.number ), "exploded" );
++			}
++		}
++	}
++
+ 	// do the damage
+ 	if ( take ) {
+ 		targ->health = targ->health - take;
+diff --git a/MP/code/game/g_items.c b/MP/code/game/g_items.c
+index 63bf82ef..f6635100 100644
+--- a/MP/code/game/g_items.c
++++ b/MP/code/game/g_items.c
+@@ -420,6 +420,11 @@ int Pickup_Weapon( gentity_t *ent, gentity_t *other ) {
+ 			}
+ 		}
+ 
++		// Omni-bot: an ammo pack from a lieutenant
++		if ( ent->parent && ent->parent->client ) {
++			Bot_Event_RecievedAmmo( other - g_entities, ent->parent );
++		}
++
+ 		// everybody likes grenades -- abuse weapon var as grenade type and i as max # grenades class can carry
+ 		switch ( other->client->ps.stats[STAT_PLAYER_CLASS] ) {
+ 		case PC_LT: // redundant but added for completeness/flexibility
+@@ -563,6 +568,10 @@ int Pickup_Health( gentity_t *ent, gentity_t *other ) {
+ 		}
+ 	}
+ 
++	// Omni-bot: a health pack from a medic
++	if ( ent->parent && ent->parent->client ) {
++		Bot_Event_Healed( other - g_entities, ent->parent );
++	}
+ // jpw
+ 
+ 
+diff --git a/MP/code/game/g_local.h b/MP/code/game/g_local.h
+index e35755fe..b8f5f130 100644
+--- a/MP/code/game/g_local.h
++++ b/MP/code/game/g_local.h
+@@ -406,6 +406,7 @@ struct gentity_s {
+ 	// Omni-bot, at the end: the server reads only what comes first
+ 	int entstate;          // always STATE_DEFAULT here
+ 	qboolean poisoned;
++	int numPlanted;        // dynamite planted on this objective so far
+ };
+ 
+ // Ridah
+diff --git a/MP/code/game/g_main.c b/MP/code/game/g_main.c
+index c9d2facb..2e017051 100644
+--- a/MP/code/game/g_main.c
++++ b/MP/code/game/g_main.c
+@@ -2046,6 +2046,14 @@ void LogExit( const char *string ) {
+ 		trap_Cvar_Set( "g_currentRound", va( "%i", !g_currentRound.integer ) );
+ 	}
+ 	// -NERVE - SMF
++
++	// Omni-bot: the round is over; its team numbers are one above the game's
++	{
++		char cs[MAX_STRING_CHARS];
++
++		trap_GetConfigstring( CS_MULTI_MAPWINNER, cs, sizeof( cs ) );
++		Bot_Util_SendTrigger( NULL, NULL, "Round End.", va( "%i", atoi( Info_ValueForKey( cs, "winner" ) ) + 1 ) );
++	}
+ }
+ 
+ 
+diff --git a/MP/code/game/g_missile.c b/MP/code/game/g_missile.c
+index ca0a2757..4aebf019 100644
+--- a/MP/code/game/g_missile.c
++++ b/MP/code/game/g_missile.c
+@@ -583,6 +583,7 @@ void G_ExplodeMissile( gentity_t *ent ) {
+ 								G_UseTargets( hit,ent );
+ 								hit->think = G_FreeEntity;
+ 								hit->nextthink = level.time + FRAMETIME;
++								G_Script_ScriptEvent( hit, "destroyed", "" );   // Omni-bot
+ 
+ 								if ( ent->parent->client ) {
+ 									if ( ent->s.teamNum == ent->parent->client->sess.sessionTeam ) { // make sure player hasn't changed teams -- per atvi req
+diff --git a/MP/code/game/g_mover.c b/MP/code/game/g_mover.c
+index d6e39a67..51514a50 100644
+--- a/MP/code/game/g_mover.c
++++ b/MP/code/game/g_mover.c
+@@ -832,6 +832,28 @@ void SetMoverState( gentity_t *ent, moverState_t moverState, int time ) {
+ 			G_SetAASBlockingEntity( ent, qtrue );
+ 		}
+ 	}
++
++	// Omni-bot: doors and other movers, as the original Omni-bot game tells them
++	{
++		const char *what = NULL, *action = NULL;
++
++		switch ( moverState ) {
++		case MOVER_1TO2: case MOVER_1TO2ROTATE: what = "Opening"; action = "opening"; break;
++		case MOVER_2TO1: case MOVER_2TO1ROTATE: what = "Closing"; action = "closing"; break;
++		case MOVER_POS1ROTATE: what = "Closed"; action = "closed"; break;
++		case MOVER_POS2ROTATE: what = "Opened"; action = "opened"; break;
++		default: break;
++		}
++		if ( what ) {
++			const char *pName = _GetEntityName( ent );
++
++			if ( Q_stricmp( pName, "" ) ) {
++				Bot_Util_SendTrigger( ent, NULL, va( "%s_%s", pName, what ), action );
++			} else {
++				Bot_Util_SendTrigger( ent, NULL, va( "%d_%s", ent->s.number, what ), action );
++			}
++		}
++	}
+ }
+ 
+ /*
+@@ -4157,7 +4179,7 @@ void func_explosive_explode( gentity_t *self, gentity_t *inflictor, gentity_t *a
+ 	}
+ 
+ 	G_AddEvent( self, EV_EXPLODE, DirToByte( dir ) );
+-
++	G_Script_ScriptEvent( self, "exploded", "" );   // Omni-bot
+ }
+ 
+ /*
+diff --git a/MP/code/game/g_omnibot_compat.c b/MP/code/game/g_omnibot_compat.c
+index a0cee000..0bac9d87 100644
+--- a/MP/code/game/g_omnibot_compat.c
++++ b/MP/code/game/g_omnibot_compat.c
+@@ -106,4 +106,14 @@ void Bot_Event_AddWeapon( int _client, int _weaponId ) {}
+ void Bot_Event_TakeDamage( int _client, gentity_t *_ent ) {}
+ void Bot_Event_Death( int _client, gentity_t *_killer, const char *_meansofdeath ) {}
+ void Bot_Event_KilledSomeone( int _client, gentity_t *_victim, const char *_meansofdeath ) {}
++void Bot_Event_Drowning( int _client ) {}
++void Bot_Event_Revived( int _client, gentity_t *_whodoneit ) {}
++void Bot_Event_Healed( int _client, gentity_t *_whodoneit ) {}
++void Bot_Event_RecievedAmmo( int _client, gentity_t *_whodoneit ) {}
++void Bot_Event_FireWeapon( int _client, int _weaponId, gentity_t *_projectile ) {}
++void Bot_Util_SendTrigger( gentity_t *_ent, gentity_t *_activator, const char *_tagname, const char *_action ) {}
++qboolean Bot_Util_CheckForSuicide( gentity_t *ent ) { return qfalse; }
++void Bot_AddDynamiteGoal( gentity_t *_ent, int _team, const char *_tag ) {}
++void Bot_AddFallenTeammateGoals( gentity_t *_teammate, int _team ) {}
++const char *_GetEntityName( gentity_t *_ent ) { return ""; }
+ #endif
+diff --git a/MP/code/game/g_rtcwbot_interface.h b/MP/code/game/g_rtcwbot_interface.h
+index f878c693..76cd332e 100644
+--- a/MP/code/game/g_rtcwbot_interface.h
++++ b/MP/code/game/g_rtcwbot_interface.h
+@@ -78,6 +78,9 @@ void Bot_Event_VoiceMacro( int _client, gentity_t *_source, int _type, const cha
+ 
+ void Bot_Event_Sound( int _client, int _sndtype, gentity_t *_source, float *_origin, const char *_name );
+ void Bot_Event_RecievedAmmo( int _client, gentity_t *_whodoneit );
++void Bot_AddDynamiteGoal( gentity_t *_ent, int _team, const char *_tag );
++void Bot_AddFallenTeammateGoals( gentity_t *_teammate, int _team );
++const char *_GetEntityName( gentity_t *_ent );
+ 
+ // goal helpers
+ void Bot_AddDynamiteGoal( gentity_t *_ent, int _team, const char *_tag );
+diff --git a/MP/code/game/g_script.c b/MP/code/game/g_script.c
+index a89ef902..0e85e458 100644
+--- a/MP/code/game/g_script.c
++++ b/MP/code/game/g_script.c
+@@ -142,6 +142,11 @@ g_script_event_define_t gScriptEvents[] =
+ 	{"death",            0},          // RIP
+ 	{"activate",     G_Script_EventMatch_StringEqual},   // something has triggered us (always followed by an identifier)
+ 	{"stopcam",          0},
++	// Omni-bot: raised for the bots only; no map's script listens for them
++	{"dynamited",        0},
++	{"defused",          0},
++	{"destroyed",        0},
++	{"exploded",         0},
+ 
+ 	{NULL,              0}
+ };
+@@ -490,6 +495,46 @@ G_Script_ScriptEvent
+   An event has occured, for which a script may exist
+ ================
+ */
++/*
++================
++G_Script_BotTrigger
++
++  Omni-bot: the objective events of a map's script, told to the bots the
++  way the original Omni-bot game tells them - planted, defused, destroyed,
++  exploded - so their map scripts can send them to the next goal.
++================
++*/
++static const char *G_Script_BotTrack( gentity_t *ent ) {
++	const char *track = ent->parent ? ent->parent->track : ent->track;
++	return track ? track : "";
++}
++
++static void G_Script_BotTrigger( gentity_t *ent, const char *eventStr ) {
++	if ( !Q_stricmp( eventStr, "defused" ) ) {
++		Bot_Util_SendTrigger( ent, NULL, va( "Defused at %s.", G_Script_BotTrack( ent ) ), eventStr );
++	} else if ( !Q_stricmp( eventStr, "dynamited" ) ) {
++		Bot_Util_SendTrigger( ent, NULL, va( "Planted at %s.", G_Script_BotTrack( ent ) ), eventStr );
++	} else if ( !Q_stricmp( eventStr, "destroyed" ) ) {
++		Bot_Util_SendTrigger( ent, NULL, va( "%s Destroyed.", G_Script_BotTrack( ent ) ), eventStr );
++	} else if ( !Q_stricmp( eventStr, "exploded" ) ) {
++		if ( ent->spawnflags & 32 ) {
++			if ( Q_stricmp( _GetEntityName( ent ), "" ) ) {
++				Bot_Util_SendTrigger( ent, NULL, va( "Explode_%s Exploded.", _GetEntityName( ent ) ), eventStr );
++			} else {
++				Bot_Util_SendTrigger( ent, NULL, va( "Explode_%d Exploded", ent->s.number ), eventStr );
++			}
++		}
++		// dynamite goals without an objective, like the bridge on mp_tank
++		if ( ent->spawnflags == 77 || ent->spawnflags == 104 || ( ent->spawnflags == 76 && !ent->scriptName ) ) {
++			if ( Q_stricmp( _GetEntityName( ent ), "" ) ) {
++				Bot_Util_SendTrigger( ent, NULL, va( "%s Destroyed.", _GetEntityName( ent ) ), eventStr );
++			} else {
++				Bot_Util_SendTrigger( ent, NULL, va( "DynoTarget_%d Destroyed", ent->s.number ), eventStr );
++			}
++		}
++	}
++}
++
+ void G_Script_ScriptEvent( gentity_t *ent, char *eventStr, char *params ) {
+ 	int i, eventNum;
+ 
+@@ -522,6 +567,8 @@ void G_Script_ScriptEvent( gentity_t *ent, char *eventStr, char *params ) {
+ 			}
+ 		}
+ 	}
++
++	G_Script_BotTrigger( ent, eventStr );
+ }
+ 
+ /*
+diff --git a/MP/code/game/g_script_actions.c b/MP/code/game/g_script_actions.c
+index 32a166cc..a262bb3c 100644
+--- a/MP/code/game/g_script_actions.c
++++ b/MP/code/game/g_script_actions.c
+@@ -1473,6 +1473,8 @@ qboolean G_ScriptAction_Announce( gentity_t *ent, char *params ) {
+ 	}
+ 
+ 	trap_SendServerCommand( -1, va( "cp \"%s\" 2", token ) );
++	// Omni-bot: the map's announcements drive the bots' map scripts
++	Bot_Util_SendTrigger( ent, NULL, token, "announce_icon" );
+ 
+ 	return qtrue;
+ }
+diff --git a/MP/code/game/g_target.c b/MP/code/game/g_target.c
+index 0bc94421..10941ec9 100644
+--- a/MP/code/game/g_target.c
++++ b/MP/code/game/g_target.c
+@@ -964,6 +964,7 @@ void target_script_trigger_use( gentity_t *ent, gentity_t *other, gentity_t *act
+ 
+ 	// DHM - Nerve :: In multiplayer, we use the brush scripting only
+ 	if ( g_gametype.integer >= GT_WOLF && ent->scriptName ) {
++		Bot_Util_SendTrigger( ent, NULL, ent->scriptName, ent->target );   // Omni-bot
+ 		G_Script_ScriptEvent( ent, "trigger", ent->target );
+ 	}
+ 
+diff --git a/MP/code/game/g_team.c b/MP/code/game/g_team.c
+index ee29f089..7fa434ab 100644
+--- a/MP/code/game/g_team.c
++++ b/MP/code/game/g_team.c
+@@ -363,6 +363,10 @@ gentity_t *Team_ResetFlag( int team ) {
+ 		}
+ 	}
+ 
++	if ( rent ) {   // Omni-bot
++		Bot_Util_SendTrigger( rent, NULL, va( "Flag returned %s!", _GetEntityName( rent ) ), "returned" );
++	}
++
+ 	return rent;
+ }
+ 
+@@ -466,12 +470,15 @@ int Team_TouchOurFlag( gentity_t *ent, gentity_t *other, int team ) {
+ 				if ( gm ) {
+ 					G_Script_ScriptEvent( gm, "trigger", "axis_object_returned" );
+ 				}
++				Bot_Util_SendTrigger( ent, NULL, va( "Axis have returned %s!", ent->message ), "returned" );
+ 			} else {
+ 				te->s.eventParm = G_SoundIndex( "sound/multiplayer/allies/a-objective_secure.wav" );
+ 				trap_SendServerCommand( -1, va( "cp \"Allies have returned %s!\n\" 2", ent->message ) );
+ 				if ( gm ) {
+ 					G_Script_ScriptEvent( gm, "trigger", "allied_object_returned" );
+ 				}
++				// the original Omni-bot game says "Axis" here too, and the bots' scripts match it
++				Bot_Util_SendTrigger( ent, NULL, va( "Axis have returned %s!", ent->message ), "returned" );
+ 			}
+ 			// dhm
+ 		}
+@@ -599,12 +606,14 @@ int Team_TouchEnemyFlag( gentity_t *ent, gentity_t *other, int team ) {
+ 			if ( gm ) {
+ 				G_Script_ScriptEvent( gm, "trigger", "allied_object_stolen" );
+ 			}
++			Bot_Util_SendTrigger( ent, NULL, va( "Axis have stolen %s!", ent->message ), "stolen" );
+ 		} else {
+ 			te->s.eventParm = G_SoundIndex( "sound/multiplayer/allies/a-objective_taken.wav" );
+ 			trap_SendServerCommand( -1, va( "cp \"Allies have stolen %s!\n\" 2", ent->message ) );
+ 			if ( gm ) {
+ 				G_Script_ScriptEvent( gm, "trigger", "axis_object_stolen" );
+ 			}
++			Bot_Util_SendTrigger( ent, NULL, va( "Allies have stolen %s!", ent->message ), "stolen" );
+ 		}
+ 		// dhm
+ // jpw
+@@ -1409,6 +1418,7 @@ void checkpoint_spawntouch( gentity_t *self, gentity_t *other, trace_t *trace )
+ 	gentity_t   *ent = NULL;
+ 	qboolean playsound = qtrue;
+ 	qboolean firsttime = qfalse;
++	const char *flagAction = "touched";   // Omni-bot: what the touch did
+ 
+ 	if ( self->count == other->client->sess.sessionTeam ) {
+ 		return;
+@@ -1433,26 +1443,32 @@ void checkpoint_spawntouch( gentity_t *self, gentity_t *other, trace_t *trace )
+ 	if ( self->count == TEAM_RED ) {
+ 		if ( self->s.frame == WCP_ANIM_NOFLAG && !( self->spawnflags & ALLIED_ONLY ) ) {
+ 			self->s.frame = WCP_ANIM_RAISE_AXIS;
++			flagAction = "capture";
+ 		} else if ( self->s.frame == WCP_ANIM_NOFLAG ) {
+ 			self->s.frame = WCP_ANIM_NOFLAG;
+ 			playsound = qfalse;
+ 		} else if ( self->s.frame == WCP_ANIM_AMERICAN_RAISED && !( self->spawnflags & ALLIED_ONLY ) )     {
+ 			self->s.frame = WCP_ANIM_AMERICAN_TO_AXIS;
++			flagAction = "reclaims";
+ 		} else if ( self->s.frame == WCP_ANIM_AMERICAN_RAISED ) {
+ 			self->s.frame = WCP_ANIM_AMERICAN_FALLING;
++			flagAction = "neutralized";
+ 		} else {
+ 			self->s.frame = WCP_ANIM_AXIS_RAISED;
+ 		}
+ 	} else {
+ 		if ( self->s.frame == WCP_ANIM_NOFLAG && !( self->spawnflags & AXIS_ONLY ) ) {
+ 			self->s.frame = WCP_ANIM_RAISE_AMERICAN;
++			flagAction = "capture";
+ 		} else if ( self->s.frame == WCP_ANIM_NOFLAG ) {
+ 			self->s.frame = WCP_ANIM_NOFLAG;
+ 			playsound = qfalse;
+ 		} else if ( self->s.frame == WCP_ANIM_AXIS_RAISED && !( self->spawnflags & AXIS_ONLY ) )     {
+ 			self->s.frame = WCP_ANIM_AXIS_TO_AMERICAN;
++			flagAction = "reclaims";
+ 		} else if ( self->s.frame == WCP_ANIM_AXIS_RAISED ) {
+ 			self->s.frame = WCP_ANIM_AXIS_FALLING;
++			flagAction = "neutralized";
+ 		} else {
+ 			self->s.frame = WCP_ANIM_AMERICAN_RAISED;
+ 		}
+@@ -1472,8 +1488,10 @@ void checkpoint_spawntouch( gentity_t *self, gentity_t *other, trace_t *trace )
+ 	// Run script trigger
+ 	if ( self->count == TEAM_RED ) {
+ 		G_Script_ScriptEvent( self, "trigger", "axis_capture" );
++		Bot_Util_SendTrigger( self, NULL, va( "axis_%s_%s", flagAction, _GetEntityName( self ) ), flagAction );
+ 	} else {
+ 		G_Script_ScriptEvent( self, "trigger", "allied_capture" );
++		Bot_Util_SendTrigger( self, NULL, va( "allies_%s_%s", flagAction, _GetEntityName( self ) ), flagAction );
+ 	}
+ 
+ 	// Don't allow touch again until animation is finished
+diff --git a/MP/code/game/g_weapon.c b/MP/code/game/g_weapon.c
+index 8f291b30..de151745 100644
+--- a/MP/code/game/g_weapon.c
++++ b/MP/code/game/g_weapon.c
+@@ -211,6 +211,8 @@ void Weapon_Medic( gentity_t *ent ) {
+ 		ent2->think = MagicSink;
+ 		ent2->timestamp = level.time + 31200;
+ 		ent2->parent = ent; // JPW NERVE so we can score properly later
++
++		Bot_Event_FireWeapon( ent - g_entities, Bot_WeaponGameToBot( ent->s.weapon ), ent2 );
+ 	}
+ }
+ char testid1[] = "jfne"; // hash tables: don't touch
+@@ -271,6 +273,8 @@ void Weapon_MagicAmmo( gentity_t *ent ) {
+ 		ent2->think = MagicSink;
+ 		ent2->timestamp = level.time + 31200;
+ 		ent2->parent = ent;
++
++		Bot_Event_FireWeapon( ent - g_entities, Bot_WeaponGameToBot( ent->s.weapon ), ent2 );
+ 	}
+ }
+ // jpw
+@@ -326,6 +330,7 @@ void Weapon_Syringe( gentity_t *ent ) {
+ 				memcpy( weapons,traceEnt->client->ps.weapons,sizeof( int ) * ( MAX_WEAPONS / ( sizeof( int ) * 8 ) ) );
+ 
+ 				ClientSpawn( traceEnt, qtrue );
++				Bot_Event_Revived( traceEnt - g_entities, ent );
+ 
+ 				memcpy( traceEnt->client->ps.ammo,ammo,sizeof( int ) * MAX_WEAPONS );
+ 				memcpy( traceEnt->client->ps.ammoclip,ammoclip,sizeof( int ) * MAX_WEAPONS );
+@@ -570,6 +575,11 @@ void Weapon_Engineer( gentity_t *ent ) {
+ 								} else {
+ 									trap_SendServerCommand( -1, va( "cp \"%s\" 1", va( "Dynamite planted near objective #%d!", hit->count ) ) );
+ 								}
++								// Omni-bot: the other team's bots come to defuse it
++								G_Script_ScriptEvent( hit, "dynamited", "" );
++								hit->numPlanted += 1;
++								Bot_AddDynamiteGoal( traceEnt, traceEnt->s.teamNum,
++									va( "%s_%i", _GetEntityName( ( hit->parent && hit->parent->track ) ? hit->parent : hit ), hit->numPlanted ) );
+ 							}
+ 							i = num;
+ 	
+@@ -628,6 +638,8 @@ void Weapon_Engineer( gentity_t *ent ) {
+ 								continue;
+ 							}
+ 
++							G_Script_ScriptEvent( hit, "defused", "" );   // Omni-bot
++
+ 							traceEnt = G_TempEntity( ent->s.pos.trBase, EV_GLOBAL_SOUND );
+ 							traceEnt->r.svFlags |= SVF_BROADCAST;
+ 							if ( ent->client->sess.sessionTeam == TEAM_RED ) {
+@@ -1012,6 +1024,8 @@ void Weapon_Artillery( gentity_t *ent ) {
+ 		ent->client->ps.classWeaponTime = level.time;
+ 	}
+ 
++	// Omni-bot: the strike is called
++	Bot_Event_FireWeapon( ent - g_entities, Bot_WeaponGameToBot( WP_ARTY ), 0 );
+ }
+ 
+ gentity_t *LaunchItem( gitem_t *item, vec3_t origin, vec3_t velocity, int ownerNum );
+@@ -2300,6 +2314,7 @@ FireWeapon
+ */
+ void FireWeapon( gentity_t *ent ) {
+ 	float aimSpreadScale;
++	gentity_t *firedShot = NULL;   // Omni-bot: the thrown thing, told to the bots
+ 	vec3_t viewang;  // JPW NERVE
+ 
+ 	// Rafael mg42
+@@ -2443,7 +2458,7 @@ void FireWeapon( gentity_t *ent ) {
+ 		if ( ent->s.weapon == WP_DYNAMITE ) {
+ 			ent->client->ps.classWeaponTime = level.time; // JPW NERVE
+ 		}
+-		weapon_grenadelauncher_fire( ent, ent->s.weapon );
++		firedShot = weapon_grenadelauncher_fire( ent, ent->s.weapon );
+ 		break;
+ 	case WP_FLAMETHROWER:
+ 		// RF, this is done client-side only now
+@@ -2454,6 +2469,9 @@ void FireWeapon( gentity_t *ent ) {
+ 	default:
+ 		break;
+ 	}
++
++	// Omni-bot: a shot fired; an engineer's bot finds its dynamite by it, to arm it
++	Bot_Event_FireWeapon( ent - g_entities, Bot_WeaponGameToBot( ent->s.weapon ), firedShot );
+ }
+ 
+ 
