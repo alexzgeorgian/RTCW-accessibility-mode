@@ -27,7 +27,7 @@
 	}
 
 #define ETA_WINDOW itemDef { \
-		rect 0 2 443 300 \
+		rect 0 2 443 318 \
 		style WINDOW_STYLE_FILLED \
 		border 1 \
 		bordercolor .5 .5 .5 .5 \
@@ -139,21 +139,22 @@ menuDef {
 	ETA_WINDOW
 	ETA_TITLE("ACCESSIBILITY")
 	ETA_YESNO(28, "Aim by sound", "eta_aimSound")
-	ETA_GAME_VOLUME(44, "Game volume", "s_volume")
-	ETA_GAME_VOLUME(60, "Music volume", "s_musicvolume")
-	ETA_KEY(84, "Where you are and how the match stands", "accessibilityStatus")
-	ETA_KEY(100, "Health", "accessibilityHealth")
-	ETA_KEY(116, "Weapon and ammo", "accessibilityAmmo")
-	ETA_KEY(132, "The way you face", "accessibilityFacing")
-	ETA_KEY(148, "The objectives", "accessibilityReadScreen")
-	ETA_KEY(164, "Lead to the next objective", "accessibilityMarkerObjective")
-	ETA_KEY(180, "Take the marker away", "accessibilityMarkerClear")
-	ETA_KEY(196, "Next thing to pick up", "accessibilityUseNext")
-	ETA_KEY(212, "Previous thing to pick up", "accessibilityUsePrev")
-	ETA_KEY(228, "Say the last thing again", "accessibilityRepeat")
-	ETA_KEY(244, "Stop speech", "accessibilityStopSpeech")
-	ETA_BOTS(260)
-	ETA_BUTTON(282, "BACK", close eta_accessibility_mp)
+	ETA_YESNO(44, "Who is near you", "eta_awareness")
+	ETA_GAME_VOLUME(60, "Game volume", "s_volume")
+	ETA_GAME_VOLUME(76, "Music volume", "s_musicvolume")
+	ETA_KEY(100, "Where you are and how the match stands", "accessibilityStatus")
+	ETA_KEY(116, "Health", "accessibilityHealth")
+	ETA_KEY(132, "Weapon and ammo", "accessibilityAmmo")
+	ETA_KEY(148, "The way you face", "accessibilityFacing")
+	ETA_KEY(164, "The objectives", "accessibilityReadScreen")
+	ETA_KEY(180, "Lead to the next objective", "accessibilityMarkerObjective")
+	ETA_KEY(196, "Take the marker away", "accessibilityMarkerClear")
+	ETA_KEY(212, "Next thing to pick up", "accessibilityUseNext")
+	ETA_KEY(228, "Previous thing to pick up", "accessibilityUsePrev")
+	ETA_KEY(244, "Say the last thing again", "accessibilityRepeat")
+	ETA_KEY(260, "Stop speech", "accessibilityStopSpeech")
+	ETA_BOTS(276)
+	ETA_BUTTON(298, "BACK", close eta_accessibility_mp)
 }
 
 }

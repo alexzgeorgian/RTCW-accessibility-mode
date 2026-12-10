@@ -1,0 +1,243 @@
+diff --git a/MP/code/cgame/cg_accessibility.c b/MP/code/cgame/cg_accessibility.c
+index 8c066c13..47609abb 100644
+--- a/MP/code/cgame/cg_accessibility.c
++++ b/MP/code/cgame/cg_accessibility.c
+@@ -17,6 +17,7 @@
+ #include "core/accessibility_runtime.h"
+ #include "speech/speech_manager.h"
+ #include "cg_accessibility_nav.h"
++#include "hud/hud_narrator.h"
+ 
+ static struct {
+ 	qboolean read;          /* a first frame seen: what follows is a change */
+@@ -60,6 +61,17 @@ static const char *CG_AccessibilityClean( const char *in ) {
+ 			in += 10;
+ 			continue;
+ 		}
++		if ( *in == '[' && !Q_stricmpn( in, "[skipnotify]", 12 ) ) {
++			in += 12;
++			continue;
++		}
++		/* Omni-bot's tag on a bot's name, said as a word. */
++		if ( *in == '[' && !Q_stricmpn( in, "[BOT]", 5 ) && o < (int)sizeof( out ) - 7 ) {
++			memcpy( out + o, "bot ", 4 );
++			o += 4;
++			in += 5;
++			continue;
++		}
+ 		out[o++] = *in++;
+ 	}
+ 	out[o] = '\0';
+@@ -577,7 +589,17 @@ static void CG_AccessibilityHudFrame( playerState_t *ps ) {
+ 		int before = eta.health / 25, now = health / 25;
+ 
+ 		if ( health < eta.health && now < before ) {
+-			CG_AccessibilitySay( va( "Health %i", health ) );
++			/* Where it came from, as the screen's edge shows a sighted
++			   player: the game sends the shot's way, the attacker lies
++			   back along it. */
++			if ( ps->damageYaw != 255 && ps->damageCount ) {
++				float from = (float)ps->damageYaw * 360.0f / 256.0f + 180.0f;
++
++				CG_AccessibilitySay( va( "Health %i, hit from %s", health,
++										 ETA_HudNarrator_RelativeDirection( AngleNormalize180( from - ps->viewangles[YAW] ) ) ) );
++			} else {
++				CG_AccessibilitySay( va( "Health %i", health ) );
++			}
+ 		} else if ( health >= eta.health + 10 ) {
+ 			CG_AccessibilitySay( va( "Health up, %i", health ) );
+ 		}
+@@ -792,6 +814,159 @@ static void CG_AccessibilityAimFrame( void ) {
+ 	}
+ }
+ 
++/*
++ * Who and what is near you, as a sighted player would know it: the
++ * mode's awareness (the shared hud_narrator rules Enemy Territory's mode
++ * says them by), fed from the match. In it:
++ *
++ *   - an enemy, in clear sight within the screen's width, or close
++ *     enough to hear (ETA_MP_HEAR, about 12 metres) whichever way you
++ *     face - never through a wall: "Enemy, ahead left, 25 meters", then
++ *     "Enemy closer, 8 meters", "Enemy out of sight";
++ *   - a teammate down and waiting for a medic, in sight: "Wounded
++ *     teammate Bob, right, 14 meters";
++ *   - a teammate close by, an enemy down, and what lies on the ground to
++ *     pick up, within a few steps.
++ *
++ * Said only when the voice is free, the enemies first. eta_awareness 0
++ * turns it off.
++ */
++#define ETA_MP_HEAR    480.0f   /* units: heard, not seen */
++#define ETA_MP_VIEW    55.0f    /* degrees either side: the screen's width */
++
++static vmCvar_t eta_awareness;
++
++/* A player's name as it is said: no colours, and Omni-bot's "[BOT]" tag
++   as the word "bot". */
++static void CG_AccessibilityPlayerName( const char *raw, char *out, int size ) {
++	char name[MAX_QPATH];
++
++	Q_strncpyz( name, raw, sizeof( name ) );
++	Q_CleanStr( name );
++	if ( !Q_stricmpn( name, "[BOT]", 5 ) ) {
++		Com_sprintf( out, size, "bot %s", name + 5 );
++	} else {
++		Q_strncpyz( out, name, size );
++	}
++}
++
++static qboolean CG_AccessibilityClearTo( const vec3_t eye, const vec3_t point ) {
++	trace_t tr;
++
++	CG_Trace( &tr, eye, NULL, NULL, point, cg.snap->ps.clientNum, MASK_SOLID );
++	return (qboolean)( tr.fraction >= 1.0f );
++}
++
++static int CG_AccessibilityGatherAware( ETA_AwareThing *list, int max ) {
++	const playerState_t *ps = &cg.snap->ps;
++	int                  myTeam = ps->persistant[PERS_TEAM];
++	vec3_t               eye;
++	int                  i, count = 0;
++
++	VectorCopy( cg.refdef.vieworg, eye );
++	for ( i = 0; i < cg.snap->numEntities && count < max; i++ ) {
++		const entityState_t *es = &cg.snap->entities[i];
++		const centity_t     *cent = &cg_entities[es->number];
++		ETA_AwareThing       thing;
++		vec3_t               delta, low, high;
++		float                meters, units;
++
++		memset( &thing, 0, sizeof( thing ) );
++		thing.id = es->number;
++		VectorSubtract( cent->lerpOrigin, ps->origin, delta );
++		units = VectorLength( delta );
++		meters = units * 0.0254f;
++		thing.meters = meters;
++		thing.leftOfView = AngleNormalize180( vectoyaw( delta ) - cg.refdefViewAngles[YAW] );
++		VectorCopy( cent->lerpOrigin, low );
++		low[2] += 8.0f;
++		VectorCopy( cent->lerpOrigin, high );
++		high[2] += 36.0f;
++
++		if ( es->eType == ET_PLAYER ) {
++			int cn = es->clientNum;
++			const clientInfo_t *ci;
++
++			if ( cn < 0 || cn >= MAX_CLIENTS || cn == ps->clientNum || !cgs.clientinfo[cn].infoValid ) {
++				continue;
++			}
++			ci = &cgs.clientinfo[cn];
++			if ( ci->team != TEAM_RED && ci->team != TEAM_BLUE ) {
++				continue;
++			}
++			if ( ci->team != myTeam ) {
++				thing.kind = ( es->eFlags & EF_DEAD ) ? ETA_AWARE_ENEMY_DOWN : ETA_AWARE_ENEMY;
++				if ( meters > ETA_HudNarrator_AwareRange( thing.kind ) * 1.2f ) {
++					continue;
++				}
++				/* Seen: in front, nothing solid between. Heard: close. */
++				if ( fabs( thing.leftOfView ) > ETA_MP_VIEW && units > ETA_MP_HEAR ) {
++					continue;
++				}
++				if ( !CG_AccessibilityClearTo( eye, low ) && !CG_AccessibilityClearTo( eye, high ) ) {
++					if ( units > ETA_MP_HEAR || thing.kind != ETA_AWARE_ENEMY ) {
++						continue;
++					}
++					thing.heard = 1;
++				}
++			} else {
++				thing.kind = ( es->eFlags & EF_DEAD ) ? ETA_AWARE_WOUNDED : ETA_AWARE_TEAMMATE;
++				if ( meters > ETA_HudNarrator_AwareRange( thing.kind ) * 1.2f
++					 || ( !CG_AccessibilityClearTo( eye, low ) && !CG_AccessibilityClearTo( eye, high ) ) ) {
++					continue;
++				}
++				CG_AccessibilityPlayerName( ci->name, thing.name, sizeof( thing.name ) );
++			}
++		} else if ( es->eType == ET_ITEM && !( es->eFlags & EF_NODRAW ) ) {
++			const gitem_t *item;
++
++			if ( es->modelindex <= 0 || es->modelindex >= bg_numItems ) {
++				continue;
++			}
++			item = &bg_itemlist[es->modelindex];
++			if ( !item->pickup_name || !item->pickup_name[0]
++				 || meters > ETA_HudNarrator_AwareRange( ETA_AWARE_ITEM ) * 1.2f
++				 || !CG_AccessibilityClearTo( eye, low ) ) {
++				continue;
++			}
++			thing.kind = ETA_AWARE_ITEM;
++			Q_strncpyz( thing.name, item->pickup_name, sizeof( thing.name ) );
++		} else {
++			continue;
++		}
++		list[count++] = thing;
++	}
++	return count;
++}
++
++static void CG_AccessibilityAwareFrame( void ) {
++	static int     lastSerial = -1;
++	static int     lastSpeechAt;
++	const playerState_t *ps = &cg.snap->ps;
++	ETA_AwareThing list[ETA_AWARE_MAX];
++	char           said[320];
++	const char    *last;
++	int            serial, count, quiet;
++
++	serial = ETA_Speech_GetSpokenSerial();
++	if ( serial != lastSerial || cg.time < lastSpeechAt ) {
++		lastSerial   = serial;
++		lastSpeechAt = cg.time;
++	}
++	trap_Cvar_Update( &eta_awareness );
++	if ( !eta_awareness.integer || ps->stats[STAT_HEALTH] <= 0 || ( ps->pm_flags & PMF_LIMBO )
++		 || ( ps->persistant[PERS_TEAM] != TEAM_RED && ps->persistant[PERS_TEAM] != TEAM_BLUE ) ) {
++		ETA_HudNarrator_ResetAwareness();
++		return;
++	}
++	count = CG_AccessibilityGatherAware( list, ETA_AWARE_MAX );
++	last  = ETA_Speech_GetLastMessage();
++	quiet = cg.time - lastSpeechAt - ( last ? ETA_Speech_EstimateDurationMs( last ) : 0 );
++	if ( ETA_HudNarrator_UpdateAwareness( list, count, cg.time, quiet, 1, said, sizeof( said ) ) ) {
++		ETA_HudNarrator_SpeakAwareness( said );
++	}
++}
++
+ void CG_AccessibilityFrame( void ) {
+ 	if ( !cg.snap || cg.snap->ps.pm_type == PM_INTERMISSION ) {
+ 		return;
+@@ -803,6 +978,7 @@ void CG_AccessibilityFrame( void ) {
+ 		CG_AccessibilityNavFrame();
+ 	}
+ 	CG_AccessibilityAimFrame();
++	CG_AccessibilityAwareFrame();
+ }
+ 
+ void CG_AccessibilityInit( void ) {
+@@ -819,6 +995,8 @@ void CG_AccessibilityInit( void ) {
+ 	trap_AddCommand( "accessibilityUseNext" );
+ 	trap_AddCommand( "accessibilityUsePrev" );
+ 	CG_AccessibilityAimInit();
++	trap_Cvar_Register( &eta_awareness, "eta_awareness", "1", CVAR_ARCHIVE );
++	ETA_HudNarrator_ResetAwareness();
+ 	trap_AddCommand( "accessibilityMarkerClear" );
+ 	trap_AddCommand( "accessibilityNavSweep" );
+ 	CG_AccessibilityNavInit();
+diff --git a/MP/code/ui/ui_main.c b/MP/code/ui/ui_main.c
+index 7e159659..19db3903 100644
+--- a/MP/code/ui/ui_main.c
++++ b/MP/code/ui/ui_main.c
+@@ -8217,10 +8217,12 @@ static void UI_AccessibilityPage( void ) {
+ 	int handle;
+ 
+ 	static vmCvar_t aimSound;
++	static vmCvar_t awareness;
+ 
+ 	/* The match's settings, with their defaults, before any match: the
+ 	   page read "Aim by sound, No" until one had begun. */
+ 	trap_Cvar_Register( &aimSound, "eta_aimSound", "1", CVAR_ARCHIVE );
++	trap_Cvar_Register( &awareness, "eta_awareness", "1", CVAR_ARCHIVE );
+ 	if ( !Menus_FindByName( "eta_accessibility_mp" ) ) {
+ 		UI_ParseMenu( "ui/accessibility_mp.menu" );
+ 	}

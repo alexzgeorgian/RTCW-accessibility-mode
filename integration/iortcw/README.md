@@ -7502,3 +7502,31 @@ part of the way.
 Checked on Norway from the top of the wall, the first objective done: O
 led down the ladder, west along the ground to the cabin, "F here" at its
 button, and on through the gates.
+
+## 0424 - Multiplayer: who is near you, and where a hit came from
+
+A match said what happened - spawning, dying, health, the weapon, the
+objectives - but not who was about: an enemy in front was a tone to aim
+by and nothing more, and a teammate down waited unheard. The match now
+feeds the mode's awareness, the shared rules Enemy Territory's mode says
+it by, with what a sighted player has:
+
+- **Enemies**: in clear sight within the screen's width, or close enough
+  to hear (about 12 metres) whichever way you face; never through a
+  wall. "Enemy, ahead, 26 meters", "Enemy closer, ahead, 24 meters",
+  "Enemy moving away", "Enemy out of sight, last seen ahead".
+- **Teammates**: one down waiting for a medic, in sight - "Wounded
+  teammate bot Razor, right, 14 meters" - and those close by: "3
+  teammates, nearest bot ClayGolem, left, 10 meters". An enemy down, and
+  what lies on the ground to pick up, within a few steps.
+- **A hit**: health said as it falls now says where the shot came from,
+  as the screen's edge shows it: "Health 66, hit from behind left".
+- **Bots' names**: Omni-bot's "[BOT]" tag is said as the word "bot", in
+  these lines, the kills and the chat.
+- "Who is near you", Yes or No, on multiplayer's Accessibility page
+  (eta_awareness, saved).
+
+Checked on Beach Invasion with 10 bots, as Axis at the Sea Wall door:
+"Enemy, ahead, 18 meters", "Health 74, hit from ahead", "Enemy moving
+away, ahead, 29 meters", "killed by bot Gali's Thompson"; at the spawn,
+"Teammate bot Hitnrun, ahead right, 7 meters".
