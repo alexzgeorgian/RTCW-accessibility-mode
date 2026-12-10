@@ -7447,3 +7447,26 @@ meters below you", "Stairs down, right". As Allies from the beach, a
 way of 98 steps up the dunes to the Sea Wall door, and from the far
 spawn one of 233; walked, "50 meters to marker", "Getting closer";
 Backspace, "Marker removed". 3 ladders read, 2 joining two floors.
+
+## 0422 - Norway: off the route, back by a way that exists
+
+The tester, past the machine-gun nest at Ice Station Norway, climbed
+down the ladder by the locked gate in the wall and went round in
+circles there, a hundred times over, short of the cabin whose button
+opens the gates. Off the recorded route, O led back to its nearest
+point as the crow flies - up on the hill the route crosses, with no
+way up from the foot of the ladder. O turned toward the hill, the way
+there said "Way goes left", and each press of O began it again.
+
+- **The next press of F first.** Far off the route, O leads to the
+  next thing on it still to be done - the cabin's button - when there
+  is a way there.
+- **Else the nearest point there is a way to.** The route's points
+  nearest first, a climb counted four times a drop, one every few
+  metres; the first the way-finder reaches. The answer is kept while
+  the player stays where it was asked, so O does not search again on
+  every press.
+
+Checked on Norway from the foot of that ladder, the first objective
+done: O led west along the ground to the cabin, about 80 metres, "F
+here, as recorded" at its button, and on through the gates.

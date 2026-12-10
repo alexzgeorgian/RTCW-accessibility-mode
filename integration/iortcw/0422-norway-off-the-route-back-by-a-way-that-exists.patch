@@ -1,0 +1,119 @@
+diff --git a/SP/code/cgame/cg_accessibility_record.c b/SP/code/cgame/cg_accessibility_record.c
+index cd753e0f..2ce369b8 100644
+--- a/SP/code/cgame/cg_accessibility_record.c
++++ b/SP/code/cgame/cg_accessibility_record.c
+@@ -511,6 +511,106 @@ static int ETA_FollowAlong(void)
+ 	return best;
+ }
+ 
++/* Far off the route, the point of it to lead back to: the nearest one
++   there is a way to, not the nearest as the crow flies. At Norway, down
++   the ladder short of the gate cabin, the nearest point was up on the
++   hill the route crosses, with no way up from there: O faced the hill,
++   the way to it said "Way goes left", and each press of O began it over
++   again - the tester went round and round. The points nearest first,
++   one every few metres, a climb counted heavier than a drop; the first
++   the way-finder reaches. The answer kept while the player stays near
++   where it was asked, so O does not search again on every press. */
++#define ETA_FOLLOW_TRY      5
++#define ETA_FOLLOW_TRY_GAP  256.0f
++
++static struct
++{
++	vec3_t from;
++	int    stage, at, index;
++} eta_followReach;
++
++static float ETA_FollowBackCost(const vec3_t from, const vec3_t to)
++{
++	vec3_t d;
++	float  up;
++
++	VectorSubtract(to, from, d);
++	up   = d[2];
++	d[2] = 0.0f;
++	return VectorLength(d) + ( up > 0.0f ? up * 4.0f : -up );
++}
++
++static int ETA_FollowReachable(int along)
++{
++	const float *at = cg.predictedPlayerState.origin;
++	int         tried[ETA_FOLLOW_TRY], n = 0, k, i, stage = ETA_FollowObjectivesDone();
++
++	if (eta_followReach.at && cg.time >= eta_followReach.at && cg.time - eta_followReach.at < 20000
++	    && eta_followReach.stage == stage && Distance(eta_followReach.from, at) < 160.0f
++	    && eta_followReach.index >= eta_follow.first && eta_followReach.index <= eta_follow.last)
++	{
++		return eta_followReach.index;
++	}
++	/* The next press of F still to do on this part - the gate cabin's
++	   button - first: what the way back onto the route leads to anyway. */
++	i = ETA_FollowUseUndone(eta_follow.first, eta_follow.last);
++	if (i >= 0)
++	{
++		tried[n++] = i;
++		if (CG_AccessibilityRouteReaches(eta_follow.at[i]) == 1)
++		{
++			VectorCopy(at, eta_followReach.from);
++			eta_followReach.stage = stage;
++			eta_followReach.at    = cg.time ? cg.time : 1;
++			eta_followReach.index = i;
++			eta_follow.along      = i;
++			return i;
++		}
++	}
++	while (n < ETA_FOLLOW_TRY)
++	{
++		int   best = -1;
++		float bestCost = 0.0f;
++
++		for (i = eta_follow.first; i <= eta_follow.last; i += 2)
++		{
++			float cost = ETA_FollowBackCost(at, eta_follow.at[i]);
++
++			for (k = 0; k < n; k++)
++			{
++				if (Distance(eta_follow.at[i], eta_follow.at[tried[k]]) < ETA_FOLLOW_TRY_GAP)
++				{
++					break;
++				}
++			}
++			if (k < n)
++			{
++				continue;
++			}
++			if (best < 0 || cost < bestCost)
++			{
++				best     = i;
++				bestCost = cost;
++			}
++		}
++		if (best < 0)
++		{
++			break;
++		}
++		tried[n++] = best;
++		if (CG_AccessibilityRouteReaches(eta_follow.at[best]) == 1)
++		{
++			VectorCopy(at, eta_followReach.from);
++			eta_followReach.stage = stage;
++			eta_followReach.at    = cg.time ? cg.time : 1;
++			eta_followReach.index = best;
++			eta_follow.along      = best;
++			return best;
++		}
++	}
++	return along;
++}
++
+ qboolean CG_AccessibilityRecordedRoute(void)
+ {
+ 	ETA_FollowRead();
+@@ -536,6 +636,7 @@ qboolean CG_AccessibilityRecordedNext(vec3_t out, char *name, int nameSize)
+ 	}
+ 	if (ETA_FollowFar(at, eta_follow.at[along]) > ETA_FOLLOW_ONTO)
+ 	{
++		along = ETA_FollowReachable(along);
+ 		VectorCopy(eta_follow.at[along], out);
+ 		Q_strncpyz(name, "the recorded route", nameSize);
+ 		return qtrue;
