@@ -1,0 +1,61 @@
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index 8c982fe4..4d48e3a9 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -712,16 +712,37 @@ static eta_climb_t eta_climb;
+    nor climbed back by F unless the way goes back down it. At the top of
+    the factory's lowered ladder it was said straight away - "Ladder down,
+    behind, 1 meter. F climbs" - and F took the test walk back down. */
+-static vec3_t eta_climbedAt;
+-static int    eta_climbedTime = -100000;
++static vec3_t   eta_climbedAt;
++static int      eta_climbedTime = -100000;
++static qboolean eta_climbedLeft = qtrue;
+ 
+ #define ETA_CLIMBED_QUIET_MS 20000
++/* Walked this far from the ladder just climbed: it is news again. Till
++   then it stays quiet however long the player stays - at the top of
++   X-Labs' first ladder a fight held the tester there past the twenty
++   seconds, "Ladder down, behind, 1 meter. F climbs" was said, and F took
++   the test walk back down when the way went on west. */
++#define ETA_CLIMBED_LEFT_UNITS 160.0f
+ 
+ qboolean CG_AccessibilityLadderJustClimbed(const vec3_t point)
+ {
+ 	vec3_t flat;
+ 
+-	if (cg.time < eta_climbedTime || cg.time - eta_climbedTime > ETA_CLIMBED_QUIET_MS)
++	if (cg.time < eta_climbedTime)
++	{
++		eta_climbedLeft = qtrue;   /* a new level: the clock started again */
++		return qfalse;
++	}
++	if (!eta_climbedLeft)
++	{
++		VectorSubtract(cg.predictedPlayerState.origin, eta_climbedAt, flat);
++		flat[2] = 0.0f;
++		if (VectorLength(flat) > ETA_CLIMBED_LEFT_UNITS)
++		{
++			eta_climbedLeft = qtrue;
++		}
++	}
++	if (eta_climbedLeft && cg.time - eta_climbedTime > ETA_CLIMBED_QUIET_MS)
+ 	{
+ 		return qfalse;
+ 	}
+@@ -1111,6 +1132,7 @@ static void ETA_ClimbFrame(void)
+ 				{
+ 					VectorCopy(eta_climb.point, eta_climbedAt);
+ 					eta_climbedTime = cg.time;
++					eta_climbedLeft = qfalse;
+ 					ETA_ClimbStop("Top of the ladder");
+ 					return;
+ 				}
+@@ -1124,6 +1146,7 @@ static void ETA_ClimbFrame(void)
+ 		{
+ 			VectorCopy(eta_climb.point, eta_climbedAt);
+ 			eta_climbedTime = cg.time;
++			eta_climbedLeft = qfalse;
+ 			ETA_ClimbStop("Bottom of the ladder");
+ 			return;
+ 		}

@@ -7582,3 +7582,19 @@ Checked on X-Labs: all six barriers found, five with their levers (the
 sixth's lever is broken in the level and never works). O no longer led
 through the barrier by the first hall; the walk keys were let go at it
 every time, and the warnings came with the lever's place.
+
+## 0427 - A ladder just climbed stays quiet until walked away from
+
+After a climb, the ladder just climbed was kept quiet for twenty
+seconds, and F would not climb it back. At the top of X-Labs' first
+ladder a fight held the test player there longer: "Ladder down, behind,
+1 meter. F climbs" was said, and F took them back down, when the way
+went on west round the balcony.
+
+Now the ladder stays quiet, and F leaves it alone, until the player has
+walked about four metres from it, however long they stay. Where the way
+itself goes back down it, F still climbs it as before.
+
+Checked on X-Labs: from the foot of the first ladder the test walk
+climbed, fought at the top, and went on round the balcony without being
+sent back down.
