@@ -1,0 +1,172 @@
+diff --git a/MP/code/cgame/cg_accessibility.c b/MP/code/cgame/cg_accessibility.c
+index 47609abb..6d4c84f6 100644
+--- a/MP/code/cgame/cg_accessibility.c
++++ b/MP/code/cgame/cg_accessibility.c
+@@ -427,21 +427,73 @@ static void CG_AccessibilityObjectiveNext_f( void ) {
+ 	CG_AccessibilityMarkerSet( at, etaPlaces[etaPlaceAt].name );
+ }
+ 
+-/* What lies about to pick up: dropped packs, ammo, weapons. */
++/* A player's name as it is said: no colours, and Omni-bot's "[BOT]" tag
++   as the word "bot". */
++static void CG_AccessibilityPlayerName( const char *raw, char *out, int size ) {
++	char name[MAX_QPATH];
++
++	Q_strncpyz( name, raw, sizeof( name ) );
++	Q_CleanStr( name );
++	if ( !Q_stricmpn( name, "[BOT]", 5 ) ) {
++		Com_sprintf( out, size, "bot %s", name + 5 );
++	} else {
++		Q_strncpyz( out, name, size );
++	}
++}
++
++/* What lies about to pick up or to use: dropped packs, ammo, weapons;
++   a teammate down waiting for a medic; dynamite, to arm or to defuse.
++   The players and the dynamite only in sight, within ETA_USE_RANGE. */
+ #define ETA_MAX_ITEMS 32
++#define ETA_USE_RANGE 1600.0f
+ static int etaItems[ETA_MAX_ITEMS];
+ static int etaItemCount;
+ static int etaItemAt = -1;
+ static int etaItemListTime;
+ 
++static qboolean CG_AccessibilityIsDynamite( const entityState_t *es ) {
++	return (qboolean)( es->eType == ET_MISSILE && ( es->weapon == WP_DYNAMITE || es->weapon == WP_DYNAMITE2 ) );
++}
++
++static qboolean CG_AccessibilityUseInSight( const entityState_t *es ) {
++	const centity_t *cent = &cg_entities[es->number];
++	vec3_t           at;
++	trace_t          tr;
++
++	if ( Distance( cent->lerpOrigin, cg.predictedPlayerState.origin ) > ETA_USE_RANGE ) {
++		return qfalse;
++	}
++	VectorCopy( cent->lerpOrigin, at );
++	at[2] += 8.0f;
++	CG_Trace( &tr, cg.refdef.vieworg, NULL, NULL, at, cg.snap->ps.clientNum, MASK_SOLID );
++	return (qboolean)( tr.fraction >= 1.0f );
++}
++
+ static void CG_AccessibilityItemsList( void ) {
++	int myTeam = cg.snap->ps.persistant[PERS_TEAM];
+ 	int i, j;
+ 
+ 	etaItemCount = 0;
+ 	for ( i = 0; i < cg.snap->numEntities && etaItemCount < ETA_MAX_ITEMS; i++ ) {
+ 		entityState_t *es = &cg.snap->entities[i];
+ 
+-		if ( es->eType != ET_ITEM || es->modelindex <= 0 || es->modelindex >= bg_numItems ) {
++		if ( es->eType == ET_ITEM ) {
++			if ( es->modelindex <= 0 || es->modelindex >= bg_numItems ) {
++				continue;
++			}
++		} else if ( es->eType == ET_PLAYER ) {
++			int cn = es->clientNum;
++
++			if ( !( es->eFlags & EF_DEAD ) || cn < 0 || cn >= MAX_CLIENTS || cn == cg.snap->ps.clientNum
++				 || !cgs.clientinfo[cn].infoValid || cgs.clientinfo[cn].team != myTeam
++				 || !CG_AccessibilityUseInSight( es ) ) {
++				continue;
++			}
++		} else if ( CG_AccessibilityIsDynamite( es ) ) {
++			if ( !CG_AccessibilityUseInSight( es ) ) {
++				continue;
++			}
++		} else {
+ 			continue;
+ 		}
+ 		etaItems[etaItemCount++] = es->number;
+@@ -464,11 +516,49 @@ static void CG_AccessibilityItemsList( void ) {
+ 	etaItemListTime = cg.time;
+ }
+ 
+-/* ] and [: the next and the previous thing to pick up, nearest first,
+-   said and turned to. Walk onto it to take it. */
++/* What it is, and what to do with it, by the player's class. */
++static const char *CG_AccessibilityUseText( const centity_t *cent ) {
++	const entityState_t *es = &cent->currentState;
++	int myTeam = cg.snap->ps.persistant[PERS_TEAM];
++	int cls = cg.snap->ps.stats[STAT_PLAYER_CLASS];
++	const char *where = CG_AccessibilityWhere( cent->lerpOrigin );
++
++	if ( es->eType == ET_PLAYER ) {
++		char name[48];
++
++		CG_AccessibilityPlayerName( cgs.clientinfo[es->clientNum].name, name, sizeof( name ) );
++		return va( "Wounded %s, %s. %s", name, where,
++				   cls == PC_MEDIC ? "Syringe in hand, walk up close and fire at them to revive"
++				   : "Waiting for a medic" );
++	}
++	if ( CG_AccessibilityIsDynamite( es ) ) {
++		qboolean armed = (qboolean)( es->teamNum < 4 );
++		int      team  = armed ? es->teamNum : es->teamNum - 4;
++		qboolean ours  = (qboolean)( team == myTeam );
++		const char *todo;
++
++		if ( ours && !armed ) {
++			todo = cls == PC_ENGINEER ? "Pliers in hand, walk up close and fire at it to arm it" : "An engineer arms it";
++		} else if ( ours ) {
++			todo = "It will blow: keep away";
++		} else if ( armed ) {
++			todo = cls == PC_ENGINEER ? "Pliers in hand, walk up close and fire at it to defuse it" : "An engineer defuses it";
++		} else {
++			todo = "Not armed yet";
++		}
++		return va( "%s dynamite, %s, %s. %s", ours ? "Your team's" : "Enemy", armed ? "armed" : "not armed", where, todo );
++	}
++	{
++		gitem_t *item = &bg_itemlist[es->modelindex];
++
++		return va( "%s, %s. Walk onto it", item->pickup_name && item->pickup_name[0] ? item->pickup_name : "something", where );
++	}
++}
++
++/* ] and [: the next and the previous thing to pick up or to use, nearest
++   first, said and turned to. */
+ static void CG_AccessibilityItemStep( int step ) {
+ 	centity_t *cent;
+-	gitem_t *item;
+ 
+ 	/* The list made afresh after a pause: things are taken and dropped. */
+ 	if ( cg.time - etaItemListTime > 5000 ) {
+@@ -476,15 +566,12 @@ static void CG_AccessibilityItemStep( int step ) {
+ 		etaItemAt = step > 0 ? -1 : 0;
+ 	}
+ 	if ( !etaItemCount ) {
+-		CG_AccessibilitySay( "Nothing to pick up in sight" );
++		CG_AccessibilitySay( "Nothing to pick up or use in sight" );
+ 		return;
+ 	}
+ 	etaItemAt = ( etaItemAt + step + etaItemCount ) % etaItemCount;
+ 	cent = &cg_entities[etaItems[etaItemAt]];
+-	item = &bg_itemlist[cent->currentState.modelindex];
+-	CG_AccessibilitySay( va( "%d of %d, %s, %s. Walk onto it", etaItemAt + 1, etaItemCount,
+-							 item->pickup_name && item->pickup_name[0] ? item->pickup_name : "something",
+-							 CG_AccessibilityWhere( cent->lerpOrigin ) ) );
++	CG_AccessibilitySay( va( "%d of %d, %s", etaItemAt + 1, etaItemCount, CG_AccessibilityUseText( cent ) ) );
+ 	CG_AccessibilityTurnTo( cent->lerpOrigin );
+ 	etaItemListTime = cg.time;
+ }
+@@ -836,20 +923,6 @@ static void CG_AccessibilityAimFrame( void ) {
+ 
+ static vmCvar_t eta_awareness;
+ 
+-/* A player's name as it is said: no colours, and Omni-bot's "[BOT]" tag
+-   as the word "bot". */
+-static void CG_AccessibilityPlayerName( const char *raw, char *out, int size ) {
+-	char name[MAX_QPATH];
+-
+-	Q_strncpyz( name, raw, sizeof( name ) );
+-	Q_CleanStr( name );
+-	if ( !Q_stricmpn( name, "[BOT]", 5 ) ) {
+-		Com_sprintf( out, size, "bot %s", name + 5 );
+-	} else {
+-		Q_strncpyz( out, name, size );
+-	}
+-}
+-
+ static qboolean CG_AccessibilityClearTo( const vec3_t eye, const vec3_t point ) {
+ 	trace_t tr;
+ 

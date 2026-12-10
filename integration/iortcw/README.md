@@ -7530,3 +7530,27 @@ Checked on Beach Invasion with 10 bots, as Axis at the Sea Wall door:
 "Enemy, ahead, 18 meters", "Health 74, hit from ahead", "Enemy moving
 away, ahead, 29 meters", "killed by bot Gali's Thompson"; at the spawn,
 "Teammate bot Hitnrun, ahead right, 7 meters".
+
+## 0425 - Multiplayer: wounded teammates and dynamite on ] and [
+
+] and [ named only what lay about to pick up. A medic had no way to
+find a teammate down, nor an engineer the dynamite to arm or defuse. The
+list is now of what there is to pick up or to use, nearest first, each
+turned to as before:
+
+- **A teammate down**, in sight: "Wounded bot Razor, right, 14 meters.
+  Syringe in hand, walk up close and fire at them to revive" for a
+  medic; "Waiting for a medic" for anyone else.
+- **Dynamite**, in sight: whose, armed or not, and what to do -
+  "Your team's dynamite, not armed, ahead, 3 meters. Pliers in hand,
+  walk up close and fire at it to arm it" for an engineer; "Enemy
+  dynamite, armed, south-west, 1 meter. An engineer defuses it"; "Your
+  team's dynamite, armed. It will blow: keep away".
+- On the Accessibility page the keys are "Next thing to pick up or use"
+  and "Previous thing to pick up or use"; with nothing, "Nothing to
+  pick up or use in sight".
+
+Checked on Beach Invasion with 10 bots, as Axis at the Sea Wall door:
+"1 of 3, Enemy dynamite, not armed, south-west, 1 meter. Not armed
+yet", then after the Allied engineer's pliers "Enemy dynamite, armed,
+south-west, 1 meter. An engineer defuses it".
