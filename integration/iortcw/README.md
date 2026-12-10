@@ -7467,6 +7467,12 @@ there said "Way goes left", and each press of O began it again.
   the player stays where it was asked, so O does not search again on
   every press.
 
+- **Plainer words.** "The recorded route" is now "the route", "F
+  here, as recorded" is "F here", and "the thing to press on the
+  recorded route" is "the thing to press with F". The tester asked why
+  O kept saying "recorded": it is how the route was made, nothing the
+  player needs to hear.
+
 Checked on Norway from the foot of that ladder, the first objective
 done: O led west along the ground to the cabin, about 80 metres, "F
-here, as recorded" at its button, and on through the gates.
+here" at its button, and on through the gates.
