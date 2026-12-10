@@ -1,9 +1,9 @@
 diff --git a/MP/Makefile b/MP/Makefile
-index 7618bb91..c6471c8d 100644
+index ef45fc16..ac39ba4f 100644
 --- a/MP/Makefile
 +++ b/MP/Makefile
-@@ -1377,6 +1377,11 @@ $(Q)$(CC) $(BASEGAME_CFLAGS) $(SHLIBCFLAGS) $(CFLAGS) $(OPTIMIZEVM) -o $@ -c $<
- $(Q)$(DO_QVM_DEP)
+@@ -1419,6 +1419,11 @@ $(Q)$(MKDIR) $(dir $@)
+ $(Q)$(CC) $(SHLIBCFLAGS) $(CFLAGS) $(OPTIMIZEVM) -fobjc-arc -I$(ETA_DIR) -o $@ -c $<
  endef
  
 +define DO_GAME_CXX
@@ -13,8 +13,8 @@ index 7618bb91..c6471c8d 100644
 +
  define DO_GAME_CC
  $(echo_cmd) "GAME_CC $<"
- $(Q)$(CC) $(BASEGAME_CFLAGS) -DGAMEDLL -DQAGAME $(SHLIBCFLAGS) $(CFLAGS) $(OPTIMIZEVM) -o $@ -c $<
-@@ -1564,6 +1569,7 @@ makedirs:
+ $(Q)$(CC) $(BASEGAME_CFLAGS) -DGAMEDLL -DQAGAME $(ETA_CFLAGS) $(SHLIBCFLAGS) $(CFLAGS) $(OPTIMIZEVM) -o $@ -c $<
+@@ -1606,6 +1611,7 @@ makedirs:
  	@$(MKDIR) $(B)/ded
  	@$(MKDIR) $(B)/$(BASEGAME)/cgame
  	@$(MKDIR) $(B)/$(BASEGAME)/game
@@ -22,7 +22,7 @@ index 7618bb91..c6471c8d 100644
  	@$(MKDIR) $(B)/$(BASEGAME)/ui
  	@$(MKDIR) $(B)/$(BASEGAME)/qcommon
  	@$(MKDIR) $(B)/$(BASEGAME)/vm
-@@ -2642,21 +2648,28 @@ Q3GOBJ_ = \
+@@ -2685,21 +2691,28 @@ Q3GOBJ_ = \
    $(B)/$(BASEGAME)/game/g_trigger.o \
    $(B)/$(BASEGAME)/game/g_utils.o \
    $(B)/$(BASEGAME)/game/g_weapon.o \
@@ -54,7 +54,7 @@ index 7618bb91..c6471c8d 100644
  endif
  $(B)/$(BASEGAME)/vm/qagame.mp.qvm: $(Q3GVMOBJ) $(GDIR)/g_syscalls.asm $(Q3ASM)
  	$(echo_cmd) "Q3ASM $@"
-@@ -2913,6 +2926,12 @@ $(B)/$(BASEGAME)/cgame/bg_%.asm: $(GDIR)/bg_%.c $(Q3LCC)
+@@ -2962,6 +2975,12 @@ $(B)/$(BASEGAME)/cgame/bg_%.asm: $(GDIR)/bg_%.c $(Q3LCC)
  $(B)/$(BASEGAME)/cgame/%.asm: $(CGDIR)/%.c $(Q3LCC)
  	$(DO_CGAME_Q3LCC)
  
