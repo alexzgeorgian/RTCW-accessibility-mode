@@ -7476,3 +7476,29 @@ there said "Way goes left", and each press of O began it again.
 Checked on Norway from the foot of that ladder, the first objective
 done: O led west along the ground to the cabin, about 80 metres, "F
 here" at its button, and on through the gates.
+
+## 0423 - Norway: the ladder in the snow, and the way from the wall
+
+From the top of Norway's wall by the locked gate, O found no way down at
+all - "Facing the route in a straight line, 11 meters below you", over
+and over - and the ladder down to the ground beside the gate was never
+part of the way.
+
+- **A ladder that goes on into the ground.** That ladder's brush runs
+  about two metres under the snow. Its foot was looked for at the
+  brush's own bottom, inside the ground, so the ladder joined nothing.
+  The foot is now looked for higher up, where the ladder comes out of
+  the ground; and a ladder's end with only crouching room over it
+  counts too. Three more of Norway's ladders, buried the same way, now
+  join their floors.
+- **Back onto the route, toward the next thing to press.** Far off the
+  route, O leads to the next press of F past the furthest point of the
+  route the player has been on - the cabin's button - even out of sight,
+  where whether it is pressed cannot be told; it was taken as pressed
+  and passed over. Failing that, to the route's point with least to walk
+  in all, back to the route and on along it, but never past that press
+  of F: the way on lies through the gates it opens.
+
+Checked on Norway from the top of the wall, the first objective done: O
+led down the ladder, west along the ground to the cabin, "F here" at its
+button, and on through the gates.
