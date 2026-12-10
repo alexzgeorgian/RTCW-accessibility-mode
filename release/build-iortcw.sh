@@ -6,7 +6,7 @@
 # Each is a folder to unzip anywhere, with an empty main folder for the
 # player's own RTCW files and the install guide.
 #
-#   release/build-iortcw.sh --out DIR --version NAME [--mac-app TAR] [--no-nvda] [--keep]
+#   release/build-iortcw.sh --out DIR --version NAME [--mac-app TAR] [--omnibot DIR] [--no-nvda] [--keep]
 #
 # --mac-app is the iowolfsp.app.tar.gz release/build-iortcw-mac.sh wrote.
 #
@@ -25,18 +25,20 @@ version=""
 nvda=1
 keep=0
 mac_app=""
+omnibot=""
 while [ $# -gt 0 ]; do
     case "$1" in
         --out) out="$2"; shift 2 ;;
         --version) version="$2"; shift 2 ;;
         --no-nvda) nvda=0; shift ;;
         --mac-app) mac_app="$2"; shift 2 ;;
+        --omnibot) omnibot="$2"; shift 2 ;;
         --keep) keep=1; shift ;;
         *) echo "error: unknown argument $1" >&2; exit 2 ;;
     esac
 done
 [ -n "$out" ] && [ -n "$version" ] || {
-    echo "usage: build-iortcw.sh --out DIR --version NAME [--mac-app TAR] [--no-nvda] [--keep]" >&2
+    echo "usage: build-iortcw.sh --out DIR --version NAME [--mac-app TAR] [--omnibot DIR] [--no-nvda] [--keep]" >&2
     exit 2
 }
 
@@ -138,6 +140,12 @@ cp "$workdir/sp_zaccessibility.pk3" "$stage/main/"
 mkdir -p "$stage/main/ui"
 cp "$repo_root/release/rtcw-mp/ui/"*.menu "$stage/main/ui/"
 cp "$src/SP/COPYING.txt" "$stage/COPYING.txt"
+# Multiplayer's bots: Omni-bot's library, waypoints and scripts, in the
+# omni-bot folder beside the game, where the game looks for them.
+if [ -n "$omnibot" ]; then
+    cp -R "$omnibot/data" "$stage/omni-bot"
+    cp "$omnibot/omnibot_rtcw_x64.dll" "$stage/omni-bot/"
+fi
 main_readme "$stage"
 guide Windows "$stage/INSTALL.md"
 if [ "$nvda" -eq 1 ]; then
@@ -160,6 +168,10 @@ if [ -n "$mac_app" ]; then
     cp "$workdir/sp_zaccessibility.pk3" "$stage/main/"
     mkdir -p "$stage/main/ui"
     cp "$repo_root/release/rtcw-mp/ui/"*.menu "$stage/main/ui/"
+    if [ -n "$omnibot" ]; then
+        cp -R "$omnibot/data" "$stage/omni-bot"
+        cp "$omnibot/omnibot_rtcw_mac.so" "$stage/omni-bot/"
+    fi
     main_readme "$stage"
     guide Mac "$stage/INSTALL.md"
     # --symlinks: the app's libraries are reached through links.

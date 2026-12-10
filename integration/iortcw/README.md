@@ -7374,3 +7374,23 @@ Facility's way on; what a player did is the route.
   every ten seconds, turned to the switch. The way beyond waits on it.
 - Tested in Norway from the foot of the mountain: with F pressed, through
   the gates and on west; with F never pressed, kept at the cabin's switch.
+
+## 0419 - Multiplayer bots: Omni-bot
+
+- Multiplayer can now be played against bots, with no one else online:
+  Omni-bot's bots (github.com/jswigart/omni-bot, GPL), the ones Enemy
+  Territory's No Quarter mode has, here for RTCW. The game's multiplayer
+  module calls Omni-bot's library through its RTCW interface
+  (g_rtcwbot_interface.cpp, with g_omnibot_compat.c for what iortcw's
+  game lacks), and finds the library, its waypoints and its scripts in the
+  omni-bot folder beside the game, or where omnibot_path says.
+- "Bots in a match you host", on multiplayer's Accessibility page: none,
+  2, 4 up to 16. As a hosted map starts, that many are added, one by one,
+  and stay: Omni-bot's own minbots and maxbots count players from game
+  events this port does not all send yet, and added too many, then kicked
+  them. Kept in the config.
+- The bots join both teams, choose classes, move on the map's waypoints
+  and fight. Not yet: objectives - dynamite, the flag, doors - which need
+  more of the game's events sent to them.
+- Tested on Beach with a dedicated server: 4 and 6 bots joined and stayed,
+  and killed each other with the Venom, the sniper rifle and rockets.

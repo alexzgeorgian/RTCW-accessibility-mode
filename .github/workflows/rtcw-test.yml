@@ -81,9 +81,14 @@ jobs:
           path: ${{ runner.temp }}/rtcw-mac/iowolfsp.app.tar.gz
           if-no-files-found: error
 
+  # Multiplayer's bots: Omni-bot's library for Windows and the Mac, with
+  # its waypoints and scripts; kept in the cache once built.
+  omnibot:
+    uses: ./.github/workflows/omnibot-rtcw-libs.yml
+
   build:
     name: Build the campaign for Windows, and publish a test build
-    needs: mac
+    needs: [mac, omnibot]
     runs-on: ubuntu-latest
     steps:
       - name: Number the build
@@ -139,9 +144,22 @@ jobs:
           name: rtcw-mac-app
           path: ${{ runner.temp }}/rtcw-mac
 
+      - uses: actions/download-artifact@v4
+        with:
+          name: omnibot-rtcw-data
+          path: ${{ runner.temp }}/omnibot/data
+      - uses: actions/download-artifact@v4
+        with:
+          name: omnibot-rtcw-windows
+          path: ${{ runner.temp }}/omnibot
+      - uses: actions/download-artifact@v4
+        with:
+          name: omnibot-rtcw-mac
+          path: ${{ runner.temp }}/omnibot
+
       - name: Build the downloads, Windows and Mac
         working-directory: accessibility-mode
-        run: ./release/build-iortcw.sh --out "$RUNNER_TEMP/rtcw" --version "$TAG" --mac-app "$RUNNER_TEMP/rtcw-mac/iowolfsp.app.tar.gz"
+        run: ./release/build-iortcw.sh --out "$RUNNER_TEMP/rtcw" --version "$TAG" --mac-app "$RUNNER_TEMP/rtcw-mac/iowolfsp.app.tar.gz" --omnibot "$RUNNER_TEMP/omnibot"
 
       - name: Check the downloads are what they claim
         working-directory: ${{ runner.temp }}/rtcw
@@ -153,7 +171,8 @@ jobs:
           unzip -q "$win.zip" -d extracted
           for f in ioWolfSP.x64.exe SDL264.dll OpenAL64.dll renderer_sp_opengl1_x64.dll nvdaControllerClient.dll \
                    main/cgame_sp_x64.dll main/ui_sp_x64.dll main/qagame_sp_x64.dll INSTALL.md COPYING.txt \
-                   ioWolfMP.x64.exe renderer_mp_opengl1_x64.dll main/cgame_mp_x64.dll main/ui_mp_x64.dll main/qagame_mp_x64.dll; do
+                   ioWolfMP.x64.exe renderer_mp_opengl1_x64.dll main/cgame_mp_x64.dll main/ui_mp_x64.dll main/qagame_mp_x64.dll \
+                   omni-bot/omnibot_rtcw_x64.dll omni-bot/rtcw/scripts/rtcw_autoexec.gm omni-bot/rtcw/nav/mp_beach.way; do
             test -s "extracted/$win/$f" || { echo "::error::$f is not in the Windows download"; exit 1; }
           done
           unzip -q "$mac.zip" -d extracted-mac
@@ -163,6 +182,7 @@ jobs:
                    iowolfsp.app/Contents/MacOS/main/cgame.mp.dylib iowolfsp.app/Contents/MacOS/main/qagame.mp.dylib \
                    iowolfsp.app/Contents/MacOS/main/ui.mp.arm64.dylib iowolfsp.app/Contents/MacOS/main/ui.mp.x86_64.dylib \
                    iowolfsp.app/Contents/MacOS/main/cgame.mp.arm64.dylib iowolfsp.app/Contents/MacOS/main/cgame.mp.x86_64.dylib \
+                   omni-bot/omnibot_rtcw_mac.so omni-bot/rtcw/nav/mp_beach.way \
                    INSTALL.md COPYING.txt; do
             test -e "extracted-mac/$mac/$f" || { echo "::error::$f is not in the Mac download"; exit 1; }
           done
