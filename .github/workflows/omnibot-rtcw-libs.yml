@@ -29,11 +29,13 @@ jobs:
           git remote add origin "$OMNIBOT_REPO"
           git fetch -q --depth 1 origin "$OMNIBOT_COMMIT"
           git checkout -q FETCH_HEAD
+          # Its script engine, GameMonkey, is a submodule of its own.
+          git submodule update -q --init --depth 1 0.83/Omnibot/dependencies/gmscriptex
       - uses: actions/cache@v4
         id: cache
         with:
           path: out
-          key: omnibot-rtcw-win64-${{ env.OMNIBOT_COMMIT }}-1
+          key: omnibot-rtcw-win64-${{ env.OMNIBOT_COMMIT }}-2
       - name: Boost, static
         if: steps.cache.outputs.cache-hit != 'true'
         shell: bash
@@ -44,7 +46,7 @@ jobs:
         if: steps.cache.outputs.cache-hit != 'true'
         shell: bash
         run: |
-          cmake -S ob/0.83/Omnibot -B build -G "Visual Studio 17 2022" -A x64 \
+          cmake -S ob/0.83/Omnibot -B build -A x64 \
             -DOMNIBOT_ET=OFF -DOMNIBOT_RTCW=ON \
             -DCMAKE_TOOLCHAIN_FILE="$VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" \
             -DVCPKG_TARGET_TRIPLET=x64-windows-static
@@ -69,11 +71,13 @@ jobs:
           git remote add origin "$OMNIBOT_REPO"
           git fetch -q --depth 1 origin "$OMNIBOT_COMMIT"
           git checkout -q FETCH_HEAD
+          # Its script engine, GameMonkey, is a submodule of its own.
+          git submodule update -q --init --depth 1 0.83/Omnibot/dependencies/gmscriptex
       - uses: actions/cache@v4
         id: cache
         with:
           path: out
-          key: omnibot-rtcw-mac-${{ env.OMNIBOT_COMMIT }}-1
+          key: omnibot-rtcw-mac-${{ env.OMNIBOT_COMMIT }}-2
       - name: Build omnibot_rtcw_mac.so
         if: steps.cache.outputs.cache-hit != 'true'
         run: |
@@ -100,6 +104,8 @@ jobs:
           git remote add origin "$OMNIBOT_REPO"
           git fetch -q --depth 1 origin "$OMNIBOT_COMMIT"
           git checkout -q FETCH_HEAD
+          # Its script engine, GameMonkey, is a submodule of its own.
+          git submodule update -q --init --depth 1 0.83/Omnibot/dependencies/gmscriptex
       - name: The omni-bot folder, without the libraries
         run: |
           mkdir -p omni-bot/rtcw
