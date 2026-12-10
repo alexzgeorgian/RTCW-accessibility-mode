@@ -35,13 +35,16 @@ jobs:
         id: cache
         with:
           path: out
-          key: omnibot-rtcw-win64-${{ env.OMNIBOT_COMMIT }}-2
+          key: omnibot-rtcw-win64-${{ env.OMNIBOT_COMMIT }}-3
       - name: Boost, static
         if: steps.cache.outputs.cache-hit != 'true'
         shell: bash
         run: |
           "$VCPKG_INSTALLATION_ROOT/vcpkg" install --triplet x64-windows-static \
-            boost-system boost-filesystem boost-regex boost-date-time
+            boost-system boost-filesystem boost-regex boost-date-time boost-thread \
+            boost-algorithm boost-array boost-asio boost-bind boost-dynamic-bitset \
+            boost-interprocess boost-lexical-cast boost-multi-array boost-pool \
+            boost-smart-ptr boost-static-assert boost-config
       - name: Build omnibot_rtcw_x64.dll
         if: steps.cache.outputs.cache-hit != 'true'
         shell: bash
