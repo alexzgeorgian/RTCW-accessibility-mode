@@ -1,0 +1,31 @@
+// X-Labs, as its script plays it, to Deathshead's book (the first
+// objective). Worked out from the level's map and AI script (the player's
+// action triggers in order, the electric barriers and what switches each,
+// the doors and what opens each), not copied from them. One step a line:
+//   kind x y z radius ref "what O says"
+// ref: the brush model of the level's trigger there - once the game has
+// used it, the step and all before it are done, whatever save was loaded.
+// Every way out of the central hall is shut by a live barrier at first.
+// Once four of the first rooms' soldiers are down, more come from the
+// east, and one of them throws the lever of the barrier on the east
+// corridor: off for good. East past a creature's fight, up the ladder at
+// the north-east corner, south to the cages, and on south-west to where a
+// scientist is thrown against the glass - which switches off the barrier
+// south of the east room and breaks the wall beside it. Then back down
+// the ladder, and round by the ground floor to the hall the creatures
+// were caged in, where the book is. The pools are the way to the level's
+// secret room, and not on this way.
+wait   1000 -128  16  96 134 "east along the corridor from the central hall, to the electric barrier before the double doors. It goes off once the soldiers of the first rooms are beaten: fight them, then wait by it"
+goto   1144 -124  16  96  76 "through the double doors: F opens them. A creature fights soldiers in the room beyond: keep back till it is done"
+goto   1540  -96  16  64 125 "east through that room, to the ladder up at its north-east corner"
+goto   1528 -128 224  96 153 "up the ladder: F climbs"
+goto   1344 -344 224  96   0 "south through the double doors: F opens them"
+goto   1288 -576 224  96 154 "on south, to the cages. They open: creatures come out, fight them"
+goto    992 -1232 224 96  67 "south-west through the rooms, to the corridor where a scientist is thrown against the glass. The barrier south of the east room goes off here"
+goto   1288 -576 224  96   0 "back north-east, to the cage room"
+goto   1528 -128 224  64   0 "north, to the ladder down at the north-east corner"
+goto   1264 -124  16  96   0 "down the ladder: F climbs. Then west along the room below"
+goto    970 -170  16  96   0 "west through the double doors: F opens them"
+goto    900 -550  16  96   0 "south, past the barrier there, now off, and through the broken wall"
+goto   1150 -576  16  96   0 "east through the double doors: F opens them"
+goal   1648 -1136 16  64   0 "Deathshead's book, in the hall the creatures were caged in"

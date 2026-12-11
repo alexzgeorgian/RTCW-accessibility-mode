@@ -7634,3 +7634,41 @@ instead. A bridge or platform with no such wall by it is said as before.
 
 Checked on X-Labs: in front of the metal door, and from the west room
 off to its side, O said the way was shut for now.
+
+## 0430 - X-Labs: walls out of sight, the plan's order, ladders and doorways
+
+Found walking X-Labs from its start by O alone, with the level's plan
+(release/rtcw/eta_plans/xlabs.plan, rewritten to the order the level
+really plays: the first rooms' soldiers beaten, the east barrier goes
+off; east, up the north-east ladder, the cages, the scientist at the
+glass; back down and round to the book).
+
+- Walls the level breaks itself (0428) stand in the way even out of
+  sight. The game only sends a piece while it is in sight, so from the
+  corridor north of the central hall O planned straight through the
+  metal door west of it. Now such a piece stands until it is seen gone;
+  pieces the script keeps hidden at first are left out.
+- The plan never skips past a step whose trigger the game has not used
+  yet. X-Labs' way back comes down the corridor it set out from, and at
+  the first step the plan jumped eleven steps on. A later step is also
+  only taken as reached when it is in sight: the flooded room lies under
+  the central hall.
+- A ladder F led to is let go of once climbed. The marker stayed on it,
+  and from the top O led back down to it, round and round.
+- Whether there is a way: tried again with the search's squares half a
+  square over, each way. The doorway to X-Labs' north-east ladder is
+  little over a body wide, and from where the test walk stood O said "No
+  way from here" and the walk stood there to the end.
+- A plan's wait can be a wait by an electric barrier: done once the
+  barrier is off. X-Labs' east barrier has no lever for the player; a
+  soldier throws it once the first rooms' soldiers are down.
+- "The way on is shut for now" (0429) only when there really is no way
+  round.
+- /accessibilityNavSweep route also prints the boxes the way is kept
+  out of.
+
+Checked: the X-Labs walk got past the east barrier and the creature
+room to the north-east ladder; from the spot it stood, the way up is
+now found. Crypt 1 and Crypt 2 behave the same on the build before
+these changes (both stuck early in the fights), so not from these.
+Not yet walked: from the cages on to the book.
