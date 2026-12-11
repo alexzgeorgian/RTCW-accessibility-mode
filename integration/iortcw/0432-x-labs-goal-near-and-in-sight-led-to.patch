@@ -1,0 +1,71 @@
+From b2c269a81c17e23b1f0c8a3bd4652f1a250c1f93 Mon Sep 17 00:00:00 2001
+From: alexzgeorgian <alexzgeorgian@icloud.com>
+Date: Fri, 11 Dec 2026 17:07:01 +0000
+Subject: [PATCH] X-Labs: the level's goal near and in sight is led to, not the
+ long way round
+
+Dropped from the scientist's corridor into the hall of Deathshead's
+book, the tester was led back out to the cage room the plan came round
+by. A goal step within 16 metres, or within 32 and in sight, with a way
+to it, now counts every step before it done. Plan steps are also judged
+in sight at chest height, not at the floor.
+---
+ SP/code/cgame/cg_accessibility_plan.c | 35 ++++++++++++++++++++++++++-
+ 1 file changed, 34 insertions(+), 1 deletion(-)
+
+diff --git a/SP/code/cgame/cg_accessibility_plan.c b/SP/code/cgame/cg_accessibility_plan.c
+index ced9280b..3a56ec60 100644
+--- a/SP/code/cgame/cg_accessibility_plan.c
++++ b/SP/code/cgame/cg_accessibility_plan.c
+@@ -263,6 +263,35 @@ void CG_AccessibilityPlanFrame(void)
+ 					break;
+ 				}
+ 				VectorSubtract(s->at, ps->origin, d);
++				/* The level's goal itself, near and with a way to it: the
++				   steps between it and here are the long way round. In
++				   X-Labs the tester dropped from the scientist's corridor
++				   into the hall of Deathshead's book, metres from it, and
++				   O led back out to the cage room the plan came round by. */
++				if (!Q_stricmp(s->kind, "goal") && fabsf(d[2]) < 160.0f && sqrtf(d[0] * d[0] + d[1] * d[1]) < 1280.0f)
++				{
++					/* Within 16 metres, or within 32 and in sight across
++					   the same hall (the book was 18 metres off). */
++					qboolean near = sqrtf(d[0] * d[0] + d[1] * d[1]) < 640.0f;
++
++					if (!near)
++					{
++						trace_t gt;
++						vec3_t  eye, chest;
++
++						VectorCopy(ps->origin, eye);
++						eye[2] += ps->viewheight;
++						VectorCopy(s->at, chest);
++						chest[2] += 40.0f;
++						CG_Trace(&gt, eye, NULL, NULL, chest, ps->clientNum, MASK_SOLID);
++						near = gt.fraction >= 1.0f;
++					}
++					if (near && CG_AccessibilityRouteReaches(s->at) != 0)
++					{
++						done = i;
++						break;
++					}
++				}
+ 				if (!ETA_PlanDoorStep(s) && fabsf(d[2]) < 160.0f && sqrtf(d[0] * d[0] + d[1] * d[1]) < 320.0f)
+ 				{
+ 					/* And in sight from here: not on the other side of the
+@@ -274,7 +303,11 @@ void CG_AccessibilityPlanFrame(void)
+ 
+ 					VectorCopy(ps->origin, eye);
+ 					eye[2] += ps->viewheight;
+-					CG_Trace(&tr, eye, NULL, NULL, s->at, ps->clientNum, MASK_SOLID);
++					/* Seen at chest height: a point on the floor is hidden
++					   by any table or step before it. */
++					VectorCopy(s->at, d);
++					d[2] += 40.0f;
++					CG_Trace(&tr, eye, NULL, NULL, d, ps->clientNum, MASK_SOLID);
+ 					if (tr.fraction < 1.0f)
+ 					{
+ 						continue;
+-- 
+2.43.0
+
