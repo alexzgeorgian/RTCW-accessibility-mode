@@ -1,0 +1,110 @@
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index 4d48e3a9..9bd0e245 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -10046,6 +10046,86 @@ static qboolean ETA_NoWayViaHatch(const char *what)
+ 	return ETA_NoWayLockedDoor(lever, "the switch that shuts the trapdoors");
+ }
+ 
++/* A wall the level breaks itself - a breakable with no health, still
++   standing - across the straight line from here to there: X-Labs' metal
++   door to the pit room, blown open by a creature as the level goes on.
++   With no way to the way on, O said it "goes over something that moves,
++   a bridge or a platform" and the tester walked into the wall. */
++static qboolean ETA_ScriptedWallBetween(const vec3_t from, const vec3_t to)
++{
++	int n;
++
++	for (n = 0; cg.snap && n < cg.snap->numEntities; n++)
++	{
++		const entityState_t *es = &cg.snap->entities[n];
++		vec3_t              mins, maxs, lo, hi;
++		float               t0 = 0.0f, t1 = 1.0f;
++		int                 k;
++
++		if (es->eType != ET_EXPLOSIVE || !es->solid || !CG_AccessibilityBreakNever(es->modelindex)
++		    || es->modelindex >= cgs.numInlineModels || !cgs.inlineDrawModel[es->modelindex])
++		{
++			continue;
++		}
++		trap_R_ModelBounds(cgs.inlineDrawModel[es->modelindex], mins, maxs);
++		for (k = 0; k < 3; k++)
++		{
++			lo[k] = cg_entities[es->number].lerpOrigin[k] + mins[k] - (k < 2 ? 32.0f : 0.0f);
++			hi[k] = cg_entities[es->number].lerpOrigin[k] + maxs[k] + (k < 2 ? 32.0f : 0.0f);
++		}
++		/* Level with the walk: the wall reaches the floor the player is on. */
++		if (from[2] < lo[2] - 8.0f || from[2] > hi[2] + 64.0f)
++		{
++			continue;
++		}
++		/* Right by the way on, between it and the player's side: from off
++		   to one side, the straight line there runs through the stone
++		   beside the wall, not through the wall itself. */
++		{
++			float cx = (lo[0] + hi[0]) * 0.5f, cy = (lo[1] + hi[1]) * 0.5f;
++			float toWay = sqrtf((to[0] - cx) * (to[0] - cx) + (to[1] - cy) * (to[1] - cy));
++			float toMe  = sqrtf((from[0] - cx) * (from[0] - cx) + (from[1] - cy) * (from[1] - cy));
++			float span  = sqrtf((to[0] - from[0]) * (to[0] - from[0]) + (to[1] - from[1]) * (to[1] - from[1]));
++
++			if (toWay < 480.0f && toMe < span + 160.0f)
++			{
++				return qtrue;
++			}
++		}
++		/* The flat line from here to there through the wall's box. */
++		for (k = 0; k < 2 && t0 <= t1; k++)
++		{
++			float d = to[k] - from[k];
++
++			if (fabsf(d) < 0.001f)
++			{
++				if (from[k] < lo[k] || from[k] > hi[k])
++				{
++					t0 = 2.0f;
++				}
++				continue;
++			}
++			{
++				float a = (lo[k] - from[k]) / d, b = (hi[k] - from[k]) / d;
++
++				if (a > b)
++				{
++					float c = a;
++					a = b;
++					b = c;
++				}
++				t0 = a > t0 ? a : t0;
++				t1 = b < t1 ? b : t1;
++			}
++		}
++		if (t0 <= t1)
++		{
++			return qtrue;
++		}
++	}
++	return qfalse;
++}
++
+ static void ETA_FaceTheWayUnreachable(void)
+ {
+ 	vec3_t      origin;
+@@ -10229,6 +10309,18 @@ static void ETA_FaceTheWayUnreachable(void)
+ 
+ 			flat[2] = 0.0f;
+ 			meters  = (int)(VectorLength(flat) * ETA_QU_TO_METERS + 0.5f);
++			if (meters <= 40 && ETA_ScriptedWallBetween(ps->origin, origin))
++			{
++				CG_AccessibilityStepGiveUp();
++				CG_AccessibilityMarkerForget();
++				ETA_HudNarrator_HoldPassive(cg.time);
++				ETA_Speech_Say(va("The way on, %d %s, %s, is shut for now: a wall the level breaks itself stands "
++				                  "between, and no shot breaks it. It opens as the level goes on. On to your next "
++				                  "objective", meters < 1 ? 1 : meters, meters == 1 ? "meter" : "meters",
++				                  ETA_HudNarrator_RelativeDirection(CG_AccessibilityLeftOfView(origin))));
++				CG_AccessibilityWayOut();
++				return;
++			}
+ 			if (meters <= 40)
+ 			{
+ 				memset(&way, 0, sizeof(way));

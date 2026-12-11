@@ -7616,3 +7616,21 @@ through as before. Most levels have such pieces, from 4 to 39 each.
 
 Checked on X-Labs: from the start toward the pit room, O no longer said
 the way goes through something to break at the metal door.
+
+## 0429 - A way shut by a wall the level breaks itself, said so
+
+With no way to the level's way on close by, on the same floor, O took
+it for a way over something that moves and said: "the map shows no way
+there, so it goes over something that moves, a bridge or a platform.
+Walk at it". At X-Labs the way on was the pit room behind the metal door
+a creature blows open later, and the test walk walked into the wall.
+
+Now, where a wall the level breaks itself (a breakable with no health,
+see 0428) stands between the player and the way on, or right by it:
+"The way on, 6 meters, ahead, is shut for now: a wall the level breaks
+itself stands between, and no shot breaks it. It opens as the level goes
+on. On to your next objective" - and O leads on to the objective
+instead. A bridge or platform with no such wall by it is said as before.
+
+Checked on X-Labs: in front of the metal door, and from the west room
+off to its side, O said the way was shut for now.
