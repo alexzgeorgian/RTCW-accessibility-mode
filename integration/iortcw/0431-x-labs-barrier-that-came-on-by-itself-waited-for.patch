@@ -1,0 +1,119 @@
+From 15654c7418a455e9a21b49eea049dfad185d90b2 Mon Sep 17 00:00:00 2001
+From: alexzgeorgian <alexzgeorgian@icloud.com>
+Date: Fri, 11 Dec 2026 12:27:28 +0000
+Subject: [PATCH] X-Labs: a barrier that came on by itself is waited for, not
+ pulled
+
+---
+ SP/code/cgame/cg_accessibility_keys.c  |  7 +++++
+ SP/code/cgame/cg_accessibility_world.c | 37 +++++++++++++++++++++++++-
+ SP/code/cgame/cg_local.h               |  1 +
+ 3 files changed, 44 insertions(+), 1 deletion(-)
+
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index 8d8538eb..7857ec22 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -10171,6 +10171,13 @@ static void ETA_FaceTheWayUnreachable(void)
+ 
+ 		qboolean gated = CG_AccessibilityGateLever(origin, stand, aim, &toGate, &waiting);
+ 
++		if (gated && waiting && CG_AccessibilityGateLeverJustOn())
++		{
++			ETA_NoWaySay(va("The electric barrier in the way came on a moment ago, %d %s away. It kills. Some go off "
++			                "again by themselves: keep out of it, wait a few seconds, then O again. If it stays on, O "
++			                "then leads to its lever", toGate < 1 ? 1 : toGate, toGate == 1 ? "meter" : "meters"));
++			return;
++		}
+ 		if (gated && waiting)
+ 		{
+ 			ETA_NoWaySay("At the lever of the electric barrier. If it is not pulled yet, F pulls it; the barrier "
+diff --git a/SP/code/cgame/cg_accessibility_world.c b/SP/code/cgame/cg_accessibility_world.c
+index d9f16342..04c76ff9 100644
+--- a/SP/code/cgame/cg_accessibility_world.c
++++ b/SP/code/cgame/cg_accessibility_world.c
+@@ -5690,6 +5690,7 @@ typedef struct
+ 	int      seenAt;           /* last time its state was seen, 0 never */
+ 	int      saidAt, stoppedAt, warnedAt;
+ 	int      ledAt;            /* when O last sent the player to its lever */
++	int      onAt;             /* when it was seen to come on, after being seen off */
+ 	qboolean hasLever;
+ 	int      leverModel;       /* the invisible trigger pressed for its lever */
+ } etaGate_t;
+@@ -16441,6 +16442,10 @@ static void ETA_GatesSee(void)
+ 			continue;
+ 		}
+ 		gate->live = sent;
++		if (gate->seenAt && !was && gate->live)
++		{
++			gate->onAt = cg.time;
++		}
+ 		if (gate->seenAt && was != gate->live)
+ 		{
+ 			vec3_t mid, to;
+@@ -16545,12 +16550,25 @@ qboolean CG_AccessibilityGateCrosses(const float from[3], const float to[3])
+  * as off, and the way looked for again; the first that alone makes the
+  * way is the one. Its lever's stand and the lever itself.
+  */
++/* The last gate CG_AccessibilityGateLever found in the way had come on
++   by itself a moment before: X-Labs' first lever switches its barrier
++   ON for a few seconds, then off again; led back to it, F switched it
++   on again, and O went round and round between the lever and the
++   barrier. Such a gate is waited for, not pulled. */
++static qboolean eta_gateJustOn;
++
++qboolean CG_AccessibilityGateLeverJustOn(void)
++{
++	return eta_gateJustOn;
++}
++
+ qboolean CG_AccessibilityGateLever(const vec3_t goal, vec3_t stand, vec3_t aim, int *metersToGate, qboolean *waiting)
+ {
+ 	int tried = 0, g;
+ 
+ 	ETA_WorldRead();
+-	*waiting = qfalse;
++	*waiting       = qfalse;
++	eta_gateJustOn = qfalse;
+ 	/* Sent to a lever a moment ago, and there now: the lever pulled, the
+ 	   gate goes off a few seconds later, by the level's script - not led
+ 	   to the lever again, where F would switch it back on. */
+@@ -16613,6 +16631,23 @@ qboolean CG_AccessibilityGateLever(const vec3_t goal, vec3_t stand, vec3_t aim,
+ 			vec3_t mid, to;
+ 
+ 			eta_gateIgnore = -1;
++			if (eta_gates[best].onAt && cg.time >= eta_gates[best].onAt && cg.time - eta_gates[best].onAt < 15000)
++			{
++				vec3_t mid, to;
++
++				eta_gateJustOn = qtrue;
++				*waiting       = qtrue;
++				VectorCopy(bestStand, stand);
++				VectorCopy(bestAim, aim);
++				ETA_GateMiddle(&eta_gates[best], mid);
++				VectorSubtract(mid, cg.predictedPlayerState.origin, to);
++				to[2] = 0.0f;
++				if (metersToGate)
++				{
++					*metersToGate = (int)(VectorLength(to) * ETA_QU_TO_METERS + 0.5f);
++				}
++				return qtrue;
++			}
+ 			eta_gates[best].ledAt = cg.time;
+ 			VectorCopy(bestStand, stand);
+ 			VectorCopy(bestAim, aim);
+diff --git a/SP/code/cgame/cg_local.h b/SP/code/cgame/cg_local.h
+index beb8b919..d7de9a0a 100644
+--- a/SP/code/cgame/cg_local.h
++++ b/SP/code/cgame/cg_local.h
+@@ -2551,6 +2551,7 @@ qboolean CG_AccessibilityBreakNeverStanding( int model );
+ int CG_AccessibilityElectricLive( int model );
+ void CG_AccessibilityBreakNeverSeenGone( int model );
+ qboolean CG_AccessibilityGateLever( const vec3_t goal, vec3_t stand, vec3_t aim, int *metersToGate, qboolean *waiting );
++qboolean CG_AccessibilityGateLeverJustOn( void );
+ void CG_AccessibilityGatesFrame( void );
+ void CG_AccessibilityHatchSwitchNoWay( const vec3_t at );
+ int CG_AccessibilityRouteReaches( const vec3_t goal );
+-- 
+2.43.0
+
