@@ -7612,7 +7612,7 @@ the test walk to it and told them to break it.
 Now a breakable the level gives no health is a wall to the way, like
 any other, until the level breaks it - then it is gone from the game
 and the way goes through. Breakables the player can break are led
-through as before. Every level but four has such pieces (4 to 39 each).
+through as before. Most levels have such pieces, from 4 to 39 each.
 
 Checked on X-Labs: from the start toward the pit room, O no longer said
 the way goes through something to break at the metal door.

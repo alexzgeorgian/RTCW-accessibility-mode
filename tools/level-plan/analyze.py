@@ -23,8 +23,9 @@ for e in ents:
 # Trail
 trail = []
 for e in ents:
-    if e.get('classname') == 'ai_trigger' and e.get('ainame', 'player') in ('player', '') and re.match(r'action\d+', e.get('target', '')):
-        trail.append((int(e['target'][6:]), e['target'], box(e)))
+    m = re.match(r'action(\d+)([a-z]?)$', e.get('target', ''))
+    if e.get('classname') == 'ai_trigger' and e.get('ainame', 'player') in ('player', '') and m:
+        trail.append(((int(m.group(1)), m.group(2)), e['target'], box(e)))
 trail.sort()
 print('TRAIL')
 for n, t, bx in trail:
