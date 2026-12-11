@@ -1,4 +1,4 @@
-From b2c269a81c17e23b1f0c8a3bd4652f1a250c1f93 Mon Sep 17 00:00:00 2001
+From cf0b69ffaa063c702463fa43a98912e44e46727e Mon Sep 17 00:00:00 2001
 From: alexzgeorgian <alexzgeorgian@icloud.com>
 Date: Fri, 11 Dec 2026 17:07:01 +0000
 Subject: [PATCH] X-Labs: the level's goal near and in sight is led to, not the
@@ -6,18 +6,70 @@ Subject: [PATCH] X-Labs: the level's goal near and in sight is led to, not the
 
 Dropped from the scientist's corridor into the hall of Deathshead's
 book, the tester was led back out to the cage room the plan came round
-by. A goal step within 16 metres, or within 32 and in sight, with a way
-to it, now counts every step before it done. Plan steps are also judged
+by. A goal step within 8 metres on the same floor, within 16 with a way
+or in sight, or within 32 in sight and with a way, now counts every step
+before it done. The marker left on an earlier step is let go of when the
+plan skips ahead, and the goal step is left to the objective's own
+marker (its point lies under the book, on a table, where no walk ends),
+so O no longer says there is no way first. Plan steps are also judged
 in sight at chest height, not at the floor.
 ---
- SP/code/cgame/cg_accessibility_plan.c | 35 ++++++++++++++++++++++++++-
- 1 file changed, 34 insertions(+), 1 deletion(-)
+ SP/code/cgame/cg_accessibility_keys.c |  6 ++-
+ SP/code/cgame/cg_accessibility_plan.c | 59 ++++++++++++++++++++++++++-
+ 2 files changed, 63 insertions(+), 2 deletions(-)
 
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index 7857ec22..834e28da 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -10264,7 +10264,11 @@ static void ETA_FaceTheWayUnreachable(void)
+ 		/* The level's plan, made from its own map and script, first: its
+ 		   next step, whatever it is - a place, a switch, a spot to walk
+ 		   over, a door that soldiers open. */
+-		if (CG_AccessibilityPlanNext(step, &planKind, &planText))
++		/* Not when the plan's next step is the level's goal itself: that
++		   is the objective, and the objective's own marker leads to it.
++		   Its point lies under Deathshead's book, on a table, where no
++		   walk ends: dropped into its hall, O said there was no way. */
++		if (CG_AccessibilityPlanNext(step, &planKind, &planText) && Q_stricmp(planKind, "goal"))
+ 		{
+ 			const char *how = "O leads there";
+ 
 diff --git a/SP/code/cgame/cg_accessibility_plan.c b/SP/code/cgame/cg_accessibility_plan.c
-index ced9280b..3a56ec60 100644
+index ced9280b..55146662 100644
 --- a/SP/code/cgame/cg_accessibility_plan.c
 +++ b/SP/code/cgame/cg_accessibility_plan.c
-@@ -263,6 +263,35 @@ void CG_AccessibilityPlanFrame(void)
+@@ -183,6 +183,29 @@ static void ETA_PlanSetDone(int done)
+ 	{
+ 		return;
+ 	}
++	/* Several steps on at once - the player dropped or came round to a
++	   later place - and the marker still on an earlier step: let go of
++	   it, so O picks the way from here. Dropped into the hall of
++	   Deathshead's book, the marker was still on the cage room above,
++	   and O said there was no way to it before leading to the book. */
++	if (done > eta_plan.done + 1 && done - 1 < eta_plan.count)
++	{
++		vec3_t     at;
++		const char *name;
++		int        k;
++
++		if (CG_AccessibilityMarkerInfo(at, &name) && !Q_stricmp(name, "the way on"))
++		{
++			for (k = eta_plan.done; k < done - 1; k++)
++			{
++				if (Distance(at, eta_plan.steps[k].at) < 96.0f)
++				{
++					CG_AccessibilityMarkerForget();
++					break;
++				}
++			}
++		}
++	}
+ 	eta_plan.done = done;
+ 	trap_Cvar_Set("eta_planDone", va("%s:%d", eta_plan.map, done));
+ }
+@@ -263,6 +286,36 @@ void CG_AccessibilityPlanFrame(void)
  					break;
  				}
  				VectorSubtract(s->at, ps->origin, d);
@@ -28,23 +80,24 @@ index ced9280b..3a56ec60 100644
 +				   O led back out to the cage room the plan came round by. */
 +				if (!Q_stricmp(s->kind, "goal") && fabsf(d[2]) < 160.0f && sqrtf(d[0] * d[0] + d[1] * d[1]) < 1280.0f)
 +				{
-+					/* Within 16 metres, or within 32 and in sight across
-+					   the same hall (the book was 18 metres off). */
-+					qboolean near = sqrtf(d[0] * d[0] + d[1] * d[1]) < 640.0f;
++					/* Within 8 metres on the same floor: there. Within 16,
++					   with a way to it or in sight; within 32, in sight and
++					   with a way. The book lies on a table, and a walk to
++					   the point under it finds no way: dropped into its
++					   hall two metres off, O still said there was no way. */
++					float    flat = sqrtf(d[0] * d[0] + d[1] * d[1]);
++					qboolean seen;
++					trace_t  gt;
++					vec3_t   eye, chest;
 +
-+					if (!near)
-+					{
-+						trace_t gt;
-+						vec3_t  eye, chest;
-+
-+						VectorCopy(ps->origin, eye);
-+						eye[2] += ps->viewheight;
-+						VectorCopy(s->at, chest);
-+						chest[2] += 40.0f;
-+						CG_Trace(&gt, eye, NULL, NULL, chest, ps->clientNum, MASK_SOLID);
-+						near = gt.fraction >= 1.0f;
-+					}
-+					if (near && CG_AccessibilityRouteReaches(s->at) != 0)
++					VectorCopy(ps->origin, eye);
++					eye[2] += ps->viewheight;
++					VectorCopy(s->at, chest);
++					chest[2] += 64.0f;
++					CG_Trace(&gt, eye, NULL, NULL, chest, ps->clientNum, MASK_SOLID);
++					seen = gt.fraction >= 1.0f;
++					if (flat < 320.0f || ( flat < 640.0f && ( seen || CG_AccessibilityRouteReaches(s->at) != 0 ) )
++					    || ( seen && CG_AccessibilityRouteReaches(s->at) != 0 ))
 +					{
 +						done = i;
 +						break;
@@ -53,7 +106,7 @@ index ced9280b..3a56ec60 100644
  				if (!ETA_PlanDoorStep(s) && fabsf(d[2]) < 160.0f && sqrtf(d[0] * d[0] + d[1] * d[1]) < 320.0f)
  				{
  					/* And in sight from here: not on the other side of the
-@@ -274,7 +303,11 @@ void CG_AccessibilityPlanFrame(void)
+@@ -274,7 +327,11 @@ void CG_AccessibilityPlanFrame(void)
  
  					VectorCopy(ps->origin, eye);
  					eye[2] += ps->viewheight;
