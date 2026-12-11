@@ -1,0 +1,90 @@
+diff --git a/SP/code/cgame/cg_accessibility_route.c b/SP/code/cgame/cg_accessibility_route.c
+index 80323ab6..00a1b9cb 100644
+--- a/SP/code/cgame/cg_accessibility_route.c
++++ b/SP/code/cgame/cg_accessibility_route.c
+@@ -1432,11 +1432,17 @@ static void ETA_RouteLockedDoors(void)
+ 	}
+ 
+ 	eta_routeBreakables = 0;
+-	for (n = 0; !eta_routeOpenBreakables && cg.snap && n < cg.snap->numEntities
++	for (n = 0; cg.snap && n < cg.snap->numEntities
+ 	     && eta_routeLockedCount < ETA_ROUTE_LOCKED_MAX; n++)
+ 	{
+ 		const entityState_t *es = &cg.snap->entities[n];
+ 
++		/* Taken as broken, the way may go through what a shot breaks -
++		   never through what no shot does. */
++		if (eta_routeOpenBreakables && !CG_AccessibilityBreakNever(es->modelindex))
++		{
++			continue;
++		}
+ 		if (es->eType != ET_EXPLOSIVE || es->modelindex <= 0 || es->modelindex >= cgs.numInlineModels
+ 		    || !cgs.inlineDrawModel[es->modelindex] || !es->solid)
+ 		{
+@@ -1453,7 +1459,10 @@ static void ETA_RouteLockedDoors(void)
+ 			eta_routeLocked[eta_routeLockedCount].maxs[k] = origin[k] + maxs[k] + 32.0f;
+ 		}
+ 		eta_routeLockedCount++;
+-		eta_routeBreakables++;
++		if (!CG_AccessibilityBreakNever(model))
++		{
++			eta_routeBreakables++;
++		}
+ 	}
+ }
+ 
+diff --git a/SP/code/cgame/cg_accessibility_world.c b/SP/code/cgame/cg_accessibility_world.c
+index b3925442..379fd48c 100644
+--- a/SP/code/cgame/cg_accessibility_world.c
++++ b/SP/code/cgame/cg_accessibility_world.c
+@@ -5713,6 +5713,18 @@ static char eta_plateWall[MAX_MODELS];   /* 0 not yet found; 'n' 's' 'e' 'w' the
+    made of. 0: not one to break; else what it is called. */
+ static const char *eta_breakModel[MAX_MODELS];
+ 
++/* The map's breakables with no health: parts of a scene the level breaks
++   itself - X-Labs' metal door, blown open by a creature once the player
++   comes by - and never by a shot. Walls to the way, not something to
++   break: O led the test walk to the door, "The way goes through something
++   to break", where shooting does nothing. */
++static qboolean eta_breakNever[MAX_MODELS];
++
++qboolean CG_AccessibilityBreakNever(int model)
++{
++	return (qboolean)( model > 0 && model < MAX_MODELS && eta_breakNever[model] );
++}
++
+ /*
+  * The map's thing to break nearest a place - a switch out of reach -
+  * within so far of it, seen or not: the train yard's door east of the
+@@ -7573,6 +7585,7 @@ static void ETA_ReadMapEntities(void)
+ 	memset(eta_scriptDoorTruck, 0, sizeof(eta_scriptDoorTruck));
+ 	eta_scriptTriggerCount = eta_scriptMoverCount = eta_cornerCount = 0;
+ 	memset(eta_breakModel, 0, sizeof(eta_breakModel));
++	memset(eta_breakNever, 0, sizeof(eta_breakNever));
+ 	memset(eta_doorOpener, 0, sizeof(eta_doorOpener));
+ 	memset(eta_opensDoor, 0, sizeof(eta_opensDoor));
+ 	eta_userCount    = 0;
+@@ -7958,6 +7971,11 @@ static void ETA_ReadMapEntities(void)
+ 		/* A breakable: one with health (the game's own default is 100),
+ 		   named by what it is made of, or by what breaks it when only
+ 		   explosives (spawnflag 32) or dynamite (64) will. */
++		if (!Q_stricmp(classname, "func_explosive") && model[0] == '*' && health[0] && atoi(health) <= 0
++		    && atoi(model + 1) > 0 && atoi(model + 1) < MAX_MODELS)
++		{
++			eta_breakNever[atoi(model + 1)] = qtrue;
++		}
+ 		if (!Q_stricmp(classname, "func_explosive") && model[0] == '*' && (!health[0] || atoi(health) > 0))
+ 		{
+ 			int index = atoi(model + 1), flags = atoi(spawnflags);
+diff --git a/SP/code/cgame/cg_local.h b/SP/code/cgame/cg_local.h
+index 9aab01b7..94ff45b0 100644
+--- a/SP/code/cgame/cg_local.h
++++ b/SP/code/cgame/cg_local.h
+@@ -2546,6 +2546,7 @@ qboolean CG_AccessibilityDoorOpener( int model, const vec3_t doorAt, vec3_t out
+ qboolean CG_AccessibilityWayOutSwitch( const vec3_t wayOut, vec3_t out, vec3_t aim );
+ qboolean CG_AccessibilityHatchSwitch( vec3_t out, vec3_t aim );
+ qboolean CG_AccessibilityGateCrosses( const float from[3], const float to[3] );
++qboolean CG_AccessibilityBreakNever( int model );
+ qboolean CG_AccessibilityGateLever( const vec3_t goal, vec3_t stand, vec3_t aim, int *metersToGate, qboolean *waiting );
+ void CG_AccessibilityGatesFrame( void );
+ void CG_AccessibilityHatchSwitchNoWay( const vec3_t at );

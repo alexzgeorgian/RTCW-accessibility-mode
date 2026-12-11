@@ -7598,3 +7598,21 @@ itself goes back down it, F still climbs it as before.
 Checked on X-Labs: from the foot of the first ladder the test walk
 climbed, fought at the top, and went on round the balcony without being
 sent back down.
+
+## 0428 - What no shot breaks is a wall to the way, not something to break
+
+Where the only way was through something breakable, O led there and
+said "The way goes through something to break". It took every breakable
+the game sends as one the player can break. But a level's breakables
+with no health are parts of a scene the level breaks itself: X-Labs'
+metal door between the west room and the pit room is blown open by a
+creature once the player comes by, and shooting it does nothing. O led
+the test walk to it and told them to break it.
+
+Now a breakable the level gives no health is a wall to the way, like
+any other, until the level breaks it - then it is gone from the game
+and the way goes through. Breakables the player can break are led
+through as before. Every level but four has such pieces (4 to 39 each).
+
+Checked on X-Labs: from the start toward the pit room, O no longer said
+the way goes through something to break at the metal door.
