@@ -1,0 +1,286 @@
+From 21956a935f9271c6b9c92cc798d548dbf4b25f4d Mon Sep 17 00:00:00 2001
+From: alexzgeorgian <alexzgeorgian@icloud.com>
+Date: Sat, 12 Dec 2026 11:14:05 +0000
+Subject: [PATCH] Ladders: to the front of the ladder first; the plan never
+ past an objective not met
+
+Climbing a ladder found by touch from beside it - just come to an item
+lying by it - the player walked at its face on a slant, into the plate
+beside it, and heard "Could not get onto the ladder". The climb now
+walks first to the front of the ladder's middle, when that spot is free
+and in a straight line, then at the ladder. A climb that still fails
+leads O to the ladder's front, where F climbs, instead of leaving the
+player where they stood.
+
+X-Labs: the way back from Deathshead's book goes by the scientist's
+corridor, whose trigger the way there had used, and the plan jumped from
+the cages past the book. No trigger, place or skip now takes the plan
+past a goal whose objective is not met; a met one is passed.
+
+For the automatic walk checks only, with cheats on: eta_killnear fells
+the Lopers near the player, and eta_debugPlan 1 prints the plan's and
+the climb's progress.
+---
+ SP/code/cgame/cg_accessibility_keys.c | 69 +++++++++++++++++++++++++
+ SP/code/cgame/cg_accessibility_plan.c | 72 ++++++++++++++++++++++++++-
+ SP/code/game/g_cmds.c                 | 31 ++++++++++++
+ 3 files changed, 171 insertions(+), 1 deletion(-)
+
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index 834e28da..2c90d62e 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -869,6 +869,21 @@ static void ETA_ClimbStop(const char *say)
+ 		return;
+ 	}
+ 
++	{
++		char debug[8];
++
++		trap_Cvar_VariableStringBuffer("eta_debugPlan", debug, sizeof(debug));
++		if (atoi(debug))
++		{
++			const float *o = cg.predictedPlayerState.origin;
++
++			CG_Printf("CLIMBDBG stop '%s' at %.0f %.0f %.0f point %.0f %.0f %.0f normal %.2f %.2f behind %d stand %d %.0f %.0f round %d %.0f %.0f first %d %.0f %.0f latched %d\n",
++			          say ? say : "", o[0], o[1], o[2], eta_climb.point[0], eta_climb.point[1], eta_climb.point[2],
++			          eta_climb.normal[0], eta_climb.normal[1], eta_climb.behind, eta_climb.hasStand, eta_climb.stand[0],
++			          eta_climb.stand[1], eta_climb.hasRound, eta_climb.round[0], eta_climb.round[1], eta_climb.hasRoundFirst,
++			          eta_climb.roundFirst[0], eta_climb.roundFirst[1], eta_climb.latched);
++		}
++	}
+ 	ETA_ClimbWalk(qfalse);
+ 	ETA_ClimbMove(0);
+ 	ETA_ClimbStrafe(0);
+@@ -968,6 +983,40 @@ static void ETA_ClimbStart(const etaLadder_t *ladder)
+ 	eta_climb.hasStand = ladder->hasStand;
+ 	VectorCopy(ladder->stand, eta_climb.stand);
+ 
++	/* Found by touch from beside it - just come to an item lying by the
++	   ladder: to the front of its middle first, then at it. Walked at its
++	   face from the side, the player came at it on a slant, walked into
++	   the plate beside it, and "Could not get onto the ladder" - the
++	   tester heard it at every ladder with something lying beside it. */
++	if (!eta_climb.hasStand && eta_climb.goesUp && !eta_climb.behind)
++	{
++		const playerState_t *ps    = &cg.predictedPlayerState;
++		vec3_t              bmins = { -15.0f, -15.0f, -24.0f }, bmaxs = { 15.0f, 15.0f, 32.0f };
++		vec3_t              front, off;
++		float               along, side;
++		trace_t             tr;
++
++		VectorMA(eta_climb.point, 32.0f, eta_climb.normal, front);
++		front[2] = ps->origin[2];
++		VectorSubtract(ps->origin, eta_climb.point, off);
++		off[2] = 0.0f;
++		along  = off[0] * eta_climb.normal[0] + off[1] * eta_climb.normal[1];
++		side   = sqrt(fabs(off[0] * off[0] + off[1] * off[1] - along * along));
++		if (side > 12.0f || along < 16.0f)
++		{
++			CG_Trace(&tr, front, bmins, bmaxs, front, ps->clientNum, MASK_PLAYERSOLID);
++			if (!tr.startsolid && !tr.allsolid)
++			{
++				CG_Trace(&tr, ps->origin, bmins, bmaxs, front, ps->clientNum, MASK_PLAYERSOLID);
++				if (tr.fraction >= 1.0f)
++				{
++					eta_climb.hasStand = qtrue;
++					VectorCopy(front, eta_climb.stand);
++				}
++			}
++		}
++	}
++
+ 	/* The map's ladder this is, for its middle across, which the climb
+ 	   keeps to - however the ladder was found. */
+ 	{
+@@ -1031,6 +1080,8 @@ static void ETA_ClimbStart(const etaLadder_t *ladder)
+ 	}
+ }
+ 
++static qboolean ETA_FThingChoice(vec3_t at, char *name, int size, qboolean *pending);
++
+ static void ETA_ClimbFrame(void)
+ {
+ 	const playerState_t *ps       = &cg.predictedPlayerState;
+@@ -1099,6 +1150,24 @@ static void ETA_ClimbFrame(void)
+ 
+ 	if (!eta_climb.latched && cg.time - eta_climb.started > ETA_CLIMB_GRAB_MS)
+ 	{
++		/* Not left there: led to the front of the ladder, by a way that
++		   goes, so F climbs from where it is got onto. The test player,
++		   stopped in a corner beside X-Labs' ladder, heard "Could not get
++		   onto the ladder" and the same climb tried again and again. */
++		vec3_t      front, chosenAt;
++		char        chosenName[64];
++		qboolean    chosenPending;
++
++		VectorMA(eta_climb.point, eta_climb.goesUp ? 32.0f : -32.0f, eta_climb.normal, front);
++		front[2] = eta_climb.goesUp ? ps->origin[2] : eta_climb.point[2];
++		if (eta_climb.goesUp
++		    && !( ETA_FThingChoice(chosenAt, chosenName, sizeof(chosenName), &chosenPending)
++		          && Q_stricmpn(chosenName, "the ladder", 10) ))
++		{
++			ETA_ClimbStop("Could not get onto the ladder. O leads to its front; there F climbs");
++			CG_AccessibilityMarkerSet(front, "the ladder up");
++			return;
++		}
+ 		ETA_ClimbStop("Could not get onto the ladder");
+ 		return;
+ 	}
+diff --git a/SP/code/cgame/cg_accessibility_plan.c b/SP/code/cgame/cg_accessibility_plan.c
+index 55146662..c98cdb1b 100644
+--- a/SP/code/cgame/cg_accessibility_plan.c
++++ b/SP/code/cgame/cg_accessibility_plan.c
+@@ -183,6 +183,16 @@ static void ETA_PlanSetDone(int done)
+ 	{
+ 		return;
+ 	}
++	{
++		char debug[8];
++
++		trap_Cvar_VariableStringBuffer("eta_debugPlan", debug, sizeof(debug));
++		if (atoi(debug))
++		{
++			CG_Printf("plan: done %d -> %d at %.0f %.0f %.0f\n", eta_plan.done, done, cg.predictedPlayerState.origin[0],
++			          cg.predictedPlayerState.origin[1], cg.predictedPlayerState.origin[2]);
++		}
++	}
+ 	/* Several steps on at once - the player dropped or came round to a
+ 	   later place - and the marker still on an earlier step: let go of
+ 	   it, so O picks the way from here. Dropped into the hall of
+@@ -210,6 +220,43 @@ static void ETA_PlanSetDone(int done)
+ 	trap_Cvar_Set("eta_planDone", va("%s:%d", eta_plan.map, done));
+ }
+ 
++/* Whether step i is a goal whose objective is not met yet. The plan's
++   goals are the level's objectives in order: the first goal step is
++   objective 1. A goal met is passed; one not met holds the plan before it,
++   whatever trigger or place further on the player comes by. */
++static qboolean ETA_PlanGoalOpen(int i)
++{
++	int k, n = 0;
++
++	if (Q_stricmp(eta_plan.steps[i].kind, "goal"))
++	{
++		return qfalse;
++	}
++	for (k = 0; k <= i; k++)
++	{
++		if (!Q_stricmp(eta_plan.steps[k].kind, "goal"))
++		{
++			n++;
++		}
++	}
++	return (qboolean)!CG_AccessibilityObjectiveDone(n);
++}
++
++/* The first goal not met from step from on, or the plan's end. */
++static int ETA_PlanGoalLimit(int from)
++{
++	int i;
++
++	for (i = from; i < eta_plan.count; i++)
++	{
++		if (ETA_PlanGoalOpen(i))
++		{
++			return i;
++		}
++	}
++	return eta_plan.count;
++}
++
+ /* Each frame: the steps done so far. A step reached - or any later step
+    walked to, the ones before it done another way, or on a save made
+    before - and a door step whose door is open now. */
+@@ -229,8 +276,12 @@ void CG_AccessibilityPlanFrame(void)
+ 	   fresh install, the plan began a hundred metres back. */
+ 	{
+ 		const char *state = CG_ConfigString(CS_ETA_TRIGGERS);
++		/* Never past an objective not met: X-Labs' way back from the book
++		   goes by the scientist's corridor, whose trigger the way to the
++		   book had used; the plan jumped from the cages past the book. */
++		int         limit = ETA_PlanGoalLimit(done);
+ 
+-		for (i = eta_plan.count - 1; i >= done && state[0] == '!'; i--)
++		for (i = limit - 1; i >= done && state[0] == '!'; i--)
+ 		{
+ 			const etaPlanStep_t *s = &eta_plan.steps[i];
+ 
+@@ -259,6 +310,18 @@ void CG_AccessibilityPlanFrame(void)
+ 		{
+ 			break;
+ 		}
++		/* Nor past an objective not met: X-Labs' plan comes back by the
++		   scientist's corridor after the book, and standing in the
++		   corridor counted the way back as reached, past the book. */
++		else if (ETA_PlanGoalOpen(i))
++		{
++			break;
++		}
++		else if (!Q_stricmp(eta_plan.steps[i].kind, "goal") && i == done)
++		{
++			/* Its objective met: the goal is done. */
++			done = i + 1;
++		}
+ 	}
+ 	/* Right by a later place in the plan, the next step far behind: the
+ 	   steps before it done - on another build, or before a save was made.
+@@ -285,6 +348,13 @@ void CG_AccessibilityPlanFrame(void)
+ 				{
+ 					break;
+ 				}
++				/* Never past an objective not met: X-Labs' plan comes back
++				   by the scientist's corridor after the book, and from the
++				   corridor the plan jumped to the way back, past the book. */
++				if (i - 1 >= done && ETA_PlanGoalOpen(i - 1))
++				{
++					break;
++				}
+ 				VectorSubtract(s->at, ps->origin, d);
+ 				/* The level's goal itself, near and with a way to it: the
+ 				   steps between it and here are the long way round. In
+diff --git a/SP/code/game/g_cmds.c b/SP/code/game/g_cmds.c
+index 494a65ba..53a6e4fe 100644
+--- a/SP/code/game/g_cmds.c
++++ b/SP/code/game/g_cmds.c
+@@ -2173,6 +2173,37 @@ void ClientCommand( int clientNum ) {
+ 		AICast_AccessibilityWay_f( ent );
+ 		return;
+ 	}
++	/* For the automatic walk checks only, with cheats on: the Lopers near
++	   the player fall, as a player's fire would fell them. The check's
++	   stand-in player walks by the guidance and cannot aim; a Loper that
++	   reached it held it in one place for the rest of the run. */
++	if ( Q_stricmp( cmd, "eta_killnear" ) == 0 ) {
++		int i;
++
++		if ( !CheatsOk( ent ) ) {
++			return;
++		}
++		for ( i = 0; i < MAX_CLIENTS; i++ ) {
++			gentity_t *e = &g_entities[i];
++
++			if ( !e->inuse || e == ent || !( e->r.svFlags & SVF_CASTAI ) || e->health <= 0 ) {
++				continue;
++			}
++			if ( AICast_SameTeam( AICast_GetCastState( i ), ent->s.number ) ) {
++				continue;
++			}
++			/* Lopers only: soldiers carry the level's script - in X-Labs
++			   one of them throws the lever of a barrier - and are left be. */
++			if ( e->aiCharacter != AICHAR_LOPER ) {
++				continue;
++			}
++			if ( Distance( e->r.currentOrigin, ent->r.currentOrigin ) > 640 ) {
++				continue;
++			}
++			G_Damage( e, ent, ent, NULL, NULL, 10000, DAMAGE_NO_PROTECTION, MOD_TELEFRAG );
++		}
++		return;
++	}
+ #endif
+ 
+ 	// RF, client damage commands
+-- 
+2.43.0
+

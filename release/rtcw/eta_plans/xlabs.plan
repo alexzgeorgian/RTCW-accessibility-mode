@@ -1,5 +1,6 @@
 // X-Labs, as its script plays it, to Deathshead's book (the first
-// objective). Worked out from the level's map and AI script (the player's
+// objective), and on to the gestation area's entrance (the second, and the
+// level's end). Worked out from the level's map and AI script (the player's
 // action triggers in order, the electric barriers and what switches each,
 // the doors and what opens each), not copied from them. One step a line:
 //   kind x y z radius ref "what O says"
@@ -29,3 +30,29 @@ goto    970 -170  16  96   0 "west through the double doors: F opens them"
 goto    900 -550  16  96   0 "south, past the barrier there, now off, and through the broken wall"
 goto   1150 -576  16  96   0 "east through the double doors: F opens them"
 goal   1648 -1136 16  64   0 "Deathshead's book, in the hall the creatures were caged in"
+// After the book: the hall has no way west on the ground floor, so back
+// out the way the plan came in, up the north-east ladder, and on along the
+// level's trail (its action triggers 6, 7, 8, 10, 11 and 12) across the
+// upper floor, down past the pools, and west to the great doors of the
+// gestation area. A lever on the wall beside the first opens it (and meets
+// the second objective); a lever past it opens the second; beyond that the
+// entrance ends the level. Stand points are the floor (-128) and 24.
+goto   1150 -576  16  96   0 "out of the hall: west through the double doors: F opens them"
+goto    900 -550  16  96   0 "north, through the broken wall"
+goto    970 -170  16  96   0 "north, to the double doors: F opens them"
+goto   1540  -96  16  64   0 "east along the room to the ladder at its north-east corner"
+goto   1528 -128 224  96   0 "up the ladder: F climbs"
+goto   1344 -344 224  96   0 "south through the double doors"
+goto   1288 -576 224  96   0 "on south, through the cage room"
+goto    992 -1232 224 96   0 "south-west, to the corridor by the glass where the scientist was thrown"
+goto    904 -912 224  96  46 "north-west along the upper corridor"
+goto    320 -1024 224 96  66 "west along the upper floor"
+goto     64 -400 224  96  43 "north through the rooms of the upper floor"
+goto   -440   68  16  96  33 "down to the ground floor, west of the central hall"
+goto   -320 -640 -120 96  65 "south and down, by the pools"
+goto  -1072 -1152 16  96  64 "west, to the corridor before the great doors"
+press -1362 -1504 -104 48 173 "the lever by the great doors of the gestation area, on the west wall: F pulls it. It opens the first great door"
+goto   -640 -1960 -104 96   0 "south through the first great door"
+press  -540 -2296 -104 48 172 "the lever of the second great door, on the east wall: F pulls it"
+goto   -640 -2420 -104 96   0 "south through the second great door"
+goto   -640 -2632 -104 96 124 "on south, to the entrance of the gestation area: the level ends there"
