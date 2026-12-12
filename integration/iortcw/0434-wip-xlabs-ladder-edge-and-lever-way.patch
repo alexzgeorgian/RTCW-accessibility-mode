@@ -1,0 +1,760 @@
+From 70d03bec9ca1fe7c82362793992604e327fa61c1 Mon Sep 17 00:00:00 2001
+From: alexzgeorgian <alexzgeorgian@icloud.com>
+Date: Sat, 12 Dec 2026 23:00:11 +0000
+Subject: [PATCH] X-Labs, work in progress: the ladder-down edge while O leads,
+ barrier lever way
+
+Saved before testing is finished: the edge guard lets O's way go on to
+a ladder down whose top is at the crate's lip; the way to the electric
+barrier's lever still goes down that ladder and back up again.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Pct3fLVr63DaiYFrUJ3EpA
+---
+ SP/code/cgame/cg_accessibility.c        |   5 +
+ SP/code/cgame/cg_accessibility_keys.c   |  42 +++-
+ SP/code/cgame/cg_accessibility_route.c  | 247 ++++++++++++++++++++++--
+ SP/code/cgame/cg_accessibility_things.c |  32 ++-
+ SP/code/cgame/cg_accessibility_world.c  | 159 ++++++++++++++-
+ SP/code/cgame/cg_local.h                |   2 +
+ SP/code/game/g_cmds.c                   |  14 +-
+ 7 files changed, 479 insertions(+), 22 deletions(-)
+
+diff --git a/SP/code/cgame/cg_accessibility.c b/SP/code/cgame/cg_accessibility.c
+index 51504a13..4cc2d622 100644
+--- a/SP/code/cgame/cg_accessibility.c
++++ b/SP/code/cgame/cg_accessibility.c
+@@ -904,6 +904,7 @@ void CG_AccessibilityInit( void ) {
+ 	trap_AddCommand( "accessibilityNavSweep" );
+ 	trap_AddCommand( "accessibilityDoorPlan" );
+ 	trap_AddCommand( "accessibilityRouteRecord" );
++	trap_AddCommand( "accessibilityRouteProbe" );
+ 	trap_AddCommand( "accessibilitySecretJumpTest" );
+ 	trap_AddCommand( "accessibilityAhead" );
+ 	trap_AddCommand( "accessibilityObjectives" );
+@@ -960,6 +961,10 @@ qboolean CG_AccessibilityCommand( const char *cmd ) {
+ 		CG_AccessibilityDoorPlan_f();
+ 		return qtrue;
+ 	}
++	if ( !Q_stricmp( cmd, "accessibilityRouteProbe" ) ) {
++		CG_AccessibilityRouteProbe_f();
++		return qtrue;
++	}
+ 	if ( !Q_stricmp( cmd, "accessibilityRouteRecord" ) ) {
+ 		CG_AccessibilityRouteRecord_f();
+ 		return qtrue;
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index 2c90d62e..4290faea 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -6785,6 +6785,33 @@ static void ETA_EdgeGuardFrame(void)
+ 	{
+ 		return;
+ 	}
++	/* F's walk to a ladder down, its top at a crate's edge: the ladder is
++	   caught at the lip, so the drop beside it is never fallen. Stopped
++	   there, X-Labs' crate by the barrier's lever went round and round -
++	   "the way goes down it: F climbs", the edge, and back. */
++	if (eta_guideByF)
++	{
++		return;
++	}
++	/* Nor while O leads there: the way's next step a ladder down whose
++	   top is at this lip, a step or two ahead. Stopped there, the X-Labs
++	   test player stood at "Edge of the crate. Drop 6 meters" by the
++	   barrier lever's ladder, and the way to the lever went to and fro. */
++	{
++		vec3_t   from, to;
++		qboolean up = qtrue;
++
++		if (CG_AccessibilityMarkerLadderFrom(from, &up) && !up && fabsf(from[2] - ps->origin[2]) < 48.0f)
++		{
++			VectorSubtract(from, ps->origin, to);
++			to[2] = 0.0f;
++			if (VectorLength(to) < walked + 96.0f
++			    && ( VectorLength(to) < 24.0f || fabsf(AngleSubtract(vectoyaw(to), yaw)) < 50.0f ))
++			{
++				return;
++			}
++		}
++	}
+ 
+ 	/* The way's own jump, lined up across and walked at: made at the
+ 	   edge, not stopped before it - stopped there, W again walked the test
+@@ -7623,7 +7650,20 @@ static void ETA_WayCueFrame(void)
+ 				qboolean up = ladder.goesUp;
+ 
+ 				CG_AccessibilityMarkerLadderFrom(from, &up);
+-				ETA_Speech_Say(up ? "Ladder here, the way goes up it: F climbs" : "Ladder here, the way goes down it: F climbs");
++				/* The way still down a ladder the player has just come
++				   down - at its foot, where it goes up: the way is an old
++				   one. At X-Labs' north-east ladder the test player, down
++				   it, heard "the way goes down it", pressed F, climbed
++				   back up, and went up and down for an hour. Found again
++				   from here instead. */
++				if (up != ladder.goesUp)
++				{
++					CG_AccessibilityMarkerReplan();
++				}
++				else
++				{
++					ETA_Speech_Say(up ? "Ladder here, the way goes up it: F climbs" : "Ladder here, the way goes down it: F climbs");
++				}
+ 			}
+ 			(void)above;
+ 		}
+diff --git a/SP/code/cgame/cg_accessibility_route.c b/SP/code/cgame/cg_accessibility_route.c
+index c81f980d..e5fe735e 100644
+--- a/SP/code/cgame/cg_accessibility_route.c
++++ b/SP/code/cgame/cg_accessibility_route.c
+@@ -509,6 +509,91 @@ static void ETA_RouteFloorTrace(trace_t *trace, const float start[3], const floa
+ /**
+  * @brief Can a player walk one square, and at what height do they land.
+  */
++/*
++ * Up through water: how far a swimmer under water at from rises before
++ * the surface, or 0 with none over them. X-Labs' secret area stands at
++ * the top of a flooded shaft, reached from the pools below by swimming
++ * up it; the way-finder knew steps and jumps only, and had no way there.
++ */
++static float ETA_RouteSwimLift(const float from[3])
++{
++	trace_t water;
++	vec3_t  eye, top;
++
++	VectorSet(eye, from[0], from[1], from[2] + 12.0f);
++	if (!( CG_PointContents(eye, -1) & CONTENTS_WATER ))
++	{
++		return 0.0f;
++	}
++	VectorSet(top, from[0], from[1], from[2] + 512.0f);
++	/* Down from above, to the water's top: the surface over the swimmer. */
++	trap_CM_BoxTrace(&water, top, eye, NULL, NULL, 0, CONTENTS_WATER);
++	if (water.startsolid || water.fraction >= 1.0f)
++	{
++		return 0.0f;
++	}
++	return water.endpos[2] - from[2] + 8.0f;   /* the body's middle just over it */
++}
++
++/*
++ * Down through water, to a way on under it: how deep a swimmer at from
++ * dives before the way sideways to to is open, or 0. From X-Labs' great
++ * pool the way to its secret area goes under the pool's wall, by a
++ * passage at its bottom; the way-finder swam at the top only.
++ */
++static vec3_t eta_routeDiveTop;   /* where the last dive found went down from */
++
++static float ETA_RouteSwimDive(const float from[3], const float to[3])
++{
++	static const vec3_t mins = { -ETA_ROUTE_HALF_WIDTH, -ETA_ROUTE_HALF_WIDTH, -24.0f + 18.0f };
++	static const vec3_t maxs = { ETA_ROUTE_HALF_WIDTH, ETA_ROUTE_HALF_WIDTH, 24.0f };
++	static const float  backs[4] = { 0.0f, 8.0f, 16.0f, 24.0f };
++	trace_t trace;
++	vec3_t  at, top, under, side, dir;
++	float   d;
++	int     b;
++
++	VectorSet(at, from[0], from[1], from[2] - 8.0f);
++	if (!( CG_PointContents(at, -1) & CONTENTS_WATER ))
++	{
++		return 0.0f;
++	}
++	VectorSet(dir, to[0] - from[0], to[1] - from[1], 0.0f);
++	VectorNormalize(dir);
++	/* Down from a little back from the wall the way goes under: a square
++	   against the pool's side is too near it for a body to sink there. */
++	for (b = 0; b < 4; b++)
++	{
++		VectorSet(top, from[0] - dir[0] * backs[b], from[1] - dir[1] * backs[b], from[2]);
++		ETA_RouteBoxTrace(&trace, top, top, mins, maxs);
++		if (trace.startsolid)
++		{
++			continue;
++		}
++		for (d = 32.0f; d <= 512.0f; d += 32.0f)
++		{
++			VectorSet(under, top[0], top[1], top[2] - d);
++			if (!( CG_PointContents(under, -1) & CONTENTS_WATER ))
++			{
++				break;
++			}
++			ETA_RouteBoxTrace(&trace, top, under, mins, maxs);
++			if (trace.startsolid || trace.fraction < 1.0f)
++			{
++				break;   /* the bottom */
++			}
++			VectorSet(side, to[0], to[1], under[2]);
++			ETA_RouteBoxTrace(&trace, under, side, mins, maxs);
++			if (!trace.startsolid && trace.fraction >= 1.0f)
++			{
++				VectorCopy(top, eta_routeDiveTop);
++				return d;
++			}
++		}
++	}
++	return 0.0f;
++}
++
+ static int ETA_RouteMoveExact(void *context, const float from[3], float to[3])
+ {
+ 	static const vec3_t mins = { -ETA_ROUTE_HALF_WIDTH, -ETA_ROUTE_HALF_WIDTH, -24.0f + 18.0f };
+@@ -525,6 +610,7 @@ static int ETA_RouteMoveExact(void *context, const float from[3], float to[3])
+ 	qboolean ledge  = qfalse;
+ 	qboolean crouch = qfalse;
+ 	qboolean lowLift = qfalse;
++	qboolean dive    = qfalse;
+ 	int      i;
+ 
+ 	(void)context;
+@@ -551,16 +637,29 @@ static int ETA_RouteMoveExact(void *context, const float from[3], float to[3])
+ 		   step above the feet, so the jump's lift (ETA_ROUTE_JUMP_LIFT,
+ 		   36) clears a ledge of 54 - the jump and the game's step up at
+ 		   its top, a little short of the most, to leave room. */
+-		for (i = 0; i < 2; i++)
++		for (i = 0; i < 4; i++)
+ 		{
+-			lift = lifts[i];
+-			VectorCopy(from, start);
+-			VectorCopy(from, end);
++			lift = i < 2 ? lifts[i] : i == 2 ? ETA_RouteSwimLift(from) : -ETA_RouteSwimDive(from, to);
++			if (( i == 2 && lift <= lifts[1] ) || ( i == 3 && lift >= 0.0f ))
++			{
++				continue;   /* no water to rise or dive through */
++			}
++
++			VectorCopy(i == 3 ? eta_routeDiveTop : from, start);
++			VectorCopy(start, end);
+ 			end[2] += lift;
+ 			ETA_RouteBoxTrace(&trace, start, end, mins, maxs);
+ 
+ 			if (trace.startsolid || trace.fraction < 1.0f)
+ 			{
++				/* No room to rise: under a flooded ceiling the way on may
++				   still go down - X-Labs' pools are joined below their
++				   closed tops. */
++				if (i < 3 && ETA_RouteSwimDive(from, to) > 0.0f)
++				{
++					i = 2;
++					continue;
++				}
+ 				return ETA_PATH_NONE;
+ 			}
+ 
+@@ -574,16 +673,18 @@ static int ETA_RouteMoveExact(void *context, const float from[3], float to[3])
+ 			}
+ 		}
+ 
+-		if (i == 2)
++		if (i == 4)
+ 		{
+ 			return ETA_PATH_NONE;
+ 		}
+ 
+-		/* Only a jump clears the higher of the two. */
+-		if (i == 1)
++		/* Only a jump clears the higher of the two - or, rising through
++		   water, the jump key held. Diving, the crouch key. */
++		if (i == 1 || i == 2)
+ 		{
+ 			ledge = qtrue;
+ 		}
++		dive = (qboolean)( i == 3 );
+ 		lowLift = (qboolean)( i == 0 );
+ 	}
+ 
+@@ -597,6 +698,10 @@ static int ETA_RouteMoveExact(void *context, const float from[3], float to[3])
+ 		}
+ 		crouch = qtrue;
+ 	}
++	if (dive)
++	{
++		crouch = qtrue;   /* down through the water: the crouch key */
++	}
+ 	end[0] = to[0];
+ 	end[1] = to[1];
+ 
+@@ -609,7 +714,7 @@ static int ETA_RouteMoveExact(void *context, const float from[3], float to[3])
+ 	   four metres back to the street, and from the street went up the
+ 	   ladder again - the tester kept climbing, and never got to the
+ 	   rifle on the walkway. */
+-	down[2] -= 18.0f + lift + ( eta_route.jumps ? ETA_ROUTE_SEARCH_DROP : ETA_ROUTE_MAX_DROP );
++	down[2] -= 18.0f + ( lift > 0.0f ? lift : 0.0f ) + ( eta_route.jumps ? ETA_ROUTE_SEARCH_DROP : ETA_ROUTE_MAX_DROP );
+ 
+ 	ETA_RouteFloorTrace(&trace, start, down, footMins, footMaxs);
+ 
+@@ -680,8 +785,21 @@ static int ETA_RouteMoveExact(void *context, const float from[3], float to[3])
+ 			trace_t water;
+ 			vec3_t  above;
+ 
+-			VectorSet(above, to[0], to[1], eye[2] + 128.0f);
++			/* The top within a pool's depth, and nothing solid between:
++			   X-Labs' flooded shaft rises ten metres to its secret area,
++			   swum up, not along its floor. */
++			VectorSet(above, to[0], to[1], eye[2] + 512.0f);
+ 			trap_CM_BoxTrace(&water, above, eye, NULL, NULL, 0, CONTENTS_WATER);
++			if (!water.startsolid && water.fraction < 1.0f)
++			{
++				trace_t clear;
++
++				trap_CM_BoxTrace(&clear, eye, water.endpos, NULL, NULL, 0, MASK_SOLID);
++				if (clear.startsolid || clear.fraction < 1.0f)
++				{
++					water.fraction = 1.0f;   /* a ceiling between: no top to come up to */
++				}
++			}
+ 			/* None: a passage under water. Gone through only short -
+ 			   each square of it costs as much as several on dry floor
+ 			   (ETA_RouteEdgeExtra) - for the player to come up for air
+@@ -691,6 +809,11 @@ static int ETA_RouteMoveExact(void *context, const float from[3], float to[3])
+ 				return crouch ? ETA_PATH_CROUCH : ETA_PATH_WALK;
+ 			}
+ 			to[2] = water.endpos[2] - 24.0f;
++			/* Up through it, more than a step: the jump key held. */
++			if (!dive && to[2] - from[2] > 48.0f)
++			{
++				return ETA_PATH_JUMP;
++			}
+ 			return crouch ? ETA_PATH_CROUCH : ETA_PATH_WALK;
+ 		}
+ 	}
+@@ -2201,7 +2324,12 @@ static void ETA_RoutePlanWith(qboolean jumps)
+ 		   tester, jumping for it alone, fell. */
+ 		if (eta_marker.walkOnto)
+ 		{
+-			ETA_PathFinder_SetGoalHeight(32.0f);
++			vec3_t below;
++
++			/* Over water, though - X-Labs' secret area at the top of its
++			   flooded shaft - the swimmer floats a little under it. */
++			VectorSet(below, goal[0], goal[1], goal[2] - 48.0f);
++			ETA_PathFinder_SetGoalHeight(( CG_PointContents(below, -1) & CONTENTS_WATER ) ? 64.0f : 32.0f);
+ 		}
+ 	}
+ 	/* The level's next step up on something: on it, not beside it. The
+@@ -2284,6 +2412,87 @@ static struct
+ } eta_reachesKept[ETA_REACHES_KEPT];
+ static int eta_reachesNext;
+ 
++/* accessibilityRouteProbe x y z: a search from the player to there, and
++   where it got to - for working out why a way is not found. */
++void CG_AccessibilityRouteProbe_f(void)
++{
++	float         start[3], to[3], p[3], best[3];
++	int           began, i, n;
++	float         bestD = 1e9f;
++	ETA_PathState state;
++	char          a[32];
++
++	for (i = 0; i < 3; i++)
++	{
++		trap_Argv(1 + i, a, sizeof(a));
++		to[i] = (float)atof(a);
++	}
++	ETA_RouteLockedDoors();
++	eta_route.jumps = qtrue;
++	ETA_RouteStartAt(cg.predictedPlayerState.origin, start);
++	ETA_PathFinder_Begin(start, to, ETA_ROUTE_CELL, ETA_ROUTE_CELL * 2.0f, qfalse);
++	began = trap_Milliseconds();
++	do
++	{
++		ETA_PathFinder_SetLeap(ETA_RouteLeap);
++		ETA_PathFinder_SetExtra(ETA_RouteEdgeExtra);
++		state = ETA_PathFinder_Step(ETA_ROUTE_BUDGET_STEP, ETA_RouteMove, NULL);
++	}
++	while (state == ETA_PATH_SEARCHING && trap_Milliseconds() - began < 8000);
++	n = ETA_PathFinder_NodeCount();
++	VectorCopy(start, best);
++	for (i = 0; i < n; i++)
++	{
++		float d;
++
++		ETA_PathFinder_Node(i, p);
++		d = Distance(p, to);
++		if (d < bestD)
++		{
++			bestD = d;
++			VectorCopy(p, best);
++		}
++	}
++	CG_Printf("probe-ms %d\n", trap_Milliseconds() - began);
++	for (i = 0; i < ETA_PathFinder_PointCount() && i < 60; i++)
++	{
++		ETA_PathFinder_Point(i, p);
++		CG_Printf("probe-point %d kind %d at %.0f %.0f %.0f\n", i, (int)ETA_PathFinder_PointKind(i), p[0], p[1], p[2]);
++	}
++	CG_Printf("probe: state %d, %d squares, start %.0f %.0f %.0f, nearest %.0f %.0f %.0f (%.0f off), points %d\n", (int)state, n,
++	          start[0], start[1], start[2], best[0], best[1], best[2], bestD, ETA_PathFinder_PointCount());
++	{
++		static const float dd[4][2] = { { 32, 0 }, { -32, 0 }, { 0, 32 }, { 0, -32 } };
++		int                k;
++
++		for (k = 0; k < 4; k++)
++		{
++			float   nb[3];
++			int     r;
++			trace_t tr;
++			vec3_t  up;
++
++			VectorSet(nb, best[0] + dd[k][0], best[1] + dd[k][1], best[2]);
++			r = ETA_RouteMoveExact(NULL, best, nb);
++			VectorSet(up, best[0], best[1], best[2] + 64.0f);
++			trap_CM_BoxTrace(&tr, best, up, NULL, NULL, 0, MASK_SOLID);
++			CG_Printf("probe-move %+.0f %+.0f: %d to z %.0f, dive %.0f, lift %.0f, up-free %.2f, water here %d\n", dd[k][0], dd[k][1], r, nb[2],
++			          ETA_RouteSwimDive(best, nb), ETA_RouteSwimLift(best), tr.fraction, ( CG_PointContents(best, -1) & CONTENTS_WATER ) ? 1 : 0);
++		}
++	}
++	for (i = 0; i < n; i++)
++	{
++		ETA_PathFinder_Node(i, p);
++		if (CG_PointContents(p, -1) & CONTENTS_WATER)
++		{
++			CG_Printf("probe-water %.0f %.0f %.0f\n", p[0], p[1], p[2]);
++		}
++	}
++	ETA_RouteForget();
++	began = trap_Milliseconds();
++	CG_Printf("probe-reaches %d in %d ms\n", CG_AccessibilityRouteReaches(to), trap_Milliseconds() - began);
++}
++
+ int CG_AccessibilityRouteReaches(const vec3_t goal)
+ {
+ 	float         start[3], to[3];
+@@ -5990,7 +6199,7 @@ qboolean CG_AccessibilityMarkerWayAhead(vec3_t out)
+    the machine gun room. */
+ static void ETA_RouteLegText(int from, char *out, size_t size)
+ {
+-	int      count = ETA_PathFinder_PointCount(), i, crouch = 0, ladder = 0, jump = 0, meters;
++	int      count = ETA_PathFinder_PointCount(), i, crouch = 0, ladder = 0, jump = 0, underWater = 0, meters;
+ 	vec3_t   start, point, prev, step;
+ 	float    headYaw = 0.0f, run = 0.0f, rise;
+ 	qboolean headSet = qfalse;
+@@ -6026,6 +6235,15 @@ static void ETA_RouteLegText(int from, char *out, size_t size)
+ 		{
+ 			break;   /* the next turn: the stretch ends there */
+ 		}
++		{
++			vec3_t eye;
++
++			VectorSet(eye, point[0], point[1], point[2] + 36.0f);
++			if (CG_PointContents(eye, -1) & CONTENTS_WATER)
++			{
++				underWater = 1;
++			}
++		}
+ 		if (kind == ETA_PATH_CROUCH)
+ 		{
+ 			crouch = 1;
+@@ -6060,13 +6278,16 @@ static void ETA_RouteLegText(int from, char *out, size_t size)
+ 	{
+ 		Q_strcat(words, sizeof(words), ", going down");
+ 	}
++	/* Under water the crouch key dives and the jump key swims up: X-Labs'
++	   pools are joined below their walls, and its secret area is at the
++	   top of a flooded shaft. */
+ 	if (crouch)
+ 	{
+-		Q_strcat(words, sizeof(words), ", through a low passage: crouch");
++		Q_strcat(words, sizeof(words), underWater ? ", diving under: hold crouch" : ", through a low passage: crouch");
+ 	}
+ 	if (jump)
+ 	{
+-		Q_strcat(words, sizeof(words), ", with a jump");
++		Q_strcat(words, sizeof(words), underWater ? ", swimming up: hold jump" : ", with a jump");
+ 	}
+ 	if (ladder)
+ 	{
+diff --git a/SP/code/cgame/cg_accessibility_things.c b/SP/code/cgame/cg_accessibility_things.c
+index 1ec4e34c..d56d4d7e 100644
+--- a/SP/code/cgame/cg_accessibility_things.c
++++ b/SP/code/cgame/cg_accessibility_things.c
+@@ -191,8 +191,36 @@ static qboolean ETA_SecretHere(const eta_thing_t *thing, int area)
+ 	{
+ 		return qtrue;
+ 	}
+-	return (qboolean)( ETA_ThingNear(cg.predictedPlayerState.origin, thing->point, ETA_SECRET_HINT)
+-	                   && ETA_ThingInSight(thing) );
++	if (ETA_ThingNear(cg.predictedPlayerState.origin, thing->point, ETA_SECRET_HINT) && ETA_ThingInSight(thing))
++	{
++		return qtrue;
++	}
++	/* One swum to: where the water it is reached through is open to the
++	   air, here as any other would be - X-Labs' from its pools. */
++	{
++		vec3_t ways[4];
++		int    i, n = CG_AccessibilitySecretWaterWays(thing->point, ways);
++
++		for (i = 0; i < n; i++)
++		{
++			if (area >= 0 && CG_AccessibilityAreaHolds(area, ways[i])
++			    && fabsf(ways[i][2] - cg.predictedPlayerState.origin[2]) < 128.0f)
++			{
++				return qtrue;
++			}
++			if (ETA_ThingNear(cg.predictedPlayerState.origin, ways[i], ETA_SECRET_HINT))
++			{
++				eta_thing_t way = *thing;
++
++				VectorCopy(ways[i], way.point);
++				if (ETA_ThingInSight(&way))
++				{
++					return qtrue;
++				}
++			}
++		}
++	}
++	return qfalse;
+ }
+ 
+ /*
+diff --git a/SP/code/cgame/cg_accessibility_world.c b/SP/code/cgame/cg_accessibility_world.c
+index 04c76ff9..c4572870 100644
+--- a/SP/code/cgame/cg_accessibility_world.c
++++ b/SP/code/cgame/cg_accessibility_world.c
+@@ -5860,9 +5860,128 @@ static struct
+ 	vec3_t   at;
+ 	qboolean breakIn;   /* the way in is broken through */
+ 	qboolean switchIn;  /* or behind a door a switch opens */
++	int      waterIn;   /* or swum to: how many places the water is gone into */
++	vec3_t   entry[4];  /* where, at its open surface, nearest by the water first */
+ }          eta_secrets[ETA_MAX_SECRETS];
+ static int eta_secretCount;
+ 
++/*
++ * A secret area swum to. X-Labs' is a room at the top of a flooded shaft,
++ * reached only under water from the pools below: from the pools' room it
++ * is a floor up, out of sight, and T never had it. The water under it is
++ * followed, a cell at a time, to where it is open to the air - the pools
++ * the player can dive into - and those are its ways in.
++ */
++#define ETA_WATER_CELL  32.0f
++#define ETA_WATER_CELLS 6144
++
++static int ETA_WaterAt(const vec3_t p)
++{
++	int c = trap_CM_PointContents(p, 0);
++
++	return ( c & MASK_WATER ) ? 1 : ( c & CONTENTS_SOLID ) ? 2 : 0;
++}
++
++static void ETA_SecretWaterWay(const vec3_t at, int n)
++{
++	static short cell[ETA_WATER_CELLS][3];
++	static const int dirs[6][3] = { { 1, 0, 0 }, { -1, 0, 0 }, { 0, 1, 0 }, { 0, -1, 0 }, { 0, 0, 1 }, { 0, 0, -1 } };
++	vec3_t start, p;
++	int    head = 0, tail = 0, i, k, d;
++
++	eta_secrets[n].waterIn = 0;
++	for (d = 0; d <= 160; d += 16)
++	{
++		VectorCopy(at, start);
++		start[2] -= d;
++		if (ETA_WaterAt(start) == 1)
++		{
++			break;
++		}
++	}
++	if (d > 160)
++	{
++		return;
++	}
++	cell[tail][0] = cell[tail][1] = cell[tail][2] = 0;
++	tail++;
++	while (head < tail && eta_secrets[n].waterIn < 4)
++	{
++		int x = cell[head][0], y = cell[head][1], z = cell[head][2];
++
++		head++;
++		/* Open to the air above: a way in, unless it is the shaft's own
++		   top under the secret, or beside a way in already found. */
++		VectorSet(p, start[0] + x * ETA_WATER_CELL, start[1] + y * ETA_WATER_CELL, start[2] + ( z + 1 ) * ETA_WATER_CELL);
++		if (ETA_WaterAt(p) == 0)
++		{
++			vec3_t surface;
++			float  dx = p[0] - at[0], dy = p[1] - at[1];
++
++			VectorSet(surface, p[0], p[1], p[2] - ETA_WATER_CELL * 0.5f);
++			for (i = 0; i < eta_secrets[n].waterIn; i++)
++			{
++				if (Distance(surface, eta_secrets[n].entry[i]) < 320.0f)
++				{
++					break;
++				}
++			}
++			if (dx * dx + dy * dy > 192.0f * 192.0f && i == eta_secrets[n].waterIn)
++			{
++				VectorCopy(surface, eta_secrets[n].entry[eta_secrets[n].waterIn]);
++				eta_secrets[n].waterIn++;
++			}
++		}
++		for (k = 0; k < 6 && tail < ETA_WATER_CELLS; k++)
++		{
++			int nx = x + dirs[k][0], ny = y + dirs[k][1], nz = z + dirs[k][2];
++
++			if (nx < -200 || nx > 200 || ny < -200 || ny > 200 || nz < -64 || nz > 64)
++			{
++				continue;
++			}
++			for (i = 0; i < tail; i++)
++			{
++				if (cell[i][0] == nx && cell[i][1] == ny && cell[i][2] == nz)
++				{
++					break;
++				}
++			}
++			if (i < tail)
++			{
++				continue;
++			}
++			VectorSet(p, start[0] + nx * ETA_WATER_CELL, start[1] + ny * ETA_WATER_CELL, start[2] + nz * ETA_WATER_CELL);
++			if (ETA_WaterAt(p) == 1)
++			{
++				cell[tail][0] = (short)nx;
++				cell[tail][1] = (short)ny;
++				cell[tail][2] = (short)nz;
++				tail++;
++			}
++		}
++	}
++}
++
++/* The ways into a secret area swum to: how many, into out. */
++int CG_AccessibilitySecretWaterWays(const vec3_t at, vec3_t out[4])
++{
++	int i, k;
++
++	for (i = 0; i < eta_secretCount; i++)
++	{
++		if (Distance(eta_secrets[i].at, at) < 1.0f)
++		{
++			for (k = 0; k < eta_secrets[i].waterIn; k++)
++			{
++				VectorCopy(eta_secrets[i].entry[k], out[k]);
++			}
++			return eta_secrets[i].waterIn;
++		}
++	}
++	return 0;
++}
++
+ 
+ /*
+  * What the player rides: the tram of the first mission's last level. It
+@@ -6851,6 +6970,38 @@ static qboolean ETA_MapScripts(void)
+ 	return have;
+ }
+ 
++/* Whether the player's script event <event> finds a secret: one named
++   "secret..." does, as most levels name them; X-Labs' runs "foundsecret"
++   inside a trigger named for the level's order of actions (action10a),
++   and was missed. */
++static void ETA_SecretLine(const char *a, const char *b, const char *c, const char *d, void *context)
++{
++	(void)b; (void)c; (void)d;
++	if (!Q_stricmp(a, "foundsecret"))
++	{
++		*(qboolean *)context = qtrue;
++	}
++}
++
++static qboolean ETA_EventFindsSecret(const char *event)
++{
++	qboolean finds = qfalse;
++
++	if (!event || !event[0])
++	{
++		return qfalse;
++	}
++	if (!Q_stricmpn(event, "secret", 6))
++	{
++		return qtrue;
++	}
++	if (ETA_MapScripts())
++	{
++		ETA_ScriptEvent(eta_aiText, "player", event, ETA_SecretLine, &finds);
++	}
++	return finds;
++}
++
+ /* The player's script event a switch's target fires: NULL if none. */
+ static const char *ETA_SwitchEvent(const char *name)
+ {
+@@ -7838,7 +7989,7 @@ static void ETA_ReadMapEntities(void)
+ 		}
+ 
+ 		if ((!Q_stricmp(classname, "ai_trigger") || !Q_stricmp(classname, "target_script_trigger"))
+-		    && !Q_stricmp(ainame, "player") && !Q_stricmpn(target, "secret", 6) && secretCount < ETA_MAX_SECRETS)
++		    && !Q_stricmp(ainame, "player") && secretCount < ETA_MAX_SECRETS && ETA_EventFindsSecret(target))
+ 		{
+ 			secrets[secretCount].model = model[0] == '*' ? atoi(model + 1) : 0;
+ 			Q_strncpyz(secrets[secretCount].targetname, targetname, sizeof(secrets[0].targetname));
+@@ -8267,6 +8418,11 @@ static void ETA_ReadMapEntities(void)
+ 				break;
+ 			}
+ 		}
++		eta_secrets[eta_secretCount].waterIn = 0;
++		if (!breakIn && !eta_secrets[eta_secretCount].switchIn)
++		{
++			ETA_SecretWaterWay(at, eta_secretCount);
++		}
+ 		eta_secretCount++;
+ 	}
+ 
+@@ -11231,6 +11387,7 @@ qboolean CG_AccessibilityMapThing(int index, vec3_t at, char *name, size_t nameS
+ 		VectorCopy(eta_secrets[index].at, at);
+ 		Q_strncpyz(name, eta_secrets[index].breakIn ? "Secret area, through something to break"
+ 		           : eta_secrets[index].switchIn ? "Secret area, behind a door a switch opens"
++		           : eta_secrets[index].waterIn ? "Secret area, swum to under water"
+ 		           : CG_AccessibilitySecretByJump(eta_secrets[index].at) ? CG_AccessibilitySecretJumpName(eta_secrets[index].at)
+ 		           : "Secret area",
+ 		           nameSize);
+diff --git a/SP/code/cgame/cg_local.h b/SP/code/cgame/cg_local.h
+index d7de9a0a..353cfe81 100644
+--- a/SP/code/cgame/cg_local.h
++++ b/SP/code/cgame/cg_local.h
+@@ -2564,6 +2564,8 @@ void CG_AccessibilityChosenAimAt( const vec3_t at );
+ qboolean CG_AccessibilitySwitchStand( const vec3_t at, vec3_t out );
+ extern int eta_useKeyAt;
+ qboolean CG_AccessibilitySecretByJump( const vec3_t at );
++int CG_AccessibilitySecretWaterWays( const vec3_t at, vec3_t out[4] );
++void CG_AccessibilityRouteProbe_f( void );
+ const char *CG_AccessibilitySecretJumpName( const vec3_t at );
+ qboolean CG_AccessibilityItemStand( const vec3_t at, vec3_t out );
+ const char *CG_AccessibilityItemRestsOn( const vec3_t at );
+diff --git a/SP/code/game/g_cmds.c b/SP/code/game/g_cmds.c
+index 53a6e4fe..6c9b1641 100644
+--- a/SP/code/game/g_cmds.c
++++ b/SP/code/game/g_cmds.c
+@@ -2173,10 +2173,11 @@ void ClientCommand( int clientNum ) {
+ 		AICast_AccessibilityWay_f( ent );
+ 		return;
+ 	}
+-	/* For the automatic walk checks only, with cheats on: the Lopers near
++	/* For the automatic walk checks only, with cheats on: the enemies near
+ 	   the player fall, as a player's fire would fell them. The check's
+ 	   stand-in player walks by the guidance and cannot aim; a Loper that
+-	   reached it held it in one place for the rest of the run. */
++	   reached it held it in one place for the rest of the run, and soldiers
++	   it could not beat kept a barrier on. */
+ 	if ( Q_stricmp( cmd, "eta_killnear" ) == 0 ) {
+ 		int i;
+ 
+@@ -2192,9 +2193,12 @@ void ClientCommand( int clientNum ) {
+ 			if ( AICast_SameTeam( AICast_GetCastState( i ), ent->s.number ) ) {
+ 				continue;
+ 			}
+-			/* Lopers only: soldiers carry the level's script - in X-Labs
+-			   one of them throws the lever of a barrier - and are left be. */
+-			if ( e->aiCharacter != AICHAR_LOPER ) {
++			/* Not the scientists: the level's script throws one against
++			   the glass, and that switches a barrier off. Soldiers may
++			   fall: in X-Labs the one who throws a barrier's lever does so
++			   as he appears, and the first rooms' soldiers must be beaten
++			   for him to come. */
++			if ( e->aiName && !Q_stricmpn( e->aiName, "scientist", 9 ) ) {
+ 				continue;
+ 			}
+ 			if ( Distance( e->r.currentOrigin, ent->r.currentOrigin ) > 640 ) {
+-- 
+2.43.0
+
