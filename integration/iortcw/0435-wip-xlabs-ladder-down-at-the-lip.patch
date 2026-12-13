@@ -1,0 +1,44 @@
+From 1d2252f5891c154cf77bcec5d6687429a08a672b Mon Sep 17 00:00:00 2001
+From: alexzgeorgian <alexzgeorgian@icloud.com>
+Date: Sun, 13 Dec 2026 01:38:39 +0000
+Subject: [PATCH] X-Labs: a ladder down found at the lip ahead is not a crate's
+ edge
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Pct3fLVr63DaiYFrUJ3EpA
+---
+ SP/code/cgame/cg_accessibility_keys.c | 18 ++++++++++++++++++
+ 1 file changed, 18 insertions(+)
+
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index 4290faea..738b3f3e 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -6811,6 +6811,24 @@ static void ETA_EdgeGuardFrame(void)
+ 				return;
+ 			}
+ 		}
++		/* Or a ladder down found right here, at the lip ahead, whatever the
++		   way says: in the full X-Labs walk the north-east ladder's top was
++		   said - "Ladder down, ahead, 2 meters" - and the walk was stopped
++		   a step short of it, again and again, as at a crate's edge. */
++		{
++			etaLadder_t lad;
++
++			if (CG_AccessibilityLadderDownNear(&lad))
++			{
++				VectorSubtract(lad.point, ps->origin, to);
++				to[2] = 0.0f;
++				if (VectorLength(to) < walked + 64.0f
++				    && ( VectorLength(to) < 24.0f || fabsf(AngleSubtract(vectoyaw(to), yaw)) < 55.0f ))
++				{
++					return;
++				}
++			}
++		}
+ 	}
+ 
+ 	/* The way's own jump, lined up across and walked at: made at the
+-- 
+2.43.0
+
