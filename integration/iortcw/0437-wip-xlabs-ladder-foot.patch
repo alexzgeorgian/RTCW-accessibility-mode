@@ -1,0 +1,170 @@
+From eac43697017e2d63936f8c778b7b6011ff2ddcef Mon Sep 17 00:00:00 2001
+From: alexzgeorgian <alexzgeorgian@icloud.com>
+Date: Sun, 13 Dec 2026 07:10:32 +0000
+Subject: [PATCH] X-Labs: at a ladder's foot, F turns to the way when it does
+ not go up the ladder; a climb started by brushing a ladder the way does not
+ take is stopped and turned to the way
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Pct3fLVr63DaiYFrUJ3EpA
+---
+ SP/code/cgame/cg_accessibility_keys.c | 134 ++++++++++++++++++++++++++
+ 1 file changed, 134 insertions(+)
+
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index 4ead28aa..fe30d81c 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -963,8 +963,49 @@ static void ETA_HatchAimPoint(const vec3_t above, vec3_t point)
+ 	point[2] = above[2] + 4.0f;
+ }
+ 
++static void ETA_WayTurnBegin(void);
++static void ETA_WayTurnFull(void);
+ static void ETA_ClimbStart(const etaLadder_t *ladder)
+ {
++	/* F at the foot of a ladder the way does not go up - one just come
++	   down, the way going on along the ground: turned to the way instead.
++	   In X-Labs the test player came down the north-east ladder, pressed
++	   F at its foot, and went straight back up it, for two hours. F again
++	   within a few seconds climbs it all the same. */
++	{
++		static int    refusedAt;
++		static vec3_t refusedPoint;
++		const playerState_t *ps = &cg.predictedPlayerState;
++		vec3_t        steer;
++
++		if (ladder->goesUp && ps->groundEntityNum != ENTITYNUM_NONE && CG_AccessibilityMarkerWayKnown()
++		    && !CG_AccessibilityMarkerLadderNext() && CG_AccessibilityMarkerSteerPoint(steer)
++		    && steer[2] < ps->origin[2] + 48.0f
++		    && !( refusedAt && cg.time - refusedAt < 6000 && cg.time >= refusedAt
++		          && Distance(refusedPoint, ladder->point) < 64.0f ))
++		{
++			vec3_t         dir;
++			etaAimTarget_t aim;
++
++			refusedAt = cg.time;
++			VectorCopy(ladder->point, refusedPoint);
++			VectorSubtract(steer, ps->origin, dir);
++			dir[2] = 0.0f;
++			if (VectorNormalize(dir) > 8.0f)
++			{
++				memset(&aim, 0, sizeof(aim));
++				aim.entityNum = -1;
++				VectorMA(ps->origin, 256.0f, dir, aim.point);
++				aim.point[2] = ps->origin[2] + ps->viewheight;
++				ETA_AimStartSnap(&aim, NULL);
++				ETA_WayTurnBegin();
++				ETA_WayTurnFull();
++			}
++			ETA_Speech_Say("The way does not go up this ladder: turned to the way. F again climbs it anyway");
++			CG_Printf("ETA ladder foot: F turned to the way instead of climbing\n");
++			return;
++		}
++	}
+ 	if (eta_turn.step)
+ 	{
+ 		ETA_TurnStopStep(qfalse);
+@@ -11636,6 +11677,99 @@ static void ETA_LadderAgainFrame(void)
+ 		static vec3_t   climbFrom;
+ 		qboolean        onLadder = (qboolean)(CG_AccessibilityClimbing() || ( ps->pm_flags & PMF_LADDER ));
+ 
++		/* Off the foot of a ladder just climbed down, with the way going on
++		   along the ground: turned to it at once. The test player held W at
++		   the foot, facing the ladder as one does coming down, and W took
++		   the ladder again and climbed it - up and down for two hours, at
++		   one ladder and then at the next. Facing the way, W walks on. */
++		{
++			static qboolean wasOn, turned;
++			static float    topZ;
++			static int      offAt;
++			vec3_t          steer;
++
++			/* A climb is the same one till well off the ladder a moment. */
++			if (onLadder && !wasOn && ( cg.time - offAt > 1500 || cg.time < offAt ))
++			{
++				topZ   = ps->origin[2];
++				turned = qfalse;
++			}
++			if (!onLadder && wasOn)
++			{
++				offAt = cg.time;
++			}
++			if (onLadder && ps->origin[2] > topZ)
++			{
++				topZ = ps->origin[2];
++			}
++			/* At the foot: on the ground, the ladder still in front, or just
++			   stepped off it. */
++			if (!turned && ( onLadder || cg.time - offAt < 400 ) && ps->groundEntityNum != ENTITYNUM_NONE
++			    && topZ - ps->origin[2] > 48.0f
++			    && CG_AccessibilityMarkerSteerPoint(steer) && steer[2] < ps->origin[2] + 48.0f)
++			{
++				turned = qtrue;
++				vec3_t         dir;
++				etaAimTarget_t aim;
++
++				VectorSubtract(steer, ps->origin, dir);
++				dir[2] = 0.0f;
++				if (VectorNormalize(dir) > 8.0f
++				    && fabsf(AngleSubtract(ps->viewangles[YAW], vectoyaw(dir))) > 30.0f)
++				{
++					memset(&aim, 0, sizeof(aim));
++					aim.entityNum = -1;
++					VectorMA(ps->origin, 256.0f, dir, aim.point);
++					aim.point[2] = ps->origin[2] + ps->viewheight;
++					ETA_AimStartSnap(&aim, NULL);
++					ETA_WayTurnBegin();
++					ETA_WayTurnFull();
++					CG_Printf("ETA ladder foot: turned to the way\n");
++				}
++			}
++			wasOn = onLadder;
++		}
++		/* Taken up a ladder by brushing it - not by F, and not where the way
++		   goes: at the X-Labs north-east ladder the way from its foot goes
++		   round it, south-west, and walking that way caught the ladder and
++		   went up it, again and again. Stopped a step up, stepped back off,
++		   and turned to the way. */
++		{
++			static int backUntil, stoppedAt;
++			vec3_t     steer;
++
++			if (backUntil && ( cg.time >= backUntil || cg.time < backUntil - 1000 ))
++			{
++				trap_SendConsoleCommand("-back\n");
++				backUntil = 0;
++			}
++			if (onLadder && inClimb && !eta_climb.active && ps->velocity[2] > 10.0f
++			    && ps->origin[2] - climbFrom[2] > 4.0f && ps->origin[2] - climbFrom[2] < 72.0f
++			    && ( cg.time - stoppedAt > 2500 || cg.time < stoppedAt )
++			    && CG_AccessibilityMarkerSteerPoint(steer) && steer[2] < climbFrom[2] + 48.0f)
++			{
++				vec3_t         dir;
++				etaAimTarget_t aim;
++
++				stoppedAt = cg.time;
++				trap_SendConsoleCommand("-forward\n+back\n");
++				backUntil = cg.time + 350;
++				VectorSubtract(steer, climbFrom, dir);
++				dir[2] = 0.0f;
++				if (VectorNormalize(dir) > 8.0f)
++				{
++					memset(&aim, 0, sizeof(aim));
++					aim.entityNum = -1;
++					VectorMA(climbFrom, 256.0f, dir, aim.point);
++					aim.point[2] = climbFrom[2] + ps->viewheight;
++					ETA_AimStartSnap(&aim, NULL);
++					ETA_WayTurnBegin();
++					ETA_WayTurnFull();
++				}
++				ETA_Speech_Say("Not up this ladder: the way goes on along the ground. Turned to it");
++				CG_Printf("ETA ladder brushed: stopped, turned to the way\n");
++			}
++		}
+ 		if (onLadder)
+ 		{
+ 			if (!inClimb)
+-- 
+2.43.0
+
