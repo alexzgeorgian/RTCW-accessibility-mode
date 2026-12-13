@@ -1,0 +1,51 @@
+From 184c196fe34fc94a0818a73198a7d62c2f1577d4 Mon Sep 17 00:00:00 2001
+From: alexzgeorgian <alexzgeorgian@icloud.com>
+Date: Sun, 13 Dec 2026 18:54:19 +0000
+Subject: [PATCH] A step, a pain or a death message before the character's
+ model is loaded no longer crashes the game just after a save is loaded
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Pct3fLVr63DaiYFrUJ3EpA
+---
+ SP/code/cgame/cg_event.c | 11 +++++++++--
+ 1 file changed, 9 insertions(+), 2 deletions(-)
+
+diff --git a/SP/code/cgame/cg_event.c b/SP/code/cgame/cg_event.c
+index b04e27d6..11469b5e 100644
+--- a/SP/code/cgame/cg_event.c
++++ b/SP/code/cgame/cg_event.c
+@@ -162,7 +162,7 @@ static void CG_Obituary( entityState_t *ent ) {
+ 	}
+ 
+ 	if ( attacker == target ) {
+-		gender = ci->modelInfo->gender;
++		gender = ci->modelInfo ? ci->modelInfo->gender : GENDER_MALE;
+ 		switch ( mod ) {
+ 		case MOD_GRENADE_SPLASH:
+ 			if ( gender == GENDER_FEMALE ) {
+@@ -693,6 +693,9 @@ void CG_PainEvent( centity_t *cent, int health, qboolean crouching ) {
+ 			clientInfo_t *ci;
+ 
+ 			ci = &cgs.clientinfo[ cent->currentState.number ];
++			if ( !ci->modelInfo ) {
++				return;
++			}
+ 			anim = &ci->modelInfo->animations[ cent->pe.painAnimTorso ];
+ 
+ 			cent->pe.animSpeed = ( anim->frameLerp * anim->numFrames ) / (float)cent->pe.painDuration;
+@@ -1567,7 +1570,11 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
+ 			} else if ( cent->currentState.aiChar == AICHAR_HELGA ) {
+ 				CG_SoundPlayIndexedScript( cgs.media.footsteps[FOOTSTEP_BEAST][0], NULL, es->number );
+ 			} else {
+-				trap_S_StartSound( NULL, es->number, CHAN_BODY, cgs.media.footsteps[ ci->modelInfo->footsteps ][footstepcnt] );
++				/* Just after a save is loaded a step can come before the
++				   one stepping has a model: the game crashed loading
++				   X-Labs. A plain step then. */
++				trap_S_StartSound( NULL, es->number, CHAN_BODY,
++				                   cgs.media.footsteps[ ci->modelInfo ? ci->modelInfo->footsteps : FOOTSTEP_NORMAL ][footstepcnt] );
+ 			}
+ 		}
+ 		break;
+-- 
+2.43.0
+
