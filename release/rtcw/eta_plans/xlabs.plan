@@ -47,6 +47,10 @@ goto   1288 -576 224  96   0 "on south, through the cage room"
 goto    992 -1232 224 96   0 "south-west, to the corridor by the glass where the scientist was thrown"
 goto    904 -912 224  96  46 "north-west along the upper corridor"
 goto    320 -1024 224 96  66 "west along the upper floor"
+// The double doors there are locked until the floor just before them is
+// walked over (a trigger that throws their lock): from the side, O took
+// them as shut for good and turned back.
+spot     64 -504 224  48 107 "the floor just before the locked double doors of the upper floor: walking over it unlocks them"
 goto     64 -400 224  96  43 "north through the rooms of the upper floor"
 goto   -440   68  16  96  33 "down to the ground floor, west of the central hall"
 goto   -320 -640 -240 96  65 "south and down, by the pools"

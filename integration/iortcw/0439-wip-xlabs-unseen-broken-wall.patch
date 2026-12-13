@@ -1,0 +1,47 @@
+From 3ba714685244d6d232cc05eeb88840d98f9be2a0 Mon Sep 17 00:00:00 2001
+From: alexzgeorgian <alexzgeorgian@icloud.com>
+Date: Sun, 13 Dec 2026 11:21:58 +0000
+Subject: [PATCH] X-Labs: a wall the level breaks itself, broken out of sight,
+ is known gone from the server's list of the level's pieces
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Pct3fLVr63DaiYFrUJ3EpA
+---
+ SP/code/cgame/cg_accessibility_world.c | 19 +++++++++++++++++++
+ 1 file changed, 19 insertions(+)
+
+diff --git a/SP/code/cgame/cg_accessibility_world.c b/SP/code/cgame/cg_accessibility_world.c
+index 053d683e..097ed924 100644
+--- a/SP/code/cgame/cg_accessibility_world.c
++++ b/SP/code/cgame/cg_accessibility_world.c
+@@ -5736,8 +5736,27 @@ qboolean CG_AccessibilityBreakNever(int model)
+ static qboolean eta_breakNeverHidden[MAX_MODELS];
+ static qboolean eta_breakNeverGone[MAX_MODELS];
+ 
++/* The server's word on it: its list of the level's brush models has an
++   'x' for each one still there and a '-' once the game has freed it, as
++   a broken piece is freed. X-Labs' wall south of the east room is broken
++   by the scientist's scene while the player is a floor up; back
++   downstairs it was not in sight, so it stood for O, and the test walk
++   was led round and away west instead of through it. */
++static qboolean ETA_BreakNeverServerGone(int model)
++{
++	const char *state = CG_ConfigString(CS_ETA_TRIGGERS);
++	int        len    = (int)strlen(state);
++
++	return (qboolean)( state[0] == '!' && model > 0 && model < len && state[model] == '-' );
++}
++
+ qboolean CG_AccessibilityBreakNeverStanding(int model)
+ {
++	if (CG_AccessibilityBreakNever(model) && !eta_breakNeverHidden[model] && !eta_breakNeverGone[model]
++	    && ETA_BreakNeverServerGone(model))
++	{
++		eta_breakNeverGone[model] = qtrue;
++	}
+ 	return (qboolean)( CG_AccessibilityBreakNever(model) && !eta_breakNeverHidden[model] && !eta_breakNeverGone[model] );
+ }
+ 
+-- 
+2.43.0
+
