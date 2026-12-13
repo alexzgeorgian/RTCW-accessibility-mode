@@ -52,7 +52,7 @@ goto    320 -1024 224 96  66 "west along the upper floor"
 // them as shut for good and turned back.
 spot     64 -504 224  48 107 "the floor just before the locked double doors of the upper floor: walking over it unlocks them"
 goto     64 -400 224  96  43 "north through the rooms of the upper floor"
-goto   -440   68  16  96  33 "down to the ground floor, west of the central hall"
+goto   -346 -150  16  96   0 "down to the ground floor, west of the central hall, to the double doors past the barrier there"
 goto   -320 -640 -240 96  65 "south and down, by the pools"
 goto  -1072 -1152 16  96  64 "west, to the corridor before the great doors"
 press -1362 -1504 -104 48 173 "the lever by the great doors of the gestation area, on the west wall: F pulls it. It opens the first great door"
