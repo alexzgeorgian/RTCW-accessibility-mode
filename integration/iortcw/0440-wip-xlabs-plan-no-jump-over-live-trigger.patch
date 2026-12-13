@@ -1,0 +1,49 @@
+From ff0b215a91f7d47c1920f4a34fd2258904975f74 Mon Sep 17 00:00:00 2001
+From: alexzgeorgian <alexzgeorgian@icloud.com>
+Date: Sun, 13 Dec 2026 13:25:20 +0000
+Subject: [PATCH] X-Labs: the plan never jumps over a step whose own trigger is
+ still there
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Pct3fLVr63DaiYFrUJ3EpA
+---
+ SP/code/cgame/cg_accessibility_plan.c | 23 +++++++++++++++++++++++
+ 1 file changed, 23 insertions(+)
+
+diff --git a/SP/code/cgame/cg_accessibility_plan.c b/SP/code/cgame/cg_accessibility_plan.c
+index c98cdb1b..4c5725fa 100644
+--- a/SP/code/cgame/cg_accessibility_plan.c
++++ b/SP/code/cgame/cg_accessibility_plan.c
+@@ -287,6 +287,29 @@ void CG_AccessibilityPlanFrame(void)
+ 
+ 			if (!ETA_PlanDoorStep(s) && s->door > 0 && s->door < (int)strlen(state) && state[s->door] == '-')
+ 			{
++				/* Not over a step between whose own trigger is still
++				   there: that part of the level is not done, whatever
++				   used up the later one. Just after X-Labs' book the plan
++				   jumped from the hall to the ground floor west of the
++				   central hall, past the whole way back and the upper
++				   floor, whose triggers the walk had not yet come by. */
++				int      j;
++				qboolean skips = qfalse;
++
++				for (j = done; j < i; j++)
++				{
++					const etaPlanStep_t *b = &eta_plan.steps[j];
++
++					if (!ETA_PlanDoorStep(b) && b->door > 0 && b->door < (int)strlen(state) && state[b->door] != '-')
++					{
++						skips = qtrue;
++						break;
++					}
++				}
++				if (skips)
++				{
++					continue;
++				}
+ 				done = i + 1;
+ 				break;
+ 			}
+-- 
+2.43.0
+
