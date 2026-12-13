@@ -1,0 +1,76 @@
+From 4817f5556b02b39161a6577747153bdc8e3aa694 Mon Sep 17 00:00:00 2001
+From: alexzgeorgian <alexzgeorgian@icloud.com>
+Date: Sun, 13 Dec 2026 09:04:02 +0000
+Subject: [PATCH] X-Labs: an electric barrier out of sight takes the server's
+ word on its hurting part, so one switched off a floor away is known off
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Pct3fLVr63DaiYFrUJ3EpA
+---
+ SP/code/cgame/cg_accessibility_world.c | 43 ++++++++++++++++++++++++++
+ 1 file changed, 43 insertions(+)
+
+diff --git a/SP/code/cgame/cg_accessibility_world.c b/SP/code/cgame/cg_accessibility_world.c
+index c4572870..053d683e 100644
+--- a/SP/code/cgame/cg_accessibility_world.c
++++ b/SP/code/cgame/cg_accessibility_world.c
+@@ -16549,6 +16549,37 @@ static const char *ETA_GateLeverWords(const etaGate_t *gate)
+ 
+ /* What is seen of each gate now: live while its shooters are in the
+    snapshot; off when a shooter is in plain sight and not sent. */
++/* A gate's state as the server has it: 1 if any of its hurting brushes is
++   live, 0 if all are off, -1 if the server has not said. */
++static int ETA_GateServerLive(const etaGate_t *gate)
++{
++	const char *state = CG_ConfigString(CS_ETA_TRIGGERS);
++	int        h, len = (int)strlen(state), known = 0;
++
++	if (state[0] != '!' || !gate->hurts)
++	{
++		return -1;
++	}
++	for (h = 0; h < gate->hurts; h++)
++	{
++		int m = gate->hurt[h];
++
++		if (m <= 0 || m >= len)
++		{
++			continue;
++		}
++		if (state[m] == 'a')
++		{
++			return 1;
++		}
++		if (state[m] == 'o')
++		{
++			known++;
++		}
++	}
++	return known ? 0 : -1;
++}
++
+ static void ETA_GatesSee(void)
+ {
+ 	const playerState_t *ps = &cg.predictedPlayerState;
+@@ -16596,6 +16627,18 @@ static void ETA_GatesSee(void)
+ 		}
+ 		if (!sent && !inSight)
+ 		{
++			/* Out of sight: the game's own word on its hurting part, sent
++			   by the server for every brush - live while linked. X-Labs'
++			   barrier south of the east room goes off with the scientist
++			   thrown at the glass, a floor away; never seen to, it stayed
++			   live here, and O led back upstairs to its lever. */
++			int known = ETA_GateServerLive(gate);
++
++			if (known >= 0 && known != (int)gate->live)
++			{
++				gate->live = (qboolean)known;
++				CG_AccessibilityRouteDoorsChanged();
++			}
+ 			continue;
+ 		}
+ 		gate->live = sent;
+-- 
+2.43.0
+
