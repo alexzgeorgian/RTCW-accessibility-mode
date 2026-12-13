@@ -1,0 +1,53 @@
+From 3bcadcc7539f1946614254e37300865cae495b30 Mon Sep 17 00:00:00 2001
+From: alexzgeorgian <alexzgeorgian@icloud.com>
+Date: Sun, 13 Dec 2026 19:35:22 +0000
+Subject: [PATCH] Each character's model information kept in the client's own
+ memory, so a save loaded during a level no longer crashes on a step read from
+ the unloaded game module
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Pct3fLVr63DaiYFrUJ3EpA
+---
+ SP/code/cgame/cg_players.c | 26 +++++++++++++++++++++++++-
+ 1 file changed, 25 insertions(+), 1 deletion(-)
+
+diff --git a/SP/code/cgame/cg_players.c b/SP/code/cgame/cg_players.c
+index 44571cdb..d99e7b7d 100644
+--- a/SP/code/cgame/cg_players.c
++++ b/SP/code/cgame/cg_players.c
+@@ -585,7 +585,31 @@ qboolean CG_CheckForExistingModelInfo( clientInfo_t *ci, char *modelName, animMo
+ 			cgs.animScriptData.clientModels[ci->clientNum] = i + 1;
+ 
+ 			// request it from the server (game module)
+-			if ( !trap_GetModelInfo( ci->clientNum, modelName, &cgs.animScriptData.modelInfo[i] ) ) {
++			if ( trap_GetModelInfo( ci->clientNum, modelName, &cgs.animScriptData.modelInfo[i] ) ) {
++				/* The game's own copy lives in the game module, which a
++				   save loaded during a level unloads before this module
++				   is restarted: a step heard in between read freed memory
++				   and the game crashed (loading in X-Labs' opening
++				   cutscene). Kept here instead, its script items' links
++				   moved over with it. */
++				const animModelInfo_t *from = cgs.animScriptData.modelInfo[i];
++				animModelInfo_t       *to   = &cgModelInfo[i];
++				animScript_t          *sc;
++				animScript_t          *end = (animScript_t *)&to->scriptItems[0];
++				int                   k;
++
++				if ( from != to ) {
++					memcpy( to, from, sizeof( animModelInfo_t ) );
++					for ( sc = &to->scriptAnims[0][0]; sc + 1 <= end; sc++ ) {
++						for ( k = 0; k < sc->numItems && k < MAX_ANIMSCRIPT_ITEMS; k++ ) {
++							if ( sc->items[k] >= &from->scriptItems[0] && sc->items[k] < &from->scriptItems[MAX_ANIMSCRIPT_ITEMS_PER_MODEL] ) {
++								sc->items[k] = &to->scriptItems[ sc->items[k] - &from->scriptItems[0] ];
++							}
++						}
++					}
++					cgs.animScriptData.modelInfo[i] = to;
++				}
++			} else {
+ 				memset( &cgModelInfo[i], 0, sizeof ( animModelInfo_t ) );
+ 
+ 				cgs.animScriptData.modelInfo[i] = &cgModelInfo[i];
+-- 
+2.43.0
+
