@@ -1,0 +1,157 @@
+From 3ec26c0c1aaa689f7260aea49db77c40c37d9e6f Mon Sep 17 00:00:00 2001
+From: alexzgeorgian <alexzgeorgian@icloud.com>
+Date: Sun, 13 Dec 2026 16:44:00 +0000
+Subject: [PATCH] O: through a double doorway at its middle, and turned a
+ little clear of an edge the body would clip straight ahead
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Pct3fLVr63DaiYFrUJ3EpA
+---
+ SP/code/cgame/cg_accessibility_keys.c | 110 ++++++++++++++++++++++++++
+ 1 file changed, 110 insertions(+)
+
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index fe30d81c..b7c441fc 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -209,6 +209,113 @@ static void ETA_TurnStopStep(qboolean arrived)
+ #define ETA_AIM_KEY_DOWN    "995"
+ static qboolean ETA_EnemiesElsewhere(const char *first);
+ static void ETA_AimStartSnap(const etaAimTarget_t *target, const char *label);
++
++/* A door's middle, with the other half of a double door beside it: the
++   middle of the doorway, not of one half. Faced to the middle of one half
++   of X-Labs' double doors west of the central hall, the walk went
++   through it a hand's width off, and pressed into the other half's edge,
++   slid open, for good. */
++static void ETA_DoorPairMiddle(int door, vec3_t doorAt)
++{
++	const entityState_t *ds = &cg_entities[door].currentState;
++	vec3_t              mins, maxs, at;
++	int                 n;
++
++	if (ds->modelindex <= 0 || ds->modelindex >= MAX_MODELS || !cgs.inlineDrawModel[ds->modelindex] || !cg.snap)
++	{
++		return;
++	}
++	trap_R_ModelBounds(cgs.inlineDrawModel[ds->modelindex], mins, maxs);
++	VectorAdd(mins, cg_entities[door].lerpOrigin, mins);
++	VectorAdd(maxs, cg_entities[door].lerpOrigin, maxs);
++	for (n = 0; n < cg.snap->numEntities; n++)
++	{
++		const entityState_t *es = &cg.snap->entities[n];
++		vec3_t              omins, omaxs;
++		int                 k, touch = 0;
++
++		if (es->number == door || es->eType != ET_MOVER || es->modelindex <= 0 || es->modelindex >= MAX_MODELS
++		    || !cgs.inlineDrawModel[es->modelindex])
++		{
++			continue;
++		}
++		trap_R_ModelBounds(cgs.inlineDrawModel[es->modelindex], omins, omaxs);
++		VectorAdd(omins, cg_entities[es->number].lerpOrigin, omins);
++		VectorAdd(omaxs, cg_entities[es->number].lerpOrigin, omaxs);
++		/* The other half: as tall, as thick, and edge to edge with it. */
++		if (fabsf(( omaxs[2] - omins[2] ) - ( maxs[2] - mins[2] )) > 8.0f || fabsf(omins[2] - mins[2]) > 8.0f)
++		{
++			continue;
++		}
++		for (k = 0; k < 2; k++)
++		{
++			int o = 1 - k;
++
++			if (fabsf(( omaxs[k] - omins[k] ) - ( maxs[k] - mins[k] )) < 4.0f && maxs[k] - mins[k] < 24.0f
++			    && omins[k] < maxs[k] + 2.0f && omaxs[k] > mins[k] - 2.0f
++			    && omins[o] < maxs[o] + 12.0f && omaxs[o] > mins[o] - 12.0f)
++			{
++				touch = 1;
++			}
++		}
++		if (!touch)
++		{
++			continue;
++		}
++		for (k = 0; k < 3; k++)
++		{
++			mins[k] = MIN(mins[k], omins[k]);
++			maxs[k] = MAX(maxs[k], omaxs[k]);
++		}
++		VectorAdd(mins, maxs, at);
++		VectorScale(at, 0.5f, at);
++		doorAt[0] = at[0];
++		doorAt[1] = at[1];
++		return;
++	}
++}
++
++/* The way's heading, turned a little to whichever side a whole body
++   gets through, when straight along it the body clips something within
++   a step or two: the way's line hugged the edge of X-Labs' double door
++   down to the pools, slid open, by two units, and a walk along it
++   pressed into the door's edge for good - "Metal wall". */
++static void ETA_WayClearHeading(vec3_t dir)
++{
++	static const float turns[] = { 10.0f, -10.0f, 20.0f, -20.0f, 30.0f, -30.0f };
++	const playerState_t *ps = &cg.predictedPlayerState;
++	const vec3_t        mins = { -15.0f, -15.0f, -6.0f };
++	const vec3_t        maxs = { 15.0f, 15.0f, 32.0f };
++	trace_t             tr;
++	vec3_t              end;
++	float               yaw;
++	int                 i;
++
++	if (ps->groundEntityNum == ENTITYNUM_NONE || ( ps->pm_flags & PMF_LADDER ))
++	{
++		return;
++	}
++	VectorMA(ps->origin, 48.0f, dir, end);
++	CG_Trace(&tr, ps->origin, mins, maxs, end, ps->clientNum, MASK_PLAYERSOLID);
++	if (tr.startsolid || tr.fraction >= 1.0f)
++	{
++		return;
++	}
++	yaw = vectoyaw(dir);
++	for (i = 0; i < (int)( sizeof(turns) / sizeof(turns[0]) ); i++)
++	{
++		vec3_t d;
++
++		VectorSet(d, cosf(DEG2RAD(yaw + turns[i])), sinf(DEG2RAD(yaw + turns[i])), 0.0f);
++		VectorMA(ps->origin, 48.0f, d, end);
++		CG_Trace(&tr, ps->origin, mins, maxs, end, ps->clientNum, MASK_PLAYERSOLID);
++		if (!tr.startsolid && tr.fraction >= 1.0f)
++		{
++			VectorCopy(d, dir);
++			return;
++		}
++	}
++}
+ #define ETA_EnemiesElsewhereSay() ETA_EnemiesElsewhere(NULL)
+ #define ETA_AIM_PULSE_LEFT  "989"
+ #define ETA_AIM_PULSE_RIGHT "988"
+@@ -11302,6 +11409,7 @@ static void ETA_FaceTheWayNowInner(void)
+ 				VectorMA(ps->origin, 256.0f, dir, way.point);
+ 				way.point[2] = ps->origin[2] + ps->viewheight;
+ 				VectorAdd(cg_entities[door].lerpOrigin, cgs.inlineModelMidpoints[model], doorAt);
++				ETA_DoorPairMiddle(door, doorAt);
+ 				/* Faced to the middle of the door, not along the way past
+ 				   it: a step to one side of the factory's door by the
+ 				   stairs, the way's own line ran 26 degrees off it, into
+@@ -11395,6 +11503,7 @@ static void ETA_FaceTheWayNowInner(void)
+ 			memset(&way, 0, sizeof(way));
+ 			way.entityNum = -1;
+ 			VectorSet(dir, cosf(DEG2RAD(yaw)), sinf(DEG2RAD(yaw)), 0.0f);
++			ETA_WayClearHeading(dir);
+ 			VectorMA(ps->origin, 256.0f, dir, way.point);
+ 			way.point[2] = ps->origin[2] + ps->viewheight;
+ 			ETA_AimStartSnap(&way, NULL);
+@@ -11475,6 +11584,7 @@ static void ETA_FaceTheWayNowInner(void)
+ 			memset(&way, 0, sizeof(way));
+ 			way.entityNum = -1;
+ 			VectorNormalize2(delta, dir);
++			ETA_WayClearHeading(dir);
+ 			VectorMA(ps->origin, 256.0f, dir, way.point);
+ 			way.point[2] = ps->origin[2] + ps->viewheight;
+ 			ETA_AimStartSnap(&way, NULL);
+-- 
+2.43.0
+
