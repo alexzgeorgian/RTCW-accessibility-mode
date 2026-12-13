@@ -437,6 +437,7 @@ typedef struct
     float        from[3];
     float        to[3];
     ETA_PathKind kind;
+    int          off;   /* left out of the search for now */
 } ETA_PathLink;
 
 static ETA_PathNode  gPathNodes[ETA_PATH_MAX_NODES];
@@ -783,6 +784,7 @@ int ETA_PathFinder_AddLink(const float from[3], const float to[3], ETA_PathKind 
         gPathLinks[gPathLinkCount].to[i]   = to[i];
     }
     gPathLinks[gPathLinkCount].kind = kind;
+    gPathLinks[gPathLinkCount].off  = 0;
     gPathLinkCount++;
     return 1;
 }
@@ -790,6 +792,23 @@ int ETA_PathFinder_AddLink(const float from[3], const float to[3], ETA_PathKind 
 void ETA_PathFinder_ClearLinks(void)
 {
     gPathLinkCount = 0;
+}
+
+int ETA_PathFinder_LinkOff(const float from[3], ETA_PathKind kind, int off)
+{
+    int i, n = 0;
+
+    for (i = 0; from && i < gPathLinkCount; i++)
+    {
+        if (gPathLinks[i].kind == kind && ETA_Path_Abs(gPathLinks[i].from[0] - from[0]) < 48.0f
+            && ETA_Path_Abs(gPathLinks[i].from[1] - from[1]) < 48.0f
+            && ETA_Path_Abs(gPathLinks[i].from[2] - from[2]) < 64.0f)
+        {
+            gPathLinks[i].off = off;
+            n++;
+        }
+    }
+    return n;
 }
 
 int ETA_PathFinder_LinkCount(void)
@@ -994,7 +1013,7 @@ ETA_PathState ETA_PathFinder_Step(int budget, ETA_PathMoveFn move, void *context
             float               dx   = ETA_Path_Abs(link->from[0] - here[0]);
             float               dy   = ETA_Path_Abs(link->from[1] - here[1]);
 
-            if (dx > gPathCell * 0.75f || dy > gPathCell * 0.75f
+            if (link->off || dx > gPathCell * 0.75f || dy > gPathCell * 0.75f
                 || ETA_Path_Abs(link->from[2] - here[2]) > ETA_PATH_LAYER_HEIGHT * 0.75f)
             {
                 continue;

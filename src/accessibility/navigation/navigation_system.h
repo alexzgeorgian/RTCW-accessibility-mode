@@ -192,6 +192,10 @@ void ETA_PathFinder_SetGoalHeight(float height);
 int  ETA_PathFinder_AddLink(const float from[3], const float to[3], ETA_PathKind kind);
 void ETA_PathFinder_ClearLinks(void);
 int  ETA_PathFinder_LinkCount(void);
+/* Each link of this kind from near a point left out of the search (off 1)
+   or let back in (off 0): a ladder the way kept sending the player back
+   over. Returns how many. */
+int  ETA_PathFinder_LinkOff(const float from[3], ETA_PathKind kind, int off);
 
 void ETA_NavigationSystem_Shutdown(void);
 

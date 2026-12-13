@@ -1,0 +1,163 @@
+From c7d69c498cc87422843c4b9ddeb021828b4f04b1 Mon Sep 17 00:00:00 2001
+From: alexzgeorgian <alexzgeorgian@icloud.com>
+Date: Sun, 13 Dec 2026 03:45:50 +0000
+Subject: [PATCH] X-Labs: a ladder crossed back twice is left out of the way
+ for three minutes
+
+In the full X-Labs walk the way from the north-east ladder's foot walked
+past the ladder; the test player stepped onto it and went up, and from
+the top the way led back down it, for two hours. Each climb is noted,
+by F or by walking onto a ladder; sent back over the same ladder a
+third time, that direction of it is left out of the way-finder for three
+minutes and the way is found without it.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Pct3fLVr63DaiYFrUJ3EpA
+---
+ SP/code/cgame/cg_accessibility_keys.c | 93 +++++++++++++++++++++++++++
+ 1 file changed, 93 insertions(+)
+
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index 738b3f3e..4ead28aa 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -17,6 +17,7 @@
+ #include "../client/keycodes.h"
+ 
+ #include "hud/hud_narrator.h"
++#include "navigation/navigation_system.h"
+ #include "speech/speech_manager.h"
+ 
+ /**
+@@ -7564,6 +7565,20 @@ static void ETA_WayJumpTaken(void)
+ 	}
+ }
+ 
++
++/* The last climb, and how many times running the same ladder was crossed
++   back; a ladder link left out of the way for a while. */
++static struct
++{
++	vec3_t       from;
++	qboolean     up;
++	int          at;
++	int          crossed;
++	vec3_t       offFrom;
++	ETA_PathKind offKind;
++	int          offAt;
++} eta_ladderAgain;
++
+ static void ETA_WayCueFrame(void)
+ {
+ 	const playerState_t *ps = &cg.predictedPlayerState;
+@@ -7666,6 +7681,7 @@ static void ETA_WayCueFrame(void)
+ 			{
+ 				vec3_t   from;
+ 				qboolean up = ladder.goesUp;
++				float    dx, dy;
+ 
+ 				CG_AccessibilityMarkerLadderFrom(from, &up);
+ 				/* The way still down a ladder the player has just come
+@@ -7674,10 +7690,24 @@ static void ETA_WayCueFrame(void)
+ 				   it, heard "the way goes down it", pressed F, climbed
+ 				   back up, and went up and down for an hour. Found again
+ 				   from here instead. */
++				dx = from[0] - eta_ladderAgain.from[0];
++				dy = from[1] - eta_ladderAgain.from[1];
+ 				if (up != ladder.goesUp)
+ 				{
+ 					CG_AccessibilityMarkerReplan();
+ 				}
++				/* Back over the ladder just crossed back: left out. */
++				else if (eta_ladderAgain.crossed >= 1 && up != eta_ladderAgain.up && cg.time >= eta_ladderAgain.at
++				         && cg.time - eta_ladderAgain.at < 90000 && dx * dx + dy * dy < 96.0f * 96.0f
++				         && ETA_PathFinder_LinkOff(from, up ? ETA_PATH_LADDER_UP : ETA_PATH_LADDER_DOWN, 1))
++				{
++					VectorCopy(from, eta_ladderAgain.offFrom);
++					eta_ladderAgain.offKind = up ? ETA_PATH_LADDER_UP : ETA_PATH_LADDER_DOWN;
++					eta_ladderAgain.offAt   = cg.time;
++					eta_ladderAgain.crossed = 0;
++					CG_AccessibilityMarkerReplan();
++					ETA_Speech_Say("This ladder only leads back where you were. Finding another way");
++				}
+ 				else
+ 				{
+ 					ETA_Speech_Say(up ? "Ladder here, the way goes up it: F climbs" : "Ladder here, the way goes down it: F climbs");
+@@ -11583,11 +11613,74 @@ static void ETA_UseAgainFrame(void)
+ 	eta_use.pending = qtrue;
+ }
+ 
++/* Each frame, held W or not: the guide's F climbs with no key held. */
++static void ETA_LadderAgainFrame(void)
++{
++	const playerState_t *ps = &cg.predictedPlayerState;
++
++	if (!cg.snap)
++	{
++		return;
++	}
++	/* Each climb, from where it began, which way, and when - by the
++	   guide's F or by walking onto a ladder: in the full X-Labs walk the
++	   way from the north-east ladder's foot walked past the ladder, the
++	   test player stepped onto it and went up, and from the top the way
++	   led back down it - up and down for two hours. The same ladder
++	   crossed back a second time while the way sends the player over it
++	   again: it is left out of the way for three minutes, and the way
++	   found without it. */
++	{
++		static qboolean inClimb;
++		static int      lastOnAt;
++		static vec3_t   climbFrom;
++		qboolean        onLadder = (qboolean)(CG_AccessibilityClimbing() || ( ps->pm_flags & PMF_LADDER ));
++
++		if (onLadder)
++		{
++			if (!inClimb)
++			{
++				inClimb = qtrue;
++				VectorCopy(ps->origin, climbFrom);
++			}
++			lastOnAt = cg.time;
++		}
++		else if (inClimb && ( cg.time - lastOnAt > 600 || cg.time < lastOnAt ))
++		{
++			inClimb = qfalse;
++			if (fabsf(ps->origin[2] - climbFrom[2]) > 48.0f)
++			{
++				qboolean up = (qboolean)( ps->origin[2] > climbFrom[2] );
++				float    dx = climbFrom[0] - eta_ladderAgain.from[0], dy = climbFrom[1] - eta_ladderAgain.from[1];
++
++				if (eta_ladderAgain.at && cg.time >= eta_ladderAgain.at && cg.time - eta_ladderAgain.at < 90000
++				    && up != eta_ladderAgain.up && dx * dx + dy * dy < 96.0f * 96.0f)
++				{
++					eta_ladderAgain.crossed++;
++				}
++				else
++				{
++					eta_ladderAgain.crossed = 0;
++				}
++				VectorCopy(climbFrom, eta_ladderAgain.from);
++				eta_ladderAgain.up = up;
++				eta_ladderAgain.at = cg.time;
++			}
++		}
++		if (eta_ladderAgain.offAt && ( cg.time - eta_ladderAgain.offAt > 180000 || cg.time < eta_ladderAgain.offAt ))
++		{
++			ETA_PathFinder_LinkOff(eta_ladderAgain.offFrom, eta_ladderAgain.offKind, 0);
++			eta_ladderAgain.offAt = 0;
++		}
++	}
++}
++
+ void CG_AccessibilityAimFrame(void)
+ {
+ 	ETA_DoorTryFrame();
+ 	CG_AccessibilityRouteRecordFrame();
+ 	ETA_UseAgainFrame();
++	ETA_LadderAgainFrame();
+ 	/* The lock pressed for with U turns the player as a sighted player
+ 	   already looking at the enemy: the game is told, and the turn does
+ 	   not throw the aim off (WBUTTON_STEADYAIM, bg_pmove.c). Let go when
+-- 
+2.43.0
+
