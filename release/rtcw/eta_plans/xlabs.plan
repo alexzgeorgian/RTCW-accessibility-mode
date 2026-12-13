@@ -40,7 +40,7 @@ goal   1648 -1136 16  64   0 "Deathshead's book, in the hall the creatures were 
 goto   1150 -576  16  96   0 "out of the hall: west through the double doors: F opens them"
 goto    900 -550  16  96   0 "north, through the broken wall"
 goto    970 -170  16  96   0 "north, to the double doors: F opens them"
-goto   1540  -96  16  64   0 "east along the room to the ladder at its north-east corner"
+goto   1555 -150  16  96   0 "east along the room to the ladder at its north-east corner"
 goto   1528 -128 224  96   0 "up the ladder: F climbs"
 goto   1344 -344 224  96   0 "south through the double doors"
 goto   1288 -576 224  96   0 "on south, through the cage room"

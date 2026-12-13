@@ -1,0 +1,38 @@
+From a0c3739df7417966736e0230c6480db297847e8a Mon Sep 17 00:00:00 2001
+From: alexzgeorgian <alexzgeorgian@icloud.com>
+Date: Sun, 13 Dec 2026 14:49:40 +0000
+Subject: [PATCH] X-Labs: an electric barrier in sight takes the server's word
+ on its hurting part first; after a save is loaded its tesla shooters are sent
+ even when off
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Pct3fLVr63DaiYFrUJ3EpA
+---
+ SP/code/cgame/cg_accessibility_world.c | 11 ++++++++++-
+ 1 file changed, 10 insertions(+), 1 deletion(-)
+
+diff --git a/SP/code/cgame/cg_accessibility_world.c b/SP/code/cgame/cg_accessibility_world.c
+index 097ed924..82c14300 100644
+--- a/SP/code/cgame/cg_accessibility_world.c
++++ b/SP/code/cgame/cg_accessibility_world.c
+@@ -16660,7 +16660,16 @@ static void ETA_GatesSee(void)
+ 			}
+ 			continue;
+ 		}
+-		gate->live = sent;
++		/* In sight too, the game's own word on its hurting part comes
++		   first, where it has one: after a save is loaded, X-Labs' tesla
++		   shooters are sent again by barriers long switched off, and O
++		   took the barrier south of the east corridor for live - and led
++		   right across the level to another one's lever. */
++		{
++			int known = ETA_GateServerLive(gate);
++
++			gate->live = known >= 0 ? (qboolean)known : sent;
++		}
+ 		if (gate->seenAt && !was && gate->live)
+ 		{
+ 			gate->onAt = cg.time;
+-- 
+2.43.0
+
