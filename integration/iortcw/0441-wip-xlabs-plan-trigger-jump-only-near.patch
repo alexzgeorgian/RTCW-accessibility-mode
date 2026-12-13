@@ -1,0 +1,69 @@
+From 66a2ae8a729e807c414e05090cd7055443bf2c40 Mon Sep 17 00:00:00 2001
+From: alexzgeorgian <alexzgeorgian@icloud.com>
+Date: Sun, 13 Dec 2026 14:25:36 +0000
+Subject: [PATCH] X-Labs: a trigger used up a floor away moves the plan on only
+ once you are near it, on its floor
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Pct3fLVr63DaiYFrUJ3EpA
+---
+ SP/code/cgame/cg_accessibility_plan.c | 29 +++++++++++++++++++++++++++
+ 1 file changed, 29 insertions(+)
+
+diff --git a/SP/code/cgame/cg_accessibility_plan.c b/SP/code/cgame/cg_accessibility_plan.c
+index 4c5725fa..856f3e1b 100644
+--- a/SP/code/cgame/cg_accessibility_plan.c
++++ b/SP/code/cgame/cg_accessibility_plan.c
+@@ -257,6 +257,9 @@ static int ETA_PlanGoalLimit(int from)
+ 	return eta_plan.count;
+ }
+ 
++static char     eta_planStartState[MAX_STRING_CHARS];
++static qboolean eta_planStartSeen;
++
+ /* Each frame: the steps done so far. A step reached - or any later step
+    walked to, the ones before it done another way, or on a save made
+    before - and a door step whose door is open now. */
+@@ -281,6 +284,14 @@ void CG_AccessibilityPlanFrame(void)
+ 		   book had used; the plan jumped from the cages past the book. */
+ 		int         limit = ETA_PlanGoalLimit(done);
+ 
++		/* The triggers as they were when the level (or its save) came
++		   up: those already used, and only those, are caught up at once. */
++		if (!eta_planStartSeen && state[0] == '!')
++		{
++			Q_strncpyz(eta_planStartState, state, sizeof(eta_planStartState));
++			eta_planStartSeen = qtrue;
++		}
++
+ 		for (i = limit - 1; i >= done && state[0] == '!'; i--)
+ 		{
+ 			const etaPlanStep_t *s = &eta_plan.steps[i];
+@@ -310,6 +321,24 @@ void CG_AccessibilityPlanFrame(void)
+ 				{
+ 					continue;
+ 				}
++				/* Used up since the level began, not before (a save
++				   loaded): only once you are near the place itself.
++				   Taking X-Labs' book uses up the upper corridor's
++				   trigger a floor away, and the plan jumped from the book
++				   hall past the whole way back to it. */
++				if (s->door < (int)sizeof(eta_planStartState) && eta_planStartState[s->door] != '-')
++				{
++					vec3_t d;
++
++					/* Near it, and on its floor: from the book hall the
++					   upper corridor is some 13 metres off, straight up
++					   through the ceiling. */
++					VectorSubtract(s->at, cg.predictedPlayerState.origin, d);
++					if (fabsf(d[2]) > 96.0f || d[0] * d[0] + d[1] * d[1] > 384.0f * 384.0f)
++					{
++						continue;
++					}
++				}
+ 				done = i + 1;
+ 				break;
+ 			}
+-- 
+2.43.0
+
