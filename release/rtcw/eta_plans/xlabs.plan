@@ -46,15 +46,17 @@ goto   1344 -344 224  96   0 "south through the double doors"
 goto   1288 -576 224  96   0 "on south, through the cage room"
 goto    992 -1232 224 96   0 "south-west, to the corridor by the glass where the scientist was thrown"
 goto    904 -912 224  96  46 "north-west along the upper corridor"
-goto    320 -1024 224 96  66 "west along the upper floor"
+goto    320 -1024 224 96  66 "west along the upper floor. A proto soldier wakes to the south-west"
+goto     64 -1180 224 64   0 "south-west, to the double doors at the south end of the upper floor: F opens them. The proto soldier comes through them: take him down"
 // The double doors there are locked until the floor just before them is
 // walked over (a trigger that throws their lock): from the side, O took
 // them as shut for good and turned back.
 spot     64 -504 224  48 107 "the floor just before the locked double doors of the upper floor: walking over it unlocks them"
 goto     64 -400 224  96  43 "north through the rooms of the upper floor"
-// After the book the only way on is under the water: the west barrier
-// goes off, and the soldiers' door unlocks, only from the side the pools
-// ladder comes up on. The water is reached by a ladder down from a small
+// After the proto soldier and the rooms north of him, the way on is under
+// the water - to the secret area first, then to the pools ladder: the
+// west barrier goes off from the secret area, and the soldiers' door
+// unlocks from the side the pools ladder comes up on. The water is reached by a ladder down from a small
 // room south of the ground floor, past a railing on the upper floor that
 // is jumped and dropped from. Worked out from the bots' map of the level
 // and walked in the game; the grate west of the central hall is clipped,
@@ -77,6 +79,38 @@ goto    448 -1200 -200 64  0 "north along the bottom, then straight up: there is
 goto    482 -1040 -300 64  0 "dive again, north, through the underwater doors: F opens them"
 goto    470 -700 -280 96   0 "on north under the water"
 goto    100 -640 -230 64   0 "west, and up: air above here. Breathe"
+// The secret area is reached from the water: north under the central
+// hall through the underwater doors, up for air in the pit beneath the
+// hall, west under the water through the doors beyond, up for air in the
+// pit beneath the west rooms, then north along the channel - its way in
+// is near the top of the water - to the shaft at its end, and up the
+// shaft's ladder. Then back the same way to the pools. Checked in the
+// game: each pair of underwater doors opens to F from close up; there is
+// air in both pits; the channel is entered holding forward and jump; it
+// leads to the shaft; the ladder out of it gives "You found a secret
+// area".
+goto     64 -420 -300 64   0 "take a breath, dive, and north under the water, to the underwater doors"
+goto     64 -300 -300 64   0 "through the underwater doors: F opens them from close up"
+goto     30 -320  -60 96   0 "straight up: air above, in the pit beneath the central hall. Breathe"
+goto   -150 -128  -60 96   0 "west along the top of the water"
+goto   -330 -128 -300 64   0 "take a breath, dive, and west to the underwater doors"
+goto   -450 -128 -300 64   0 "through the underwater doors: F opens them from close up"
+goto   -500 -128  -60 96   0 "straight up: air above, in the pit beneath the west rooms. Breathe"
+goto   -530  -30 -262 64   0 "take a breath, dive a little, and north, holding jump: the way into the channel is near the top of the water"
+goto   -530  206 -280 64   0 "north along the channel, to the shaft at its end"
+goto   -510  240  -20 64   0 "up the shaft: air above. Breathe"
+goto   -540  240   16 64  32 "the ladder out of the water, on the west side of the shaft: F climbs. The secret area is at the top"
+goto   -510  240  -20 64   0 "back down into the shaft: drop into the water"
+goto   -530  206 -280 64   0 "take a breath, dive, and south along the channel"
+goto   -530  -30 -262 64   0 "on south, holding jump: the way out of the channel is near the top of the water"
+goto   -500 -128  -60 96   0 "straight up: air above. Breathe"
+goto   -450 -128 -300 64   0 "take a breath, dive, and east to the underwater doors"
+goto   -330 -128 -300 64   0 "through the underwater doors: F opens them from close up"
+goto   -150 -128  -60 96   0 "up: air above, in the pit beneath the central hall. Breathe"
+goto     30 -320  -60 96   0 "east along the top of the water"
+goto     64 -300 -300 64   0 "take a breath, dive, and south to the underwater doors"
+goto     64 -420 -300 64   0 "through the underwater doors: F opens them from close up"
+goto    100 -640 -230 64   0 "south, and up: air above. Breathe"
 goto   -146 -610 -230 96   0 "west along the top of the water"
 goto   -300 -664 -230 96   0 "on west, to the foot of the ladder by the pools"
 goto   -320 -760  16  96  65 "up the ladder by the pools: halfway up, the lights and a creature wake"
