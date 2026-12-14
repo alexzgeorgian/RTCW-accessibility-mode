@@ -1,0 +1,46 @@
+From b2ba0f900f185a239f7449f7af5f5874e6f6041e Mon Sep 17 00:00:00 2001
+From: alexzgeorgian <alexzgeorgian@icloud.com>
+Date: Mon, 14 Dec 2026 09:42:12 +0000
+Subject: [PATCH] Multiplayer has the electric-gate and unbreakable answers the
+ shared way-finder asks for: the Mac build stopped on them
+
+---
+ MP/code/cgame/cg_accessibility_nav.c | 6 ++++++
+ MP/code/cgame/cg_accessibility_nav.h | 4 ++++
+ 2 files changed, 10 insertions(+)
+
+diff --git a/MP/code/cgame/cg_accessibility_nav.c b/MP/code/cgame/cg_accessibility_nav.c
+index b1fe1afa..babf632c 100644
+--- a/MP/code/cgame/cg_accessibility_nav.c
++++ b/MP/code/cgame/cg_accessibility_nav.c
+@@ -896,6 +896,12 @@ qboolean CG_AccessibilityBoardingInside(const vec3_t point, vec3_t inside) { ret
+ void CG_AccessibilityChoose(const vec3_t point, const char *name) { }
+ int CG_AccessibilityDynamiteCount(void) { return 0; }
+ qboolean CG_AccessibilityInTrapReach(const vec3_t origin) { return qfalse; }
++/* The campaign's electric gates and the things no shot breaks: none of
++   them in a multiplayer map, so nothing to keep out of or step round. */
++qboolean CG_AccessibilityGateCrosses(const float from[3], const float to[3]) { return qfalse; }
++qboolean CG_AccessibilityBreakNever(int model) { return qfalse; }
++qboolean CG_AccessibilityBreakNeverStanding(int model) { return qfalse; }
++void CG_AccessibilityBreakNeverSeenGone(int model) { }
+ qboolean CG_AccessibilityInTunnel(const vec3_t at) { return qfalse; }
+ const char *CG_AccessibilityItemRestsOn(const vec3_t at) { return NULL; }
+ qboolean CG_AccessibilityItemStand(const vec3_t at, vec3_t out) { return qfalse; }
+diff --git a/MP/code/cgame/cg_accessibility_nav.h b/MP/code/cgame/cg_accessibility_nav.h
+index 1965ac4a..85274440 100644
+--- a/MP/code/cgame/cg_accessibility_nav.h
++++ b/MP/code/cgame/cg_accessibility_nav.h
+@@ -67,6 +67,10 @@ qboolean CG_AccessibilityDoorModel( int modelindex, qboolean *opens );
+ qboolean CG_AccessibilityDoorOpenUnseen( int model );
+ qboolean CG_AccessibilityDoorUnlocksBeside( int model, const vec3_t from );
+ qboolean CG_AccessibilityInTrapReach( const vec3_t origin );
++qboolean CG_AccessibilityGateCrosses( const float from[3], const float to[3] );
++qboolean CG_AccessibilityBreakNever( int model );
++qboolean CG_AccessibilityBreakNeverStanding( int model );
++void CG_AccessibilityBreakNeverSeenGone( int model );
+ qboolean CG_AccessibilityInTunnel( const vec3_t at );
+ qboolean CG_AccessibilityItemStand( const vec3_t at, vec3_t out );
+ qboolean CG_AccessibilityLadderEnds( int index, vec3_t foot, vec3_t top );
+-- 
+2.43.0
+

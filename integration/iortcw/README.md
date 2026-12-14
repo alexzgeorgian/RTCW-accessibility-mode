@@ -7693,3 +7693,15 @@ ground floor, the double doors and the ladder into the water; the dives
 timed against the air (about 12 metres in 2 to 3 seconds); the
 underwater doors opening; the climb out by the pools ladder; and from
 the corridor before the great doors to "Mission complete".
+
+## 0447 - multiplayer-gate-and-unbreakable-answers
+
+The way-finder is one file for the campaign and multiplayer. Since the
+X-Labs work it asks whether a step crosses a live electric gate and
+whether a thing can never be broken by a shot; the campaign answered,
+multiplayer did not, and the Mac build stopped there. Multiplayer now
+answers "no" to both: its maps have no electric gates and no such
+things.
+
+Checked: both games build with undeclared functions treated as errors,
+as the Mac compiler does.
