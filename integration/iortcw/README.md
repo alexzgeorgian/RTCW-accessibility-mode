@@ -7705,3 +7705,15 @@ things.
 
 Checked: both games build with undeclared functions treated as errors,
 as the Mac compiler does.
+
+## 0448 - route-read-whole
+
+A level's route (eta_plans/<map>.plan) was read only to its 64th step.
+X-Labs' route, with the proto soldier's doors and the secret area by the
+water added, has 77: the pools ladder, the corridor before the great
+doors, both levers and the level's end were never read, and O lost the
+way after the secret area. Now up to 160 steps are read.
+
+Checked: the game reads X-Labs' route as 77 steps; from the upper floor
+after the book, O names the proto soldier's double doors as the next
+step, and the test player walks to them and on.
