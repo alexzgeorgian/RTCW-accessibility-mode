@@ -1,0 +1,34 @@
+From c4aec1d3eee0fffe43fc5793ca965daebc0aaf39 Mon Sep 17 00:00:00 2001
+From: alexzgeorgian <alexzgeorgian@icloud.com>
+Date: Mon, 14 Dec 2026 08:57:23 +0000
+Subject: [PATCH] O follows the level's plan before naming the way out: at
+ X-Labs, the book read, it named the way out past a locked door instead of the
+ way on
+
+---
+ SP/code/cgame/cg_accessibility_world.c | 9 +++++++++
+ 1 file changed, 9 insertions(+)
+
+diff --git a/SP/code/cgame/cg_accessibility_world.c b/SP/code/cgame/cg_accessibility_world.c
+index 82c14300..68fd369c 100644
+--- a/SP/code/cgame/cg_accessibility_world.c
++++ b/SP/code/cgame/cg_accessibility_world.c
+@@ -10728,6 +10728,15 @@ static void ETA_WayOutInner(void)
+ 		return;
+ 	}
+ 
++	/* The level's plan before its way out: at X-Labs, Deathshead's book
++	   read, O named the way out 65 metres off past the soldiers' door,
++	   locked, and never the gap in the floor down into the flooded
++	   tunnels that the plan goes by. */
++	if (ETA_PlanLead("the way out", best))
++	{
++		return;
++	}
++
+ 	/* Boarded from behind: to the foot of its ramp first, unless in it
+ 	   already. */
+ 	{
+-- 
+2.43.0
+

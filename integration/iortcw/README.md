@@ -7672,3 +7672,24 @@ room to the north-east ladder; from the spot it stood, the way up is
 now found. Crypt 1 and Crypt 2 behave the same on the build before
 these changes (both stuck early in the fights), so not from these.
 Not yet walked: from the cages on to the book.
+
+## 0446: X-Labs after the book - the plan before the way out
+
+- **O follows the level's plan before naming the way out.** With the
+  book read, O named the way out, past the soldiers' door - locked, and
+  opened only from its far side - and never the way on the plan gives.
+- **The way on after the book, in the plan (release/rtcw/eta_plans/
+  xlabs.plan).** The west barrier goes off, and the soldiers' door
+  unlocks, only from the side the pools ladder comes up on, so the way
+  on is under the water. It is reached by a ladder down from a small
+  room south of the ground floor, past a railing at the east end of the
+  upper floor that is jumped and dropped from; then a swim with two
+  places to come up for air, through underwater doors (F opens them),
+  and up the pools ladder. The grate west of the central hall, taken
+  for the way down before, cannot be passed: it is clipped.
+
+Checked leg by leg, each from the step before it: the railing to the
+ground floor, the double doors and the ladder into the water; the dives
+timed against the air (about 12 metres in 2 to 3 seconds); the
+underwater doors opening; the climb out by the pools ladder; and from
+the corridor before the great doors to "Mission complete".

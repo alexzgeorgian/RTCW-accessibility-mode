@@ -52,13 +52,36 @@ goto    320 -1024 224 96  66 "west along the upper floor"
 // them as shut for good and turned back.
 spot     64 -504 224  48 107 "the floor just before the locked double doors of the upper floor: walking over it unlocks them"
 goto     64 -400 224  96  43 "north through the rooms of the upper floor"
-goto   -346 -150  16  96   0 "down to the ground floor, west of the central hall, to the double doors past the barrier there"
-goto     64 -200 -150 128  0 "into the water under the central hall: hold C to dive, space to come up for air"
-goto     64 -620 -300 96   0 "south along the underwater channel, then the corridor under the floor"
-goto   -320 -664 -296 96   0 "west under the water, to the foot of the ladder by the pools"
-goto   -302 -718  20  96  65 "up the ladder by the pools: halfway up, the lights and a creature wake"
-goto   -320 -832  16  96  63 "south along the corridor: crossing it unlocks the soldiers' door ahead"
-goto  -1072 -1152 16  96  64 "west, to the corridor before the great doors"
+// After the book the only way on is under the water: the west barrier
+// goes off, and the soldiers' door unlocks, only from the side the pools
+// ladder comes up on. The water is reached by a ladder down from a small
+// room south of the ground floor, past a railing on the upper floor that
+// is jumped and dropped from. Worked out from the bots' map of the level
+// and walked in the game; the grate west of the central hall is clipped,
+// the hall's rim fenced.
+goto     64 -886 224  96   0 "back south along the upper floor"
+goto    448 -960 224  96   0 "east along the upper floor, to its east end"
+goto    700 -1024 224 64   0 "to the railing at the east end: jump over it, west, and drop to the floor below, 6 meters"
+goto    600 -1070 16  96   0 "down on the floor below the railing"
+goto    576 -1326 16  96   0 "south along the ground floor"
+goto    504 -1472 16  96   0 "on south, to the corridor going west"
+goto    272 -1472 16  48   0 "west along the corridor, to the double doors across it"
+goto    176 -1472 16  48   0 "through the double doors: F opens them"
+goto    150 -1580 16  48   0 "south into the small room, to the ladder down at its south end: F climbs"
+goto    160 -1650 -40 64   0 "down the ladder, into the water. Keep to the top of it: there is air above"
+goto     68 -1780 -20 96   0 "south-west along the top of the water"
+goto    238 -1933 -8  96   0 "east, near the top of the water"
+goto    450 -1774 -6  96   0 "on east and north, to where the water is open above: breathe here, then dive"
+goto    448 -1642 -324 96  0 "take a breath, then dive deep, down and north"
+goto    448 -1200 -200 64  0 "north along the bottom, then straight up: there is air above here. Breathe"
+goto    482 -1040 -300 64  0 "dive again, north, through the underwater doors: F opens them"
+goto    470 -700 -280 96   0 "on north under the water"
+goto    100 -640 -230 64   0 "west, and up: air above here. Breathe"
+goto   -146 -610 -230 96   0 "west along the top of the water"
+goto   -300 -664 -230 96   0 "on west, to the foot of the ladder by the pools"
+goto   -320 -760  16  96  65 "up the ladder by the pools: halfway up, the lights and a creature wake"
+goto   -320 -832  16  96  63 "south along the corridor: crossing it unlocks the soldiers' door"
+goto  -1120 -1152 16  96  64 "west, to the corridor before the great doors"
 press -1362 -1504 -104 48 173 "the lever by the great doors of the gestation area, on the west wall: F pulls it. It opens the first great door"
 goto   -640 -1960 -104 96   0 "south through the first great door"
 press  -540 -2296 -104 48 172 "the lever of the second great door, on the east wall: F pulls it"
