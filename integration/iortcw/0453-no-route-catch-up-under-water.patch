@@ -1,0 +1,32 @@
+From 970d0ef8072686d5914614fa375b9be2170b6e1d Mon Sep 17 00:00:00 2001
+From: alexzgeorgian <alexzgeorgian@icloud.com>
+Date: Tue, 15 Dec 2026 16:09:57 +0000
+Subject: [PATCH] Swimming: a level's route does not jump ahead to a later step
+ while under water - the breath in the pit beneath X-Labs' central hall is no
+ longer skipped
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Pct3fLVr63DaiYFrUJ3EpA
+---
+ SP/code/cgame/cg_accessibility_plan.c | 5 ++++-
+ 1 file changed, 4 insertions(+), 1 deletion(-)
+
+diff --git a/SP/code/cgame/cg_accessibility_plan.c b/SP/code/cgame/cg_accessibility_plan.c
+index 88185fd1..c92b5ab3 100644
+--- a/SP/code/cgame/cg_accessibility_plan.c
++++ b/SP/code/cgame/cg_accessibility_plan.c
+@@ -384,7 +384,10 @@ void CG_AccessibilityPlanFrame(void)
+ 	   steps before it done - on another build, or before a save was made.
+ 	   From the tester's save on the store room's top crate, the plan's
+ 	   first step was the corridor by the lift, a hundred metres back. */
+-	if (done < eta_plan.count)
++	/* Not while swimming: deep under the water, the next step - air
++	   high above - was "on another floor", and X-Labs' plan jumped past
++	   the pit beneath the central hall, the breath there skipped. */
++	if (done < eta_plan.count && !( CG_PointContents(cg.predictedPlayerState.origin, -1) & CONTENTS_WATER ))
+ 	{
+ 		const playerState_t *ps = &cg.predictedPlayerState;
+ 		vec3_t              d;
+-- 
+2.43.0
+

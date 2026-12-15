@@ -92,9 +92,17 @@ goto    100 -640 -230 64   0 "west, and up: air above here. Breathe"
 // air in both pits; the channel is entered holding forward and jump; it
 // leads to the shaft; the ladder out of it gives "You found a secret
 // area".
-goto     64 -420 -300 64   0 "take a breath, dive, and north under the water, to the underwater doors"
-goto     64 -300 -300 64   0 "through the underwater doors: F opens them from close up"
-goto     30 -320  -60 96   0 "straight up: air above, in the pit beneath the central hall. Breathe"
+// From the air pocket the way north is a narrow channel whose mouth is
+// west of where you come up: straight at its far end from there hits the
+// corner, and the swim drifted west into the deep room. First down to
+// the bottom right at the channel's mouth, then straight north.
+goto     64 -620 -300 64   0 "take a breath, and dive to the bottom, west a little, at the mouth of the channel north"
+goto     64 -420 -300 64   0 "north up the channel under the water, to the underwater doors"
+// Reached only once through the doors and clear of their frame: from in
+// the doorway, the way straight up was blocked, and O led round by the
+// dry corridors.
+goto     64 -310 -300 40   0 "through the underwater doors: F opens them from close up"
+goto     64 -310  -60 96   0 "straight up: air above, in the pit beneath the central hall. Breathe"
 goto   -150 -128  -60 96   0 "west along the top of the water"
 goto   -330 -128 -300 64   0 "take a breath, dive, and west to the underwater doors"
 goto   -450 -128 -300 64   0 "through the underwater doors: F opens them from close up"

@@ -7783,3 +7783,22 @@ Checked: the swimming test player, holding forward and following O,
 goes from the ladder down into the water through both flooded rooms,
 up for air, down into the deep channel, up the shaft, through the
 underwater doors and on north - steps 37 to 50 of the route in order.
+
+## 0453 - no-route-catch-up-under-water
+
+A level's route jumps ahead when the player is found far past the step
+it expects - a save made further on, or another build. Deep under the
+water that misfired: the next step, air high above, looked like another
+floor, and X-Labs' route jumped past the pit beneath the central hall,
+its breath skipped. Now the route does not jump ahead while the player
+is in the water. In X-Labs' route, a step at the bottom by the mouth of
+the channel north (from the air pocket, swimming straight at the
+channel's far end hit its corner and drifted west into the deep room),
+and the step through the underwater doors is reached only once clear of
+their frame, with the breath straight above it (from in the doorway the
+way up looked blocked, and O led round by the dry corridors).
+
+Checked: the swimming test player, holding forward and following O,
+goes from the air pocket down the channel, through the underwater doors
+and straight up the pit beneath the central hall for air - steps 47 to
+51 of the route in order.
