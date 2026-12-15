@@ -7767,3 +7767,19 @@ east arm to the air.
 Checked: from the corner of the first flooded room, forward and jump
 held take the player up and east along O's way through the gap; the
 swimming test player reaches the gap.
+
+## 0452 - swim-straight-through-clear-water
+
+Swimming, O followed the map's walking ways to the route's next step:
+from the corner of X-Labs' second flooded room it led back west, round
+by the dry corridors, when the air was straight north up the room's
+arm. Now, with clear water between the player and the step, O turns the
+player straight at it, up or down. The route's shaft step is split in
+two - along the bottom to right under the shaft, then straight up it -
+and the step before the gap between the flooded rooms ends a metre
+short of it, so the gap is met head on.
+
+Checked: the swimming test player, holding forward and following O,
+goes from the ladder down into the water through both flooded rooms,
+up for air, down into the deep channel, up the shaft, through the
+underwater doors and on north - steps 37 to 50 of the route in order.
