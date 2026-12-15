@@ -7837,3 +7837,24 @@ of the shaft for air, climbs the ladder into the secret area (the secret
 found), comes back down the shaft and the channel, up for air in the
 west pit, east through the underwater doors and on - steps 59 to 67 of
 the route in order.
+
+## 0456 - swim-past-doors-sills-and-ceiling-edges
+
+Swimming at the level's next step, an underwater door shut across the
+way counted as a wall: O fell back on the walking way, and in X-Labs'
+second underwater doors that led off into a corner of the pit. Now a
+door in the way is no block (swum up to, F opens it). And where a sill
+or a ceiling's edge is in the way - the swimmer on the bottom caught the
+doors' sill - O first turns you straight up or down as far as clears it:
+"in the water. First straight up, 1 meter: swimming up: hold jump; then
+O again". The check is made for a body of the swimmer's width, not a
+point. In X-Labs' route: the steps before and past the second underwater
+doors at the middle of the doors (two sliding halves, x 0 to 128), past
+them a breath in the middle of the narrow opening in the ceiling, then a
+dive back under the ceiling's edge and west.
+
+Checked: the swimming test player swims from the pit beneath the
+central hall through the second underwater doors, up into the narrow
+opening for air, west to the ladder by the pools, up it, and on along
+the corridors, the levers and the great doors to the entrance of the
+gestation area, where the level ends - steps 69 to 84 in order.

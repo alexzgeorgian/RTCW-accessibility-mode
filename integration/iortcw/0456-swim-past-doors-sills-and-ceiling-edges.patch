@@ -1,0 +1,94 @@
+From e09887caa8e20fb629b6755427155d670bc6626b Mon Sep 17 00:00:00 2001
+From: alexzgeorgian <alexzgeorgian@icloud.com>
+Date: Tue, 15 Dec 2026 21:38:27 +0000
+Subject: [PATCH] Swimming: an underwater door shut across the way is no wall,
+ and a sill or a ceiling's edge in the way is cleared by first swimming
+ straight up or down as far as needed
+
+---
+ SP/code/cgame/cg_accessibility_keys.c | 54 +++++++++++++++++++++++++--
+ 1 file changed, 50 insertions(+), 4 deletions(-)
+
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index 6833ca2c..730943a3 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -8251,6 +8251,23 @@ void CG_AccessibilityFaceTheWay(void)
+ 	}
+ }
+ 
++/* A swim from one point to another unblocked for a body about the
++   swimmer's width; an underwater door shut across it no block (F opens
++   it, swum up to). */
++static qboolean ETA_SwimClear(const vec3_t from, const vec3_t to)
++{
++	vec3_t  mins = { -12.0f, -12.0f, -12.0f }, maxs = { 12.0f, 12.0f, 12.0f };
++	trace_t tr;
++
++	CG_Trace(&tr, from, mins, maxs, to, cg.predictedPlayerState.clientNum, MASK_SOLID);
++	if (tr.fraction >= 1.0f && !tr.startsolid)
++	{
++		return qtrue;
++	}
++	return (qboolean)( !tr.startsolid && tr.entityNum >= 0 && tr.entityNum < ENTITYNUM_WORLD
++	                   && cg_entities[tr.entityNum].currentState.eType == ET_MOVER );
++}
++
+ /* Swimming, with clear water straight to the level's next step: O turns
+    you at it and says how far and how far up or down, whatever the
+    walking way - from the bottom of the pit beneath X-Labs' west rooms the
+@@ -8261,7 +8278,6 @@ static qboolean ETA_SwimStraightAtPlan(void)
+ 	const playerState_t *ps = &cg.predictedPlayerState;
+ 	vec3_t              at, flat;
+ 	const char          *kind, *text;
+-	trace_t             clear;
+ 	etaAimTarget_t      way;
+ 	int                 down, meters, depth;
+ 
+@@ -8277,10 +8293,40 @@ static qboolean ETA_SwimStraightAtPlan(void)
+ 	{
+ 		return qfalse;
+ 	}
+-	CG_Trace(&clear, ps->origin, NULL, NULL, at, ps->clientNum, MASK_SOLID);
+-	if (clear.fraction < 1.0f)
++	/* Straight there; or, where a sill or a ceiling's edge is in the
++	   way, first straight up or down as far as clears it - at X-Labs'
++	   second underwater doors the swimmer, on the bottom, caught the sill
++	   and the walking way's "jump up" took over. */
++	if (!ETA_SwimClear(ps->origin, at))
+ 	{
+-		return qfalse;
++		static const float rise[] = { 32.0f, 64.0f, 96.0f, 128.0f, -32.0f, -64.0f, -96.0f };
++		vec3_t             first;
++		int                i;
++
++		for (i = 0; i < (int)ARRAY_LEN(rise); i++)
++		{
++			VectorCopy(ps->origin, first);
++			first[2] += rise[i];
++			if (( CG_PointContents(first, -1) & CONTENTS_WATER ) && ETA_SwimClear(ps->origin, first)
++			    && ETA_SwimClear(first, at))
++			{
++				break;
++			}
++		}
++		if (i == (int)ARRAY_LEN(rise))
++		{
++			return qfalse;
++		}
++		meters = (int)(fabsf(rise[i]) * ETA_QU_TO_METERS + 0.5f);
++		memset(&way, 0, sizeof(way));
++		way.entityNum = -1;
++		VectorCopy(first, way.point);
++		ETA_AimStartSnap(&way, NULL);
++		ETA_HudNarrator_HoldPassive(cg.time);
++		ETA_Speech_Say(va("%s: in the water. First straight %s, %d %s: %s; then O again", text,
++		                  rise[i] > 0 ? "up" : "down", meters < 1 ? 1 : meters, meters == 1 ? "meter" : "meters",
++		                  rise[i] > 0 ? "swimming up: hold jump" : "diving under: hold crouch"));
++		return qtrue;
+ 	}
+ 	VectorSubtract(at, ps->origin, flat);
+ 	depth   = (int)(fabsf(flat[2]) * ETA_QU_TO_METERS + 0.5f);
+-- 
+2.43.0
+
