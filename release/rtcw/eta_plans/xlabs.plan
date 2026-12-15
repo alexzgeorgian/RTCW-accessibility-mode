@@ -112,10 +112,22 @@ goto   -330 -128 -300 64   0 "take a breath, dive, and west to the underwater do
 goto   -450 -128 -300 64   0 "through the underwater doors: F opens them from close up"
 goto   -500 -128  -60 96   0 "straight up: air above, in the pit beneath the west rooms. Breathe"
 goto   -530  -30 -262 64   0 "take a breath, dive a little, and north, holding jump: the way into the channel is near the top of the water"
+// The channel's mouth, in the pit's north wall: a step just inside it, so
+// the swim goes straight at the opening - drifted west of it, the wall
+// stood between, and O led round into the corner.
+goto   -512   40 -250 48   0 "north, into the channel: its mouth is near the top of the water"
 goto   -530  206 -280 64   0 "north along the channel, to the shaft at its end"
+// Into the middle of the shaft first, right under the air: from its edge
+// the swim up met its walls, slid back down, and drifted away south.
+goto   -510  240 -300 48   0 "on into the middle of the shaft, right under the air"
 goto   -510  240  -20 64   0 "up the shaft: air above. Breathe"
-goto   -540  240   16 64  32 "the ladder out of the water, on the west side of the shaft: F climbs. The secret area is at the top"
-goto   -510  240  -20 64   0 "back down into the shaft: drop into the water"
+// Reached only up the ladder and off it, in the secret area: at the
+// shaft's top, just surfacing counted it reached, and the route turned
+// back down with the secret unseen.
+goto   -640  240   16 48   0 "the ladder out of the water, on the west side of the shaft: F climbs. The secret area is at the top, west off the ladder"
+// No step back at the shaft's top: there, just surfacing reached it, and
+// with it the ladder's step before it - the secret area skipped. From the
+// secret area O leads back to the shaft and the swim takes it on.
 goto   -530  206 -280 64   0 "take a breath, dive, and south along the channel"
 goto   -530  -30 -262 64   0 "on south, holding jump: the way out of the channel is near the top of the water"
 goto   -500 -128  -60 96   0 "straight up: air above. Breathe"

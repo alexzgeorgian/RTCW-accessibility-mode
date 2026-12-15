@@ -7817,3 +7817,23 @@ Checked: the swimming test player, from the pit's floor beyond the
 underwater doors, swims straight up for air, round the column at the top
 of the water, down and west through the second underwater doors - steps
 50 to 55 of the route in order.
+
+## 0455 - swim-straight-whatever-the-walking-way
+
+Under the water, with a walking way found, O followed it: from the pit
+beneath X-Labs' west rooms it led along the floor into a corner, under
+the air. Now, swimming, with clear water straight to the level's next
+step, O turns you at it and says how far and how far up or down - at a
+breath, just under the surface below the air - whatever the walking way.
+And a breath step is never passed by: swimming by the step after it,
+under the water, no longer counts the breath as taken. In X-Labs'
+route: a step just inside the channel's mouth in the west pit's north
+wall, one into the middle of the shaft under the air, the secret area's
+step on the floor at the top of the ladder (surfacing in the shaft no
+longer counts it), and no step back at the shaft's top.
+
+Checked: the swimming test player swims from the channel up the middle
+of the shaft for air, climbs the ladder into the secret area (the secret
+found), comes back down the shaft and the channel, up for air in the
+west pit, east through the underwater doors and on - steps 59 to 67 of
+the route in order.

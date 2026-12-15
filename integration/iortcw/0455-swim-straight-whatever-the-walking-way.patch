@@ -1,0 +1,114 @@
+From d8174651f6129921bfd32f4e475064bd2763a8fc Mon Sep 17 00:00:00 2001
+From: alexzgeorgian <alexzgeorgian@icloud.com>
+Date: Tue, 15 Dec 2026 20:02:08 +0000
+Subject: [PATCH] Swimming: O swims you straight at the level's next step
+ whenever the water to it is open, whatever the walking way; and a breath is
+ never passed by under the water
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Pct3fLVr63DaiYFrUJ3EpA
+---
+ SP/code/cgame/cg_accessibility_keys.c | 61 +++++++++++++++++++++++++++
+ SP/code/cgame/cg_accessibility_plan.c |  7 +++
+ 2 files changed, 68 insertions(+)
+
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index bbde3e24..6833ca2c 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -8251,6 +8251,63 @@ void CG_AccessibilityFaceTheWay(void)
+ 	}
+ }
+ 
++/* Swimming, with clear water straight to the level's next step: O turns
++   you at it and says how far and how far up or down, whatever the
++   walking way - from the bottom of the pit beneath X-Labs' west rooms the
++   walking way led into a corner under the breath. A step in the air
++   above the water is aimed at just under the surface below it. */
++static qboolean ETA_SwimStraightAtPlan(void)
++{
++	const playerState_t *ps = &cg.predictedPlayerState;
++	vec3_t              at, flat;
++	const char          *kind, *text;
++	trace_t             clear;
++	etaAimTarget_t      way;
++	int                 down, meters, depth;
++
++	if (!( CG_PointContents(ps->origin, -1) & CONTENTS_WATER ) || !CG_AccessibilityPlanNext(at, &kind, &text))
++	{
++		return qfalse;
++	}
++	for (down = 0; down < 6 && !( CG_PointContents(at, -1) & CONTENTS_WATER ); down++)
++	{
++		at[2] -= 16.0f;
++	}
++	if (!( CG_PointContents(at, -1) & CONTENTS_WATER ))
++	{
++		return qfalse;
++	}
++	CG_Trace(&clear, ps->origin, NULL, NULL, at, ps->clientNum, MASK_SOLID);
++	if (clear.fraction < 1.0f)
++	{
++		return qfalse;
++	}
++	VectorSubtract(at, ps->origin, flat);
++	depth   = (int)(fabsf(flat[2]) * ETA_QU_TO_METERS + 0.5f);
++	flat[2] = 0.0f;
++	meters  = (int)(VectorLength(flat) * ETA_QU_TO_METERS + 0.5f);
++	memset(&way, 0, sizeof(way));
++	way.entityNum = -1;
++	VectorCopy(at, way.point);
++	ETA_AimStartSnap(&way, NULL);
++	ETA_HudNarrator_HoldPassive(cg.time);
++	if (depth < 1)
++	{
++		ETA_Speech_Say(va("%s: in the water, %d %s, %s: swim straight at it", text, meters < 1 ? 1 : meters,
++		                  meters == 1 ? "meter" : "meters",
++		                  ETA_HudNarrator_RelativeDirection(CG_AccessibilityLeftOfView(at))));
++	}
++	else
++	{
++		ETA_Speech_Say(va("%s: in the water, %d %s, %s, %d %s %s you: swim straight at it, %s", text, meters < 1 ? 1 : meters,
++		                  meters == 1 ? "meter" : "meters",
++		                  ETA_HudNarrator_RelativeDirection(CG_AccessibilityLeftOfView(at)), depth,
++		                  depth == 1 ? "meter" : "meters", at[2] < ps->origin[2] ? "below" : "above",
++		                  at[2] < ps->origin[2] ? "diving under: hold crouch" : "swimming up: hold jump"));
++	}
++	return qtrue;
++}
++
+ static void ETA_FaceTheWayOuter(void)
+ {
+ 	char run[128];
+@@ -8259,6 +8316,10 @@ static void ETA_FaceTheWayOuter(void)
+ 	{
+ 		return;
+ 	}
++	if (ETA_SwimStraightAtPlan())
++	{
++		return;
++	}
+ 	/* The way up to a secret under way: O says the step again, and
+ 	   leads nowhere else - turned away, W would walk off the drop. */
+ 	if (CG_AccessibilitySecretJumpSayStep())
+diff --git a/SP/code/cgame/cg_accessibility_plan.c b/SP/code/cgame/cg_accessibility_plan.c
+index c92b5ab3..ff08f7ce 100644
+--- a/SP/code/cgame/cg_accessibility_plan.c
++++ b/SP/code/cgame/cg_accessibility_plan.c
+@@ -367,6 +367,13 @@ void CG_AccessibilityPlanFrame(void)
+ 		{
+ 			break;
+ 		}
++		/* Nor past a breath: swimming by the step after it, under the
++		   water, is no breath taken - X-Labs' way back passed under the
++		   west pit's air to the doors beyond. */
++		else if (Q_stristr(eta_plan.steps[i].text, "Breathe"))
++		{
++			break;
++		}
+ 		/* Nor past an objective not met: X-Labs' plan comes back by the
+ 		   scientist's corridor after the book, and standing in the
+ 		   corridor counted the way back as reached, past the book. */
+-- 
+2.43.0
+
