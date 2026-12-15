@@ -7717,3 +7717,33 @@ way after the secret area. Now up to 160 steps are read.
 Checked: the game reads X-Labs' route as 77 steps; from the upper floor
 after the book, O names the proto soldier's double doors as the next
 step, and the test player walks to them and on.
+
+## 0449 - swim-straight-at-the-step
+
+Under water, when the level's next step was above or below the player
+and the map had no walking way to it, O said "No way from here to the
+level's way on, on another floor" and skipped on to the objective: the
+map's ways are for walking, and a swim has none. Now O points straight
+at the step and says how far, how far above or below, and to hold crouch
+to dive or jump to rise.
+
+Checked: in X-Labs' flooded rooms, O names "the way on, under the
+water" with the depth, where it gave up before.
+
+## 0450 - route-one-step-at-a-time
+
+A level's route counted a step done whenever the player stood at any
+later step's place, and every step before it with it. X-Labs' route
+comes back along the upper floor after the proto soldier's doors, and
+walking west to the doors the player passed the places of the way back:
+O jumped past the doors and the soldier to the railing drop. Now only
+the next step, or the one after it, is reached by standing there; a
+save made far on is still caught up by the rule for that. The route
+also has a step through the gap between the two flooded rooms, near the
+top of the water, where the wall below closes the way.
+
+Checked: from the upper floor's corridor, O names the soldier's double
+doors, the proto soldier comes and is fought, then the rooms north, the
+way back south, the railing drop, the ground floor and the corridor's
+double doors, in order; from the pools ladder, the walk reaches the
+level's end.

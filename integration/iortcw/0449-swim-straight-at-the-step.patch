@@ -1,0 +1,50 @@
+From 88bcf1750799c32e4681697841fee9e5b0737606 Mon Sep 17 00:00:00 2001
+From: alexzgeorgian <alexzgeorgian@icloud.com>
+Date: Tue, 15 Dec 2026 12:43:31 +0000
+Subject: [PATCH] Under water, a step above or below with no walking way to it:
+ O points straight at it, crouch to dive or jump to rise, and never lets the
+ level's way go
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Pct3fLVr63DaiYFrUJ3EpA
+---
+ SP/code/cgame/cg_accessibility_keys.c | 23 +++++++++++++++++++++++
+ 1 file changed, 23 insertions(+)
+
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index b7c441fc..bf6af6dc 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -10678,6 +10678,29 @@ static void ETA_FaceTheWayUnreachable(void)
+ 		{
+ 			return;
+ 		}
++		else if (( CG_PointContents(origin, -1) & CONTENTS_WATER ) || ( CG_PointContents(cg.refdef.vieworg, -1) & CONTENTS_WATER ))
++		{
++			/* Under water, up or down: the map's ways are for walking,
++			   and a swim has none - X-Labs' flooded pools. Straight at
++			   it, then, as a swimmer goes: crouch to dive, jump to rise,
++			   never the level's way let go of. */
++			etaAimTarget_t way;
++			int            depth = (int)(fabsf(flat[2]) * ETA_QU_TO_METERS + 0.5f);
++
++			flat[2] = 0.0f;
++			meters  = (int)(VectorLength(flat) * ETA_QU_TO_METERS + 0.5f);
++			memset(&way, 0, sizeof(way));
++			way.entityNum = -1;
++			VectorCopy(origin, way.point);
++			ETA_AimStartSnap(&way, NULL);
++			ETA_HudNarrator_HoldPassive(cg.time);
++			ETA_Speech_Say(va("The way on, under the water, %d %s, %d %s %s you: swim straight at it, %s",
++			                  meters < 1 ? 1 : meters, meters == 1 ? "meter" : "meters",
++			                  depth < 1 ? 1 : depth, depth == 1 ? "meter" : "meters",
++			                  origin[2] < ps->origin[2] ? "below" : "above",
++			                  origin[2] < ps->origin[2] ? "diving under: hold crouch" : "swimming up: hold jump"));
++			return;
++		}
+ 		else
+ 		{
+ 			/* Up or down, with no way there: the level's way on let go
+-- 
+2.43.0
+

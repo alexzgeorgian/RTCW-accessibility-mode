@@ -1,0 +1,43 @@
+From f6e6d082aaa0e004f11361d34c8e6f38a8ee290b Mon Sep 17 00:00:00 2001
+From: alexzgeorgian <alexzgeorgian@icloud.com>
+Date: Tue, 15 Dec 2026 12:43:31 +0000
+Subject: [PATCH] A level's route moves on one step at a time as places are
+ reached: walking by a later place no longer skips the steps before it -
+ X-Labs' proto soldier's doors
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Pct3fLVr63DaiYFrUJ3EpA
+---
+ SP/code/cgame/cg_accessibility_plan.c | 9 +++++++--
+ 1 file changed, 7 insertions(+), 2 deletions(-)
+
+diff --git a/SP/code/cgame/cg_accessibility_plan.c b/SP/code/cgame/cg_accessibility_plan.c
+index c39d7f0c..88185fd1 100644
+--- a/SP/code/cgame/cg_accessibility_plan.c
++++ b/SP/code/cgame/cg_accessibility_plan.c
+@@ -265,7 +265,7 @@ static qboolean eta_planStartSeen;
+    before - and a door step whose door is open now. */
+ void CG_AccessibilityPlanFrame(void)
+ {
+-	int i, done;
++	int i, done, first;
+ 
+ 	if (!cg.snap || cg.predictedPlayerState.pm_type != PM_NORMAL)
+ 	{
+@@ -352,7 +352,12 @@ void CG_AccessibilityPlanFrame(void)
+ 	   comes back by places it has been - up the Secret Weapons Facility's
+ 	   crane crate a second time, after the office - and reaching them the
+ 	   first time is not reaching them the second. */
+-	for (i = done; i < eta_plan.count && !ETA_PlanDoorStep(&eta_plan.steps[i]); i++)
++	/* And only the next step or the one after: X-Labs' plan comes back
++	   along the upper floor after the proto soldier's doors, and walking
++	   west to them the player passed the places of the way back - O
++	   jumped past the doors and the soldier to the railing drop. A save
++	   far on is the catch-up's below, not this. */
++	for (i = done, first = done; i < eta_plan.count && i <= first + 1 && !ETA_PlanDoorStep(&eta_plan.steps[i]); i++)
+ 	{
+ 		if (ETA_PlanAt(&eta_plan.steps[i]))
+ 		{
+-- 
+2.43.0
+

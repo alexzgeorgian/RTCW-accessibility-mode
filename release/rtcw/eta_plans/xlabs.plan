@@ -73,6 +73,7 @@ goto    150 -1580 16  48   0 "south into the small room, to the ladder down at i
 goto    160 -1650 -40 64   0 "down the ladder, into the water. Keep to the top of it: there is air above"
 goto     68 -1780 -20 96   0 "south-west along the top of the water"
 goto    238 -1933 -8  96   0 "east, near the top of the water"
+goto    330 -1930 -16 64   0 "east, through the gap between the rooms: keep up near the top, the wall below closes it"
 goto    450 -1774 -6  96   0 "on east and north, to where the water is open above: breathe here, then dive"
 goto    448 -1642 -324 96  0 "take a breath, then dive deep, down and north"
 goto    448 -1200 -200 64  0 "north along the bottom, then straight up: there is air above here. Breathe"
