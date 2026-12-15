@@ -7802,3 +7802,18 @@ Checked: the swimming test player, holding forward and following O,
 goes from the air pocket down the channel, through the underwater doors
 and straight up the pit beneath the central hall for air - steps 47 to
 51 of the route in order.
+
+## 0454 - swim-straight-to-the-breath
+
+In the water, O's way on followed the walking route's next turn: in the
+pit beneath X-Labs' central hall it led along the pit's floor and away,
+under the air straight above. Now, with clear water between the player
+and the level's next step, O swims you straight at the step; a step in
+the air above the water - a breath - is aimed at just under the surface
+below it. In X-Labs' route, a step at the top of the water round the
+pit's central column, and the steps along the top kept inside the water.
+
+Checked: the swimming test player, from the pit's floor beyond the
+underwater doors, swims straight up for air, round the column at the top
+of the water, down and west through the second underwater doors - steps
+50 to 55 of the route in order.

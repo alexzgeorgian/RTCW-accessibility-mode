@@ -103,7 +103,11 @@ goto     64 -420 -300 64   0 "north up the channel under the water, to the under
 // dry corridors.
 goto     64 -310 -300 40   0 "through the underwater doors: F opens them from close up"
 goto     64 -310  -60 96   0 "straight up: air above, in the pit beneath the central hall. Breathe"
-goto   -150 -128  -60 96   0 "west along the top of the water"
+// The pit is a ring round a column: from the breath, west at the top of
+// the water past its south-west corner first - straight at the next step
+// the column stood in the way, and O led back through the doors.
+goto   -120 -300  -90 64   0 "west along the top of the water, past the column on your right"
+goto   -150 -128 -100 96   0 "north-west along the top of the water"
 goto   -330 -128 -300 64   0 "take a breath, dive, and west to the underwater doors"
 goto   -450 -128 -300 64   0 "through the underwater doors: F opens them from close up"
 goto   -500 -128  -60 96   0 "straight up: air above, in the pit beneath the west rooms. Breathe"

@@ -1,0 +1,118 @@
+From 7c3d52aaca20d8daac4935d2598e24aff2e73f18 Mon Sep 17 00:00:00 2001
+From: alexzgeorgian <alexzgeorgian@icloud.com>
+Date: Tue, 15 Dec 2026 17:37:35 +0000
+Subject: [PATCH] Swimming: with clear water to the level's next step, O swims
+ you straight at it - at a breath, just under the surface below the air - not
+ along the walking way across the bottom
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Pct3fLVr63DaiYFrUJ3EpA
+---
+ SP/code/cgame/cg_accessibility_keys.c  | 39 ++++++++++++++++++++++----
+ SP/code/cgame/cg_accessibility_world.c | 18 ++++++++++--
+ 2 files changed, 48 insertions(+), 9 deletions(-)
+
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index 60003563..bbde3e24 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -10697,29 +10697,56 @@ static void ETA_FaceTheWayUnreachable(void)
+ 			   it, then, as a swimmer goes: crouch to dive, jump to rise,
+ 			   never the level's way let go of. */
+ 			etaAimTarget_t way;
+-			int            depth = (int)(fabsf(flat[2]) * ETA_QU_TO_METERS + 0.5f);
++			vec3_t         swimTo, planAt;
++			const char     *planKind, *planText;
++			int            depth, down;
++
++			/* The level's next step, with clear water straight to it, is
++			   swum at directly - just under the surface when the step is
++			   the air above: the marker's own way, walked along the
++			   bottom, led X-Labs' swimmer away across the pit's floor
++			   under the breath straight above. */
++			VectorCopy(origin, swimTo);
++			if (CG_AccessibilityPlanNext(planAt, &planKind, &planText))
++			{
++				for (down = 0; down < 6 && !( CG_PointContents(planAt, -1) & CONTENTS_WATER ); down++)
++				{
++					planAt[2] -= 16.0f;
++				}
++				if (CG_PointContents(planAt, -1) & CONTENTS_WATER)
++				{
++					trace_t clear;
+ 
++					CG_Trace(&clear, ps->origin, NULL, NULL, planAt, ps->clientNum, MASK_SOLID);
++					if (clear.fraction >= 1.0f)
++					{
++						VectorCopy(planAt, swimTo);
++					}
++				}
++			}
++			VectorSubtract(swimTo, ps->origin, flat);
++			depth   = (int)(fabsf(flat[2]) * ETA_QU_TO_METERS + 0.5f);
+ 			flat[2] = 0.0f;
+ 			meters  = (int)(VectorLength(flat) * ETA_QU_TO_METERS + 0.5f);
+ 			memset(&way, 0, sizeof(way));
+ 			way.entityNum = -1;
+-			VectorCopy(origin, way.point);
++			VectorCopy(swimTo, way.point);
+ 			ETA_AimStartSnap(&way, NULL);
+ 			ETA_HudNarrator_HoldPassive(cg.time);
+ 			if (depth < 1)
+ 			{
+ 				ETA_Speech_Say(va("The way on, in the water, %d %s, %s: swim straight at it",
+ 				                  meters < 1 ? 1 : meters, meters == 1 ? "meter" : "meters",
+-				                  ETA_HudNarrator_RelativeDirection(CG_AccessibilityLeftOfView(origin))));
++				                  ETA_HudNarrator_RelativeDirection(CG_AccessibilityLeftOfView(swimTo))));
+ 			}
+ 			else
+ 			{
+ 				ETA_Speech_Say(va("The way on, in the water, %d %s, %s, %d %s %s you: swim straight at it, %s",
+ 				                  meters < 1 ? 1 : meters, meters == 1 ? "meter" : "meters",
+-				                  ETA_HudNarrator_RelativeDirection(CG_AccessibilityLeftOfView(origin)),
++				                  ETA_HudNarrator_RelativeDirection(CG_AccessibilityLeftOfView(swimTo)),
+ 				                  depth, depth == 1 ? "meter" : "meters",
+-				                  origin[2] < ps->origin[2] ? "below" : "above",
+-				                  origin[2] < ps->origin[2] ? "diving under: hold crouch" : "swimming up: hold jump"));
++				                  swimTo[2] < ps->origin[2] ? "below" : "above",
++				                  swimTo[2] < ps->origin[2] ? "diving under: hold crouch" : "swimming up: hold jump"));
+ 			}
+ 			return;
+ 		}
+diff --git a/SP/code/cgame/cg_accessibility_world.c b/SP/code/cgame/cg_accessibility_world.c
+index 0609af5e..a2f8465e 100644
+--- a/SP/code/cgame/cg_accessibility_world.c
++++ b/SP/code/cgame/cg_accessibility_world.c
+@@ -9654,14 +9654,26 @@ static qboolean ETA_PlanLead(const char *words, const vec3_t place)
+ 		   of X-Labs' second flooded room O led back west, the long way
+ 		   round by the dry corridors, when the air was straight north up
+ 		   the room's arm. */
+-		if (( CG_PointContents(ps->origin, -1) & CONTENTS_WATER ) && ( CG_PointContents(step, -1) & CONTENTS_WATER ))
++		/* A step at the air above the water - a breath - is aimed at
++		   just under the surface there: the point itself, in the air,
++		   was not "in the water", and in the pit beneath the central
++		   hall the player was left wandering its floor. */
++		vec3_t wet;
++		int    down;
++
++		VectorCopy(step, wet);
++		for (down = 0; down < 6 && !( CG_PointContents(wet, -1) & CONTENTS_WATER ); down++)
++		{
++			wet[2] -= 16.0f;
++		}
++		if (( CG_PointContents(ps->origin, -1) & CONTENTS_WATER ) && ( CG_PointContents(wet, -1) & CONTENTS_WATER ))
+ 		{
+ 			trace_t clear;
+ 
+-			CG_Trace(&clear, ps->origin, NULL, NULL, step, ps->clientNum, MASK_SOLID);
++			CG_Trace(&clear, ps->origin, NULL, NULL, wet, ps->clientNum, MASK_SOLID);
+ 			if (clear.fraction >= 1.0f)
+ 			{
+-				CG_AccessibilityAimPoint(step);
++				CG_AccessibilityAimPoint(wet);
+ 			}
+ 		}
+ 	}
+-- 
+2.43.0
+
