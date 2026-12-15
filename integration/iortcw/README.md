@@ -7747,3 +7747,23 @@ doors, the proto soldier comes and is fought, then the rooms north, the
 way back south, the railing drop, the ground floor and the corridor's
 double doors, in order; from the pools ladder, the walk reaches the
 level's end.
+
+## 0451 - swim-not-jump
+
+In X-Labs' flooded rooms the way rises to the top of the water where it
+meets a ledge, and O took that for a jump on land: "Jump up... the jump
+is made for you", and the jump taken for the player threw them out of
+the water onto the dry floor beside it, off the way. Swimming, no jump
+is said or taken now: a ledge in the water is swum up to. And every step
+of the way that lies in the water - not only those far above or below -
+is now "the way on, in the water, so far, that way, so far above or
+below you: swim straight at it, hold jump to rise or crouch to dive",
+where O had said "the map shows no way there, so it goes over something
+that moves". The route has two more steps in the water: through the gap
+between the flooded rooms near the top, where the wall below closes the
+way, and along the south side of the second room before north up its
+east arm to the air.
+
+Checked: from the corner of the first flooded room, forward and jump
+held take the player up and east along O's way through the gap; the
+swimming test player reaches the gap.

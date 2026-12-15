@@ -1,0 +1,112 @@
+From d9f076cca1fc96e358d908fb22ee9a195bd91657 Mon Sep 17 00:00:00 2001
+From: alexzgeorgian <alexzgeorgian@icloud.com>
+Date: Tue, 15 Dec 2026 13:37:15 +0000
+Subject: [PATCH] Swimming: no jump said or taken for the player - a ledge in
+ the water is swum up to; and every step in the water, at any height, is swum
+ straight at, with how far up or down
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Pct3fLVr63DaiYFrUJ3EpA
+---
+ SP/code/cgame/cg_accessibility_keys.c  | 40 ++++++++++++++++++++------
+ SP/code/cgame/cg_accessibility_route.c |  6 ++++
+ 2 files changed, 37 insertions(+), 9 deletions(-)
+
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index bf6af6dc..60003563 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -7486,6 +7486,14 @@ static qboolean ETA_WayJumpFrame(void)
+ 	qboolean            onGround = (qboolean)( ps->groundEntityNum != ENTITYNUM_NONE );
+ 	vec3_t              edge, landing, d;
+ 
++	/* Swimming: a ledge in the water is swum up to, never jumped. In
++	   X-Labs' flooded rooms the jump taken for the player threw them out
++	   onto the dry floor beside the water, off the way. */
++	if (!eta_wayJump.jumped && !onGround && ( CG_PointContents(ps->origin, -1) & CONTENTS_WATER ))
++	{
++		return qfalse;
++	}
++
+ 	/* In the air from it: the view kept on where it lands. */
+ 	if (eta_wayJump.jumped)
+ 	{
+@@ -10639,9 +10647,13 @@ static void ETA_FaceTheWayUnreachable(void)
+ 		const playerState_t *ps = &cg.predictedPlayerState;
+ 		vec3_t              flat, dir;
+ 		int                 meters;
++		/* Swimming, or the way on under the water: a swim, which the
++		   map's ways - for walking - never hold. */
++		qboolean            inWater = (qboolean)( ( CG_PointContents(origin, -1) & CONTENTS_WATER )
++		                                          || ( CG_PointContents(ps->origin, -1) & CONTENTS_WATER ) );
+ 
+ 		VectorSubtract(origin, ps->origin, flat);
+-		if (fabsf(flat[2]) < 96.0f)
++		if (fabsf(flat[2]) < 96.0f && !inWater)
+ 		{
+ 			etaAimTarget_t way;
+ 
+@@ -10674,13 +10686,13 @@ static void ETA_FaceTheWayUnreachable(void)
+ 				return;
+ 			}
+ 		}
+-		else if (ETA_EdgeDropIsTheWay(origin))
++		else if (!inWater && ETA_EdgeDropIsTheWay(origin))
+ 		{
+ 			return;
+ 		}
+-		else if (( CG_PointContents(origin, -1) & CONTENTS_WATER ) || ( CG_PointContents(cg.refdef.vieworg, -1) & CONTENTS_WATER ))
++		else if (inWater)
+ 		{
+-			/* Under water, up or down: the map's ways are for walking,
++			/* In the water, at any height: the map's ways are for walking,
+ 			   and a swim has none - X-Labs' flooded pools. Straight at
+ 			   it, then, as a swimmer goes: crouch to dive, jump to rise,
+ 			   never the level's way let go of. */
+@@ -10694,11 +10706,21 @@ static void ETA_FaceTheWayUnreachable(void)
+ 			VectorCopy(origin, way.point);
+ 			ETA_AimStartSnap(&way, NULL);
+ 			ETA_HudNarrator_HoldPassive(cg.time);
+-			ETA_Speech_Say(va("The way on, under the water, %d %s, %d %s %s you: swim straight at it, %s",
+-			                  meters < 1 ? 1 : meters, meters == 1 ? "meter" : "meters",
+-			                  depth < 1 ? 1 : depth, depth == 1 ? "meter" : "meters",
+-			                  origin[2] < ps->origin[2] ? "below" : "above",
+-			                  origin[2] < ps->origin[2] ? "diving under: hold crouch" : "swimming up: hold jump"));
++			if (depth < 1)
++			{
++				ETA_Speech_Say(va("The way on, in the water, %d %s, %s: swim straight at it",
++				                  meters < 1 ? 1 : meters, meters == 1 ? "meter" : "meters",
++				                  ETA_HudNarrator_RelativeDirection(CG_AccessibilityLeftOfView(origin))));
++			}
++			else
++			{
++				ETA_Speech_Say(va("The way on, in the water, %d %s, %s, %d %s %s you: swim straight at it, %s",
++				                  meters < 1 ? 1 : meters, meters == 1 ? "meter" : "meters",
++				                  ETA_HudNarrator_RelativeDirection(CG_AccessibilityLeftOfView(origin)),
++				                  depth, depth == 1 ? "meter" : "meters",
++				                  origin[2] < ps->origin[2] ? "below" : "above",
++				                  origin[2] < ps->origin[2] ? "diving under: hold crouch" : "swimming up: hold jump"));
++			}
+ 			return;
+ 		}
+ 		else
+diff --git a/SP/code/cgame/cg_accessibility_route.c b/SP/code/cgame/cg_accessibility_route.c
+index e5fe735e..c097f48f 100644
+--- a/SP/code/cgame/cg_accessibility_route.c
++++ b/SP/code/cgame/cg_accessibility_route.c
+@@ -3344,6 +3344,12 @@ static void ETA_RouteSayJump(int special, int count, const vec3_t here)
+ 	{
+ 		return;
+ 	}
++	/* Swimming: no jump to say - the way swims up to it ("swimming up:
++	   hold jump", said with the way ahead). */
++	if (CG_PointContents(cg.predictedPlayerState.origin, -1) & CONTENTS_WATER)
++	{
++		return;
++	}
+ 	if (special >= count || special < 1 || special == eta_route.saidJump
+ 	    || ETA_PathFinder_PointKind(special) != ETA_PATH_JUMP)
+ 	{
+-- 
+2.43.0
+
