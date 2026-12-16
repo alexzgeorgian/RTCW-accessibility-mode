@@ -76,17 +76,18 @@ def main():
             for yaw in ((0, 90, 180, 270) if kind == "press" else (0,)):
                 w(f"setviewpos {x:.0f} {y:.0f} {z:.0f} {yaw}")
                 w("wait 5")
-                # Down at it, too: a lever at waist height, the view level
-                # passes over it.
-                if kind == "press":
-                    w("+lookdown")
-                    w("wait 15")
-                    w("-lookdown")
-                    w("wait 3")
-                w("+activate")
-                w("wait 5")
-                w("-activate")
-                w("wait 40")
+                # Level, then lower and lower: a lever low on its wall is
+                # under the level view.
+                for down in ((0, 8, 8, 8) if kind == "press" else (0,)):
+                    if down:
+                        w("+lookdown")
+                        w(f"wait {down}")
+                        w("-lookdown")
+                        w("wait 3")
+                    w("+activate")
+                    w("wait 5")
+                    w("-activate")
+                    w("wait 30")
         w(f'echo "== at step {i}"')
         w("eta_planinfo")
         prev = (x, y, z)
