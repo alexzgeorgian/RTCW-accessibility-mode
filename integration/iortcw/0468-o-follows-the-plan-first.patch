@@ -1,0 +1,259 @@
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index 83f6b9ea..bb13df56 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -8251,6 +8251,30 @@ void CG_AccessibilityFaceTheWay(void)
+ 	}
+ }
+ 
++/* O's marker on the level plan's next step (0468): the plan, made from
++   the level's own map and script, is the way, and none of the rules' own
++   detours - an electric barrier's lever, a locked door's opener, a secret
++   area's way up - takes over from it. At X-Labs they led the tester to a
++   lever the level did not need, round in circles, and to the secret
++   area's doors, locked from that side. */
++static qboolean ETA_PlanOwnsObjective(const char *what)
++{
++	vec3_t      at;
++	const char  *kind, *text;
++
++	return (qboolean)( ( !Q_stricmp(what, "your next objective") || !Q_stricmp(what, "the way out") )
++	                   && CG_AccessibilityPlanNext(at, &kind, &text) && Q_stricmp(kind, "goal") );
++}
++
++static qboolean ETA_MarkerOnPlan(void)
++{
++	vec3_t      at, step;
++	const char  *name = NULL, *kind, *text;
++
++	return (qboolean)( CG_AccessibilityMarkerInfo(at, &name) && CG_AccessibilityPlanNext(step, &kind, &text)
++	                   && Q_stricmp(kind, "goal") && Q_stricmp(kind, "fight") && Distance(at, step) < 8.0f );
++}
++
+ /* A swim from one point to another unblocked for a body about the
+    swimmer's width; an underwater door shut across it no block (F opens
+    it, swum up to). */
+@@ -8388,7 +8412,7 @@ static void ETA_FaceTheWayOuter(void)
+ 	}
+ 	/* The way up to a secret under way: O says the step again, and
+ 	   leads nowhere else - turned away, W would walk off the drop. */
+-	if (CG_AccessibilitySecretJumpSayStep())
++	if (!ETA_MarkerOnPlan() && CG_AccessibilitySecretJumpSayStep())
+ 	{
+ 		return;
+ 	}
+@@ -9281,7 +9305,8 @@ static void ETA_FacePendingFrame(void)
+ 		eta_facePendingAt = 0;
+ 		/* Still searching, but a gate with a switch is shut across the
+ 		   way: said now, not "no way found". */
+-		if (ETA_SecretJumpLead(&cg.predictedPlayerState) || ETA_GateLead(&cg.predictedPlayerState, qtrue, NULL))
++		if (!ETA_MarkerOnPlan()
++		    && ( ETA_SecretJumpLead(&cg.predictedPlayerState) || ETA_GateLead(&cg.predictedPlayerState, qtrue, NULL) ))
+ 		{
+ 			return;
+ 		}
+@@ -10609,6 +10634,38 @@ static void ETA_FaceTheWayUnreachable(void)
+ 	char        what[48];
+ 
+ 	Q_strncpyz(what, CG_AccessibilityMarkerInfo(origin, &name) && name ? name : "there", sizeof(what));
++	/* On the level plan's step, and no walking way to it the way-finder
++	   knows (a jump, a drop, a swim, a mover): faced in a straight line,
++	   the plan's words said - never sent off to a lever or a locked
++	   door's opener instead. */
++	if (ETA_MarkerOnPlan())
++	{
++		const playerState_t *ps = &cg.predictedPlayerState;
++		etaAimTarget_t      way;
++		vec3_t              step, flat, dir;
++		const char          *kind, *text;
++		int                 meters, up;
++
++		CG_AccessibilityPlanNext(step, &kind, &text);
++		VectorSubtract(step, ps->origin, flat);
++		up      = (int)(flat[2] * ETA_QU_TO_METERS + ( flat[2] >= 0.0f ? 0.5f : -0.5f ));
++		flat[2] = 0.0f;
++		meters  = (int)(VectorLength(flat) * ETA_QU_TO_METERS + 0.5f);
++		ETA_HudNarrator_HoldPassive(cg.time);
++		if (VectorLength(flat) >= 4.0f)
++		{
++			memset(&way, 0, sizeof(way));
++			way.entityNum = -1;
++			VectorNormalize2(flat, dir);
++			VectorMA(ps->origin, 256.0f, dir, way.point);
++			way.point[2] = ps->origin[2] + ps->viewheight;
++			ETA_AimStartSnap(&way, NULL);
++		}
++		ETA_Speech_Say(va("Next, as the level goes: %s. Facing it in a straight line, %d %s%s. If a wall stops you, "
++		                  "step to one side, and O again", text, meters < 1 ? 1 : meters, meters == 1 ? "meter" : "meters",
++		                  up >= 2 ? va(", %d meters above you", up) : up <= -2 ? va(", %d meters below you", -up) : ""));
++		return;
++	}
+ 	if (!Q_stricmp(what, "the switch that shuts the trapdoors"))
+ 	{
+ 		CG_AccessibilityHatchSwitchNoWay(origin);
+@@ -10617,7 +10674,10 @@ static void ETA_FaceTheWayUnreachable(void)
+ 	/* A live electric gate across the way, and its lever to be got to:
+ 	   to the lever first, F switches the gate off, then on. In X-Labs O
+ 	   knew nothing of the gates, and led the tester into one, live. */
+-	if (Q_stricmpn(what, "the switch that", 15))
++	/* The level has a plan with a next step: no barrier's lever of the
++	   rules' own choosing - the plan says which barriers matter, and
++	   when, and is followed below (0468). */
++	if (!ETA_PlanOwnsObjective(what) && Q_stricmpn(what, "the switch that", 15))
+ 	{
+ 		vec3_t   stand, aim;
+ 		int      toGate = 0;
+@@ -11387,11 +11447,11 @@ static void ETA_FaceTheWayNowInner(void)
+ 		return;
+ 	}
+ 
+-	if (ETA_SecretJumpLead(ps))
++	if (ETA_MarkerOnPlan())
+ 	{
+-		return;
++		eta_switchLead.active = qfalse;
+ 	}
+-	if (ETA_SwitchLeadBack())
++	else if (ETA_SecretJumpLead(ps) || ETA_SwitchLeadBack())
+ 	{
+ 		return;
+ 	}
+@@ -11436,7 +11496,7 @@ static void ETA_FaceTheWayNowInner(void)
+ 			return;
+ 		}
+ 	}
+-	if (ETA_GateLead(ps, qfalse, NULL))
++	if (!ETA_MarkerOnPlan() && ETA_GateLead(ps, qfalse, NULL))
+ 	{
+ 		return;
+ 	}
+diff --git a/SP/code/cgame/cg_accessibility_world.c b/SP/code/cgame/cg_accessibility_world.c
+index e1f02c36..f963394e 100644
+--- a/SP/code/cgame/cg_accessibility_world.c
++++ b/SP/code/cgame/cg_accessibility_world.c
+@@ -9560,6 +9560,49 @@ static void ETA_MarkerSetByO(const vec3_t point, const char *name)
+ 	Q_strncpyz(eta_oName, name, sizeof(eta_oName));
+ }
+ 
++/* The level's plan, first (0468). Where a level has one - made from its
++   own map and script - O leads by it before anything the rules below
++   would guess: X-Labs' tester was led to an electric barrier's lever the
++   level did not need, round in circles, and to the secret area's doors,
++   locked from this side, the plan's way being under the water. A thing
++   the player chose (T, Y, L) still comes first, until reached. */
++static vec3_t   eta_planChosePoint;
++static qboolean eta_planChoseSet; /* the plan, not the player, chose eta_chosenPoint */
++static qboolean eta_userLed;      /* O's marker is on something the player chose */
++static qboolean eta_planFirst;    /* ETA_PlanLead called before any objective is looked at */
++
++/* What the rules chose on their own, not the player from a list: a
++   ladder F turned to, a lever, a locked door's opener, the way on. These
++   never stand before the plan. */
++static qboolean ETA_ChoiceByRules(const char *name)
++{
++	static const char *rules[] = { "the ladder up", "the ladder down", "the way on", "the way out", "your next objective",
++	                               "the way to your next objective", "the way there", "the way back", "the thing to break",
++	                               "the soldiers' door", "the broken window", "the switch" };
++
++	int i;
++
++	if (!name || !name[0] || !Q_stricmpn(name, "the switch that", 15) || !Q_stricmpn(name, "the spot that", 13)
++	    || !Q_stricmpn(name, "where the enemies", 17))
++	{
++		return qtrue;
++	}
++	for (i = 0; i < (int)ARRAY_LEN(rules); i++)
++	{
++		if (!Q_stricmp(name, rules[i]))
++		{
++			return qtrue;
++		}
++	}
++	return qfalse;
++}
++
++static void ETA_PlanChose(const vec3_t step)
++{
++	VectorCopy(step, eta_planChosePoint);
++	eta_planChoseSet = qtrue;
++}
++
+ /* The level's plan, made from its own map and script (eta_plans): its
+    next step - a place, a switch, a spot to walk over, a door soldiers
+    open - said and led to, before the trail's. At the Secret Weapons
+@@ -9580,7 +9623,7 @@ static qboolean ETA_PlanLead(const char *words, const vec3_t place)
+ 	   between: the papers at the Secret Weapons Facility, four metres off
+ 	   through a wall a barrel's blast opens. */
+ 	if (!CG_AccessibilityPlanNext(step, &planKind, &planText)
+-	    || ( Distance(place, ps->origin) <= 160.0f && Q_stricmp(planKind, "break") && Q_stricmp(planKind, "press")
++	    || ( !eta_planFirst && Distance(place, ps->origin) <= 160.0f && Q_stricmp(planKind, "break") && Q_stricmp(planKind, "press")
+ 	         && Q_stricmp(planKind, "spot") && Q_stricmp(planKind, "wait") && Q_stricmp(planKind, "fight") ))
+ 	{
+ 		return qfalse;
+@@ -9657,12 +9700,14 @@ static qboolean ETA_PlanLead(const char *words, const vec3_t place)
+ 	{
+ 		CG_AccessibilityChoose(step, "the switch that opens the door");
+ 		CG_AccessibilityChosenIsThing();
++		ETA_PlanChose(step);
+ 	}
+ 	else if (!Q_stricmp(planKind, "spot"))
+ 	{
+ 		CG_AccessibilityChoose(step, "the spot that unlocks the door on the way");
+ 		CG_AccessibilityChosenIsThing();
+ 		CG_AccessibilityChosenWalkOnto();
++		ETA_PlanChose(step);
+ 	}
+ 	else
+ 	{
+@@ -10387,6 +10432,9 @@ static void ETA_WayOutInner(void)
+ 	   turned the player before it only chose. */
+ 	if (eta_chosenSet)
+ 	{
++		eta_userLed      = (qboolean)!( ( eta_planChoseSet && Distance(eta_chosenPoint, eta_planChosePoint) < 1.0f )
++		                                || ETA_ChoiceByRules(eta_chosenName) );
++		eta_planChoseSet = qfalse;
+ 		eta_chosenSet = qfalse;
+ 		eta_ledSet    = qtrue;
+ 		eta_ledThing  = eta_chosenThing;
+@@ -10418,6 +10466,41 @@ static void ETA_WayOutInner(void)
+ 		}
+ 	}
+ 
++	/* The level's plan, made from its own map and script: its next step,
++	   before every rule below and every detour O's way-finding would take
++	   - a lever, a locked door's opener, the way out. Pressed again with
++	   the marker on that step: turned toward the way to it. */
++	if (!( eta_userLed && ETA_MarkerIsO() ))
++	{
++		vec3_t      step, at, place;
++		const char  *planKind, *planText, *ledTo = NULL;
++		int         objective = 0;
++		qboolean    led;
++
++		eta_userLed = qfalse;
++		if (CG_AccessibilityPlanNext(step, &planKind, &planText) && Q_stricmp(planKind, "goal"))
++		{
++			if (Q_stricmp(planKind, "fight") && ETA_MarkerIsO() && CG_AccessibilityMarkerInfo(at, &ledTo)
++			    && Distance(at, step) < 1.0f)
++			{
++				CG_AccessibilityFaceTheWay();
++				return;
++			}
++			if (!CG_AccessibilityObjectiveInOrder(ps->origin, place, &objective))
++			{
++				VectorCopy(step, place);
++				objective = 0;
++			}
++			eta_planFirst = qtrue;
++			led           = ETA_PlanLead(objective ? CG_AccessibilityObjectiveText(objective) : "", place);
++			eta_planFirst = qfalse;
++			if (led)
++			{
++				return;
++			}
++		}
++	}
++
+ 	/* A boss alive - Olaric, Heinrich: O leads to the boss, the way on
+ 	   being through it, and again turns toward where the boss is now.
+ 	   The tester, in the tomb, wanted O on the boss, U on the zombies

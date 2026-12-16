@@ -8035,3 +8035,30 @@ Checked: from the breath in the pit beneath the west rooms, O said the
 20-metre swim; held under, "Air running out, 6 seconds. Air 8 meters
 back, 18 meters on", "3 seconds of air", and "Drowning. Go up" with the
 same.
+
+## 0468 - o-follows-the-plan-first
+
+The tester said O "doesn't know what it's doing": it circled them, led
+them to an electric switch they had no need to use, and to the secret
+area's locked doors when the way on was through the other side. Each of
+those came from a rule (gate levers, door openers, secret jumps, switch
+leads, the nearest ladder) taking the lead before the level's plan, which
+is built from the map and its script.
+
+- **The plan comes first.** On a level that has a plan, O now leads to
+  the plan's next step before any rule-made detour: "Next, as the level
+  goes: east along the corridor to the barrier", then the way to it.
+- **Rules no longer override it.** Gate levers, locked-door openers,
+  secret jumps and switch leads stay quiet while O's marker is on the
+  plan's next step, unless the plan itself names them.
+- **Only your own picks beat the plan.** A choice made by the rules
+  (the nearest ladder, "the way on", "the switch that...") no longer
+  counts as yours; a place you chose from the list still does.
+- **No way found.** When the way-finder has no route to the plan's step,
+  O turns you straight toward it and says how far, and above or below,
+  instead of picking another target.
+
+Checked at X-Labs from six points along the level (start, the east
+double doors, below the railing, the corridor going west, the proto
+soldier, a shut door): each led by the plan. At the Secret Weapons
+Facility, the doorway west and the office doorway were led by the plan.
