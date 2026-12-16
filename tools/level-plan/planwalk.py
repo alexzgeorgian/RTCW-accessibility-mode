@@ -56,7 +56,9 @@ def main():
         w("eta_planinfo")
         if prev:
             d = math.dist(prev, (x, y, z))
-            n = max(1, int(d // 64))
+            # Every 16 units: the player's box, 32 wide, then crosses even the
+            # thinnest trigger (X-Labs' proto soldier wakes at one 16 thick).
+            n = max(1, int(d // 16))
             for k in range(1, n):
                 t = k / n
                 px, py, pz = (prev[0] + (x - prev[0]) * t, prev[1] + (y - prev[1]) * t, prev[2] + (z - prev[2]) * t)
