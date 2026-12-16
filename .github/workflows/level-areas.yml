@@ -1,0 +1,58 @@
+name: RTCW level areas from the game data
+
+# Every area of a level, worked out from RTCW's own map file: what lies
+# where (items, secret areas, enemies), where a player gets to on foot and
+# swimming from the level's goal, and each step of the level plan checked
+# against the next. Only the findings are printed; the game's files stay
+# in the runner.
+on:
+  push:
+    branches:
+      - 'claude/xlabs-electric-barriers'
+    paths:
+      - 'tools/level-plan/areas.py'
+      - 'release/rtcw/eta_plans/**'
+      - '.github/workflows/level-areas.yml'
+  workflow_dispatch:
+    inputs:
+      map:
+        description: "The level's map name"
+        default: "xlabs"
+      start:
+        description: "Plan step to flood from (empty: the level goal)"
+        default: ""
+
+permissions:
+  # A draft release, which holds RTCW's files, is only visible with write.
+  contents: write
+
+env:
+  RTCW_FILES_RELEASE: 412639196
+
+jobs:
+  areas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch the level's map
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MAP: ${{ github.event.inputs.map || 'xlabs' }}
+        run: |
+          set -e
+          asset=$(gh api "repos/$GITHUB_REPOSITORY/releases/$RTCW_FILES_RELEASE/assets" \
+                  --jq '.[] | select(.name == "RTCW.files.zip") | .id')
+          gh api -H "Accept: application/octet-stream" "repos/$GITHUB_REPOSITORY/releases/assets/$asset" > "$RUNNER_TEMP/rtcw.zip"
+          mkdir -p "$RUNNER_TEMP/rtcw"
+          unzip -q -j "$RUNNER_TEMP/rtcw.zip" '*/pak0.pk3' '*/sp_pak*.pk3' -d "$RUNNER_TEMP/rtcw" || true
+          for p in "$RUNNER_TEMP"/rtcw/*.pk3; do
+            unzip -q -o -j "$p" "maps/$MAP.bsp" -d "$RUNNER_TEMP/map" 2>/dev/null || true
+          done
+          ls -la "$RUNNER_TEMP/map"
+      - name: The areas
+        env:
+          MAP: ${{ github.event.inputs.map || 'xlabs' }}
+          START: ${{ github.event.inputs.start || '' }}
+        run: |
+          python3 tools/level-plan/areas.py "$RUNNER_TEMP/map/$MAP.bsp" "release/rtcw/eta_plans/$MAP.plan" $START
