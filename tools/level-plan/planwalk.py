@@ -70,24 +70,15 @@ def main():
         w("eta_killnear")
         w("wait 40")
         # A lever or a door: F, as the player would.
-        # Facing each way in turn: a lever is on one wall, and F works
-        # only facing it.
+        # F, the mode's use key, as the player presses it: it turns to the
+        # nearest thing to use - a lever low on its wall too - and uses it.
+        # Pressed again, for the use once turned to it.
         if kind in ("press", "spot", "wait"):
-            for yaw in ((0, 90, 180, 270) if kind == "press" else (0,)):
-                w(f"setviewpos {x:.0f} {y:.0f} {z:.0f} {yaw}")
+            for _ in range(3 if kind == "press" else 1):
+                w("+accessibilityActivate")
                 w("wait 5")
-                # Level, then lower and lower: a lever low on its wall is
-                # under the level view.
-                for down in ((0, 8, 8, 8) if kind == "press" else (0,)):
-                    if down:
-                        w("+lookdown")
-                        w(f"wait {down}")
-                        w("-lookdown")
-                        w("wait 3")
-                    w("+activate")
-                    w("wait 5")
-                    w("-activate")
-                    w("wait 30")
+                w("-accessibilityActivate")
+                w("wait 40")
         w(f'echo "== at step {i}"')
         w("eta_planinfo")
         prev = (x, y, z)
