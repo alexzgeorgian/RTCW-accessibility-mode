@@ -70,11 +70,16 @@ def main():
         w("eta_killnear")
         w("wait 40")
         # A lever or a door: F, as the player would.
+        # Facing each way in turn: a lever is on one wall, and F works
+        # only facing it.
         if kind in ("press", "spot", "wait"):
-            w("+activate")
-            w("wait 5")
-            w("-activate")
-            w("wait 60")
+            for yaw in ((0, 90, 180, 270) if kind == "press" else (0,)):
+                w(f"setviewpos {x:.0f} {y:.0f} {z:.0f} {yaw}")
+                w("wait 5")
+                w("+activate")
+                w("wait 5")
+                w("-activate")
+                w("wait 40")
         w(f'echo "== at step {i}"')
         w("eta_planinfo")
         prev = (x, y, z)
