@@ -48,6 +48,7 @@ goto    992 -1232 224 96   0 "south-west, to the corridor by the glass where the
 goto    904 -912 224  96  46 "north-west along the upper corridor"
 goto    320 -1024 224 96  66 "west along the upper floor. A proto soldier wakes to the south-west"
 goto     64 -1180 224 64   0 "south-west, to the double doors at the south end of the upper floor: F opens them. The proto soldier comes through them: take him down"
+fight     64 -2072 224 96   0 "the proto soldier, woken on the upper floor, with a Venom gun: take him down before going on" proto1
 // The double doors there are locked until the floor just before them is
 // walked over (a trigger that throws their lock): from the side, O took
 // them as shut for good and turned back.

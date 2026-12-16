@@ -7879,3 +7879,25 @@ narrow opening for air, west to the ladder by the pools and out of the
 water - in one run on to the entrance of the gestation area, where the
 level ends. The test player's own fault found on the way: it obeyed an
 old "dive" line instead of the swim line, and stayed on the bottom.
+
+## 0458 - plan-fight-step-proto-soldier
+
+X-Labs' proto soldier, woken on the upper floor when the player walks west
+along it (the level's script: action7 alerts proto1), was only named in a
+step that led to his double doors: reaching the doors, the plan went on,
+and the tester - who wanted the whole level - was sent on to the water
+and never met him. The level's script gives his death nothing to do, so
+nothing else held the way. A plan step of a new kind, fight, names the
+enemy after its text by his name in the level's script; O leads to him
+wherever he is now (the level's list of enemies alive, by name, with
+where each is), "Next, as the level goes: the proto soldier ... Where it
+is now: a Proto soldier, N meters, ...", and the step is done once he is
+dead. Not woken yet, it leads to where he waits. No catch-up - by a
+trigger used up, or by a place far on - passes a fight not won. In
+X-Labs' plan, after the doors at the south end of the upper floor:
+fight at his post, proto1.
+
+Found from the game data: the level's map and AI script read by
+tools/level-plan (areas.py, doors.py), run on the project's own copy of
+RTCW. Not yet played through in the game here: this session's machine
+has no RTCW files.

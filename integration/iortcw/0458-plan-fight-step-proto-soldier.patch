@@ -1,0 +1,235 @@
+From 415f3f97aa23376348dc76a0b6db4fb61e71f665 Mon Sep 17 00:00:00 2001
+From: alexzgeorgian <alexzgeorgian@icloud.com>
+Date: Wed, 16 Dec 2026 12:44:33 +0000
+Subject: [PATCH] A level plan's fight step: O leads to the enemy the level
+ holds the way for, wherever he is, and the step is done once he is dead -
+ X-Labs' proto soldier on the upper floor
+
+---
+ SP/code/cgame/cg_accessibility_keys.c  | 14 ++++
+ SP/code/cgame/cg_accessibility_plan.c  | 97 ++++++++++++++++++++++++--
+ SP/code/cgame/cg_accessibility_world.c |  8 ++-
+ SP/code/cgame/cg_local.h               |  2 +
+ 4 files changed, 116 insertions(+), 5 deletions(-)
+
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index 88b8b548..83f6b9ea 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -9699,6 +9699,20 @@ static void ETA_EnemyLeadSay(const char *before, const char *what, int aichar, c
+ 	                  CG_AccessibilityInSight(at) ? "in sight" : "not in sight"));
+ }
+ 
++/* The plan's fight: to the enemy it waits on, wherever it is now. */
++qboolean CG_AccessibilityPlanFoeLead(const char *before)
++{
++	vec3_t at;
++	int    aichar = 0;
++
++	if (!CG_AccessibilityPlanFoe(at, &aichar))
++	{
++		return qfalse;
++	}
++	ETA_EnemyLeadSay(before, "Where it is now", aichar, at);
++	return qtrue;
++}
++
+ qboolean CG_AccessibilityDoorKillerLead(int model, const char *before, float within)
+ {
+ 	const char *each = CG_ConfigString(CS_ETA_ENEMIES);
+diff --git a/SP/code/cgame/cg_accessibility_plan.c b/SP/code/cgame/cg_accessibility_plan.c
+index ff08f7ce..c653615e 100644
+--- a/SP/code/cgame/cg_accessibility_plan.c
++++ b/SP/code/cgame/cg_accessibility_plan.c
+@@ -13,7 +13,10 @@
+  * spot: walked over, done once its door unlocks. wait: a door that opens
+  * by itself - soldiers come through it, or enemies die - done once open.
+  * break: a place to shoot from, done once the brush model ref is gone -
+- * blown up, by something else the shot sets off.
++ * blown up, by something else the shot sets off. fight: an enemy the
++ * level holds the way for, named after the text by its name in the
++ * level's script ("... take him down" proto1): O leads to him wherever he
++ * is, and the step is done once he is dead.
+  *
+  * O leads by it where there is no way to the objective yet: the way
+  * finder sees the map as it is now, its doors shut, and not what the
+@@ -36,6 +39,8 @@ typedef struct
+ 	char   text[192];
+ 	qboolean aims;
+ 	vec3_t aim;       /* break: what to shoot, after the text */
++	char   foe[32];   /* fight: the enemy's name in the level's script, after the text */
++	qboolean foeSeen; /* fight: seen alive, so gone is dead */
+ } etaPlanStep_t;
+ 
+ static struct
+@@ -94,8 +99,13 @@ static void ETA_PlanRead(void)
+ 			if (*q == '"' && ( end = strchr(q + 1, '"') ) != NULL && end - q - 1 < (int)sizeof(s->text))
+ 			{
+ 				Q_strncpyz(s->text, q + 1, (int)( end - q ));
++				/* After the text, for a fight: whom. */
++				if (!Q_stricmp(kind, "fight"))
++				{
++					sscanf(end + 1, "%31s", s->foe);
++				}
+ 				/* After the text, for a break: where to shoot. */
+-				if (sscanf(end + 1, "%f %f %f", &x, &y, &z) == 3)
++				else if (sscanf(end + 1, "%f %f %f", &x, &y, &z) == 3)
+ 				{
+ 					VectorSet(s->aim, x, y, z);
+ 					s->aims = qtrue;
+@@ -177,6 +187,60 @@ static qboolean ETA_PlanAt(const etaPlanStep_t *s)
+ 	return (qboolean)( dx * dx + dy * dy <= s->radius * s->radius && fabsf(ps->origin[2] - s->at[2]) < 64.0f );
+ }
+ 
++/* An enemy alive in the level now, by its name in the script: where, and
++   what it is. The level's list holds the spawned and not yet killed. */
++static qboolean ETA_PlanFoeAlive(const char *foe, vec3_t at, int *aichar)
++{
++	const char *each = CG_ConfigString(CS_ETA_ENEMIES);
++
++	while (foe && foe[0] && each && *each)
++	{
++		int    c;
++		vec3_t there;
++		char   name[32];
++
++		if (sscanf(each, "%d %f %f %f %31[^;]", &c, &there[0], &there[1], &there[2], name) == 5
++		    && !Q_stricmp(name, foe))
++		{
++			if (at)
++			{
++				VectorCopy(there, at);
++			}
++			if (aichar)
++			{
++				*aichar = c;
++			}
++			return qtrue;
++		}
++		each = strchr(each, ';');
++		if (each)
++		{
++			each++;
++		}
++	}
++	return qfalse;
++}
++
++/* A fight step not won yet: its enemy alive - or not yet woken, and the
++   place it wakes at not yet come to. X-Labs' proto soldier on the upper
++   floor: the plan went by his doors and on to the water, and the tester,
++   who wanted the whole level, never met him. */
++static qboolean ETA_PlanFightOpen(int i)
++{
++	etaPlanStep_t *s = &eta_plan.steps[i];
++
++	if (Q_stricmp(s->kind, "fight"))
++	{
++		return qfalse;
++	}
++	if (ETA_PlanFoeAlive(s->foe, NULL, NULL))
++	{
++		s->foeSeen = qtrue;
++		return qtrue;
++	}
++	return (qboolean)( !s->foeSeen && !ETA_PlanAt(s) );
++}
++
+ static void ETA_PlanSetDone(int done)
+ {
+ 	if (done == eta_plan.done)
+@@ -311,7 +375,8 @@ void CG_AccessibilityPlanFrame(void)
+ 				{
+ 					const etaPlanStep_t *b = &eta_plan.steps[j];
+ 
+-					if (!ETA_PlanDoorStep(b) && b->door > 0 && b->door < (int)strlen(state) && state[b->door] != '-')
++					if (( !ETA_PlanDoorStep(b) && b->door > 0 && b->door < (int)strlen(state) && state[b->door] != '-' )
++					    || ETA_PlanFightOpen(j))
+ 					{
+ 						skips = qtrue;
+ 						break;
+@@ -359,6 +424,16 @@ void CG_AccessibilityPlanFrame(void)
+ 	   far on is the catch-up's below, not this. */
+ 	for (i = done, first = done; i < eta_plan.count && i <= first + 1 && !ETA_PlanDoorStep(&eta_plan.steps[i]); i++)
+ 	{
++		/* A fight: won once its enemy is down, not by being there. */
++		if (!Q_stricmp(eta_plan.steps[i].kind, "fight"))
++		{
++			if (ETA_PlanFightOpen(i))
++			{
++				break;
++			}
++			done = i + 1;
++			continue;
++		}
+ 		if (ETA_PlanAt(&eta_plan.steps[i]))
+ 		{
+ 			done = i + 1;
+@@ -418,7 +493,7 @@ void CG_AccessibilityPlanFrame(void)
+ 				/* Never past an objective not met: X-Labs' plan comes back
+ 				   by the scientist's corridor after the book, and from the
+ 				   corridor the plan jumped to the way back, past the book. */
+-				if (i - 1 >= done && ETA_PlanGoalOpen(i - 1))
++				if (i - 1 >= done && ( ETA_PlanGoalOpen(i - 1) || ETA_PlanFightOpen(i - 1) ))
+ 				{
+ 					break;
+ 				}
+@@ -504,6 +579,20 @@ qboolean CG_AccessibilityPlanNext(vec3_t at, const char **kind, const char **tex
+ 	return qtrue;
+ }
+ 
++/* The plan's next step a fight, its enemy alive: where, and what. */
++qboolean CG_AccessibilityPlanFoe(vec3_t at, int *aichar)
++{
++	const etaPlanStep_t *s;
++
++	ETA_PlanRead();
++	if (eta_plan.done >= eta_plan.count)
++	{
++		return qfalse;
++	}
++	s = &eta_plan.steps[eta_plan.done];
++	return (qboolean)( !Q_stricmp(s->kind, "fight") && ETA_PlanFoeAlive(s->foe, at, aichar) );
++}
++
+ /* The plan's next step a break, the player at the place to shoot from:
+    what to shoot. */
+ qboolean CG_AccessibilityPlanAim(vec3_t aim)
+diff --git a/SP/code/cgame/cg_accessibility_world.c b/SP/code/cgame/cg_accessibility_world.c
+index a2f8465e..c8ab480f 100644
+--- a/SP/code/cgame/cg_accessibility_world.c
++++ b/SP/code/cgame/cg_accessibility_world.c
+@@ -9579,10 +9579,16 @@ static qboolean ETA_PlanLead(const char *words, const vec3_t place)
+ 	   through a wall a barrel's blast opens. */
+ 	if (!CG_AccessibilityPlanNext(step, &planKind, &planText)
+ 	    || ( Distance(place, ps->origin) <= 160.0f && Q_stricmp(planKind, "break") && Q_stricmp(planKind, "press")
+-	         && Q_stricmp(planKind, "spot") && Q_stricmp(planKind, "wait") ))
++	         && Q_stricmp(planKind, "spot") && Q_stricmp(planKind, "wait") && Q_stricmp(planKind, "fight") ))
+ 	{
+ 		return qfalse;
+ 	}
++	/* A fight the level holds the way for: to the enemy, wherever he is
++	   now - X-Labs' proto soldier, woken on the upper floor. */
++	if (!Q_stricmp(planKind, "fight") && CG_AccessibilityPlanFoeLead(va("Next, as the level goes: %s.", planText)))
++	{
++		return qtrue;
++	}
+ 	/* At the place to shoot from: aimed at what to shoot, up or down -
+ 	   the barrel by the wall at the Secret Weapons Facility stands below
+ 	   eye height, and shots turned to it level went over it. */
+diff --git a/SP/code/cgame/cg_local.h b/SP/code/cgame/cg_local.h
+index 353cfe81..e320175d 100644
+--- a/SP/code/cgame/cg_local.h
++++ b/SP/code/cgame/cg_local.h
+@@ -2257,6 +2257,8 @@ void CG_AccessibilityPlanFrame( void );
+ qboolean CG_AccessibilityPlanNext( vec3_t at, const char **kind, const char **text );
+ qboolean CG_AccessibilityPlanAim( vec3_t aim );
+ int CG_AccessibilityPlanDoor( void );
++qboolean CG_AccessibilityPlanFoe( vec3_t at, int *aichar );
++qboolean CG_AccessibilityPlanFoeLead( const char *before );
+ int CG_AccessibilityPlanWaitDoor( void );
+ qboolean CG_AccessibilityMarkerJumpInfo( vec3_t edge, vec3_t landing );
+ qboolean CG_AccessibilityMarkerCrouchNow( void );
+-- 
+2.43.0
+
