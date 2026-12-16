@@ -37,8 +37,9 @@ def main():
     end = min(end, len(s))
     out = []
     w = out.append
-    # The level up, its opening over, the player safe and unseen.
-    w("wait 1500")
+    # The level up, the briefing closed with Enter (the walk's runner presses
+    # it), its opening over, the player safe and unseen.
+    w("wait 3000")
     w("god")
     w("notarget")
     w("wait 30")
