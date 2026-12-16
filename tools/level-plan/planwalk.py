@@ -76,6 +76,13 @@ def main():
             for yaw in ((0, 90, 180, 270) if kind == "press" else (0,)):
                 w(f"setviewpos {x:.0f} {y:.0f} {z:.0f} {yaw}")
                 w("wait 5")
+                # Down at it, too: a lever at waist height, the view level
+                # passes over it.
+                if kind == "press":
+                    w("+lookdown")
+                    w("wait 15")
+                    w("-lookdown")
+                    w("wait 3")
                 w("+activate")
                 w("wait 5")
                 w("-activate")
