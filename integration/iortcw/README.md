@@ -7979,3 +7979,59 @@ them when an objective is met and as the level ends, and the mode reads
 them half a second on, once they have come in, in the form the game sends
 them or the one its exit screen leaves them in (spaces for commas).
 Walked: "Objectives 2 of 2".
+
+## 0465 - o-never-holds-the-game-long
+
+The tester, at X-Labs, found the game freezing as they used O. Where O
+found no way to its marker, it worked out why: the way with every locked
+door open, then each door alone, then whether the door's switch could be
+reached - a search of up to three seconds each, all while the game stood
+still. After a death the plan was far ahead (0466), and O held the game
+for four to eight seconds at a time. All these searches together now get
+0.7 seconds a frame; past that a search gives up at once, its answer not
+known, and O says what it does know. The way O leads while you walk was
+never affected: it searches a few milliseconds a frame.
+Checked: the same place, the same O presses - 4 to 8 seconds before, at
+most 0.7 now.
+
+## 0466 - plan-back-after-a-load-or-death
+
+After dying at X-Labs the game went back to the last save, and O went on
+leading to where the plan had got to before - far ahead, through places
+the level was not yet open for. The plan kept how far it had gone and
+only ever went on. Now, as the level comes up - a save loaded, or
+loaded again after a death - the plan goes back to the first step the
+level shows not done: a trigger on the way still there and on, an
+objective not met, an electric barrier still on, a wall not broken, or a
+fight's enemy alive. Doors are no sign either way, as many shut again by
+themselves; nor the step just reached, whose trigger a save made then
+still shows. The triggers the save shows used then bring it on again,
+as before, to where the save was made. (eta_planKeep 1 leaves it as it
+is, for the walk checks, which start the level fresh at a later step.)
+Checked: saved at X-Labs' cage room (step 6), played on to the broken
+wall (step 12), loaded: the plan back to step 6, and O led on from the
+cages.
+
+## 0467 - where-the-air-is
+
+The tester drowned at X-Labs on the swim to the secret area's shaft,
+before the ladder. The game gives twelve seconds under water; the swim
+from the pit beneath the west rooms to the air in the shaft is some 20
+metres, five seconds at full speed, so every turn and hesitation counts,
+and the mode said only "Air running out, 5 seconds" with no word of where
+the air was.
+
+- **Before each dive.** At a breath in the level's plan, with the way on
+  under water, O adds how long the swim is: "Under water to the next
+  air: 20 meters, 5 seconds at full speed, of the 12 you have. Breathe
+  first, then swim straight on."
+- **Where the air is.** Under water the warnings now come at 6 seconds
+  left and at 3, and say the nearest air along the plan's way, on and
+  back: "Air running out, 6 seconds. Air 8 meters back, 18 meters on."
+- **Drowning.** "Drowning. Go up" is said again every 3 seconds, with
+  where the air is, until you are out of the water or down.
+
+Checked: from the breath in the pit beneath the west rooms, O said the
+20-metre swim; held under, "Air running out, 6 seconds. Air 8 meters
+back, 18 meters on", "3 seconds of air", and "Drowning. Go up" with the
+same.

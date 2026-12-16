@@ -1,0 +1,126 @@
+diff --git a/SP/code/cgame/cg_accessibility_plan.c b/SP/code/cgame/cg_accessibility_plan.c
+index 4816e46f..b000853c 100644
+--- a/SP/code/cgame/cg_accessibility_plan.c
++++ b/SP/code/cgame/cg_accessibility_plan.c
+@@ -257,6 +257,8 @@ static qboolean ETA_PlanFightOpen(int i)
+ 	return (qboolean)( !s->foeSeen && !ETA_PlanAt(s) );
+ }
+ 
++static int ETA_PlanFirstUndone(int done);
++
+ static void ETA_PlanSetDone(int done)
+ {
+ 	if (done == eta_plan.done)
+@@ -271,6 +273,12 @@ static void ETA_PlanSetDone(int done)
+ 		{
+ 			CG_Printf("plan: done %d -> %d at %.0f %.0f %.0f\n", eta_plan.done, done, cg.predictedPlayerState.origin[0],
+ 			          cg.predictedPlayerState.origin[1], cg.predictedPlayerState.origin[2]);
++			/* Steps behind whose sign says not done: none, on a walk the
++			   way the plan goes, or a death would take the plan back. */
++			if (ETA_PlanFirstUndone(eta_plan.done) < eta_plan.done - 1)
++			{
++				CG_Printf("plan: behind, step %d shows not done\n", ETA_PlanFirstUndone(eta_plan.done));
++			}
+ 		}
+ 	}
+ 	/* Several steps on at once - the player dropped or came round to a
+@@ -367,6 +375,51 @@ static qboolean ETA_PlanStartGoneEarly(int i)
+ 	return qfalse;
+ }
+ 
++/* The first step the level as it is now shows not done, before done:
++   its trigger still there and on, its objective not met, its barrier
++   still on, or its enemy alive. Doors are no sign either way: many shut
++   again by themselves. */
++static int ETA_PlanFirstUndone(int done)
++{
++	const char *state = CG_ConfigString(CS_ETA_TRIGGERS);
++	int         i, len = (int)strlen(state);
++
++	for (i = 0; i < done && i < eta_plan.count; i++)
++	{
++		const etaPlanStep_t *s = &eta_plan.steps[i];
++
++		if (!ETA_PlanDoorStep(s) && s->door > 0 && state[0] == '!' && s->door < len && state[s->door] == 'a')
++		{
++			return i;
++		}
++		if (ETA_PlanGoalOpen(i))
++		{
++			return i;
++		}
++		/* An electric barrier still on, a wall not yet broken: those stay
++		   as they are, unlike a door. */
++		if (( ( !Q_stricmp(s->kind, "wait") && CG_AccessibilityElectricLive(s->door) >= 0 ) || !Q_stricmp(s->kind, "break") )
++		    && !ETA_PlanDoorDone(s))
++		{
++			return i;
++		}
++		if (!Q_stricmp(s->kind, "fight") && ETA_PlanFoeAlive(s->foe, NULL, NULL))
++		{
++			return i;
++		}
++	}
++	return done;
++}
++
++/* The level begun again from a save - loaded, or after a death - on the
++   level already going: the plan is looked at afresh on the next frame.
++   The tester died at X-Labs; the game went back to the last save, and
++   O went on leading to where the plan had got to before, far ahead. */
++void CG_AccessibilityPlanRestart(void)
++{
++	eta_planStartSeen = qfalse;
++}
++
+ /* Each frame: the steps done so far. A step reached - or any later step
+    walked to, the ones before it done another way, or on a save made
+    before - and a door step whose door is open now. */
+@@ -397,6 +450,23 @@ void CG_AccessibilityPlanFrame(void)
+ 		{
+ 			Q_strncpyz(eta_planStartState, state, sizeof(eta_planStartState));
+ 			eta_planStartSeen = qtrue;
++			/* A save from before where the plan had got to: back to the
++			   first step the level shows not done. The plan kept how far
++			   it went, and only ever went on from there. */
++			/* Not the step just reached: its trigger is used a moment
++			   after, and a save made then shows it still there. */
++			/* (eta_planKeep 1, for the walk checks only: they start the
++			   level fresh at a later step, the level's triggers unused.) */
++			char keep[8];
++
++			trap_Cvar_VariableStringBuffer("eta_planKeep", keep, sizeof(keep));
++			if (!atoi(keep) && ETA_PlanFirstUndone(done) < done - 1)
++			{
++				done = ETA_PlanFirstUndone(done);
++				ETA_PlanSetDone(done);
++				CG_AccessibilityMarkerForget();
++			}
++			limit = ETA_PlanGoalLimit(done);
+ 		}
+ 
+ 		for (i = limit - 1; i >= done && state[0] == '!'; i--)
+diff --git a/SP/code/cgame/cg_local.h b/SP/code/cgame/cg_local.h
+index 49e7c4dd..9a79d7b6 100644
+--- a/SP/code/cgame/cg_local.h
++++ b/SP/code/cgame/cg_local.h
+@@ -2436,6 +2436,7 @@ qboolean CG_AccessibilityByWeakRailing( const vec3_t at );
+ qboolean CG_AccessibilityPostNear( const vec3_t at, float across, float up );
+ int CG_AccessibilityLockedEntity( void );
+ void CG_AccessibilityExploredRestart( void );
++void CG_AccessibilityPlanRestart( void );
+ int CG_AccessibilityThingsUnfound( int area );
+ int CG_AccessibilityThingsUnfoundPoints( vec3_t *out, int max );
+ qboolean CG_AccessibilityMarkerPastTurn( vec3_t out );
+diff --git a/SP/code/cgame/cg_servercmds.c b/SP/code/cgame/cg_servercmds.c
+index ba2a9405..49e1d850 100644
+--- a/SP/code/cgame/cg_servercmds.c
++++ b/SP/code/cgame/cg_servercmds.c
+@@ -623,6 +623,7 @@ static void CG_MapRestart( void ) {
+ 	}
+ #ifdef FEATURE_ACCESSIBILITY
+ 	CG_AccessibilityExploredRestart();
++	CG_AccessibilityPlanRestart();
+ 	CG_AccessibilityMarkerForget();
+ 	CG_AccessibilityThingsRestart();
+ 	CG_AccessibilityKeysRelease();

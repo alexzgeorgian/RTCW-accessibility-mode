@@ -1,0 +1,155 @@
+diff --git a/SP/code/cgame/cg_accessibility_route.c b/SP/code/cgame/cg_accessibility_route.c
+index c097f48f..322c82cb 100644
+--- a/SP/code/cgame/cg_accessibility_route.c
++++ b/SP/code/cgame/cg_accessibility_route.c
+@@ -2412,6 +2412,29 @@ static struct
+ } eta_reachesKept[ETA_REACHES_KEPT];
+ static int eta_reachesNext;
+ 
++/* All the searches that hold the game still, together: one frame's
++   share. Where O found no way to its marker it worked out why, door by
++   locked door, a search of up to three seconds for each - and X-Labs
++   stood still for eight seconds at a time after the tester died and
++   pressed O. Past the share a search gives up at once, its answer not
++   known, and O says what it knows. */
++#define ETA_ROUTE_HOLD_MS 700
++
++static int eta_holdFrame = -1, eta_holdFrom;
++
++static int ETA_RouteHold(int want)
++{
++	int now = trap_Milliseconds(), left;
++
++	if (eta_holdFrame != cg.clientFrame)
++	{
++		eta_holdFrame = cg.clientFrame;
++		eta_holdFrom  = now;
++	}
++	left = ETA_ROUTE_HOLD_MS - ( now - eta_holdFrom );
++	return left <= 0 ? 0 : left < want ? left : want;
++}
++
+ /* accessibilityRouteProbe x y z: a search from the player to there, and
+    where it got to - for working out why a way is not found. */
+ void CG_AccessibilityRouteProbe_f(void)
+@@ -2496,7 +2519,7 @@ void CG_AccessibilityRouteProbe_f(void)
+ int CG_AccessibilityRouteReaches(const vec3_t goal)
+ {
+ 	float         start[3], to[3];
+-	int           began, k, answer;
++	int           began, hold, k, answer;
+ 	ETA_PathState state;
+ 
+ 	for (k = 0; k < ETA_REACHES_KEPT; k++)
+@@ -2516,6 +2539,7 @@ int CG_AccessibilityRouteReaches(const vec3_t goal)
+ 	ETA_RouteStartAt(cg.predictedPlayerState.origin, start);
+ 	VectorCopy(goal, to);
+ 	ETA_PathFinder_Begin(start, to, ETA_ROUTE_CELL, ETA_ROUTE_CELL * 2.0f, qfalse);
++	hold  = ETA_RouteHold(ETA_ROUTE_REACHES_MS);
+ 	began = trap_Milliseconds();
+ 	do
+ 	{
+@@ -2523,7 +2547,7 @@ int CG_AccessibilityRouteReaches(const vec3_t goal)
+ 		ETA_PathFinder_SetExtra(ETA_RouteEdgeExtra);
+ 		state = ETA_PathFinder_Step(ETA_ROUTE_BUDGET_STEP, ETA_RouteMove, NULL);
+ 	}
+-	while (state == ETA_PATH_SEARCHING && trap_Milliseconds() - began < ETA_ROUTE_REACHES_MS);
++	while (state == ETA_PATH_SEARCHING && trap_Milliseconds() - began < hold);
+ 	ETA_RouteForget();
+ 	/* None found: once more, the squares half a square over, as O's own
+ 	   search does. At X-Labs' north-east ladder the doorway to it is
+@@ -2544,6 +2568,7 @@ int CG_AccessibilityRouteReaches(const vec3_t goal)
+ 		ETA_RouteStartAt(over, start);
+ 		VectorCopy(goal, to);
+ 		ETA_PathFinder_Begin(start, to, ETA_ROUTE_CELL, ETA_ROUTE_CELL * 2.0f, qfalse);
++		hold  = ETA_RouteHold(ETA_ROUTE_REACHES_MS);
+ 		began = trap_Milliseconds();
+ 		do
+ 		{
+@@ -2551,7 +2576,7 @@ int CG_AccessibilityRouteReaches(const vec3_t goal)
+ 			ETA_PathFinder_SetExtra(ETA_RouteEdgeExtra);
+ 			state = ETA_PathFinder_Step(ETA_ROUTE_BUDGET_STEP, ETA_RouteMove, NULL);
+ 		}
+-		while (state == ETA_PATH_SEARCHING && trap_Milliseconds() - began < ETA_ROUTE_REACHES_MS);
++		while (state == ETA_PATH_SEARCHING && trap_Milliseconds() - began < hold);
+ 		ETA_RouteForget();
+ 	}
+ 	answer = state == ETA_PATH_FOUND ? 1 : state == ETA_PATH_SEARCHING ? -1 : 0;
+@@ -2578,7 +2603,7 @@ int CG_AccessibilityRouteReaches(const vec3_t goal)
+ static int ETA_RouteSearchDoorsOpen(const vec3_t goal, int skip, int ms, ETA_PathState *stateOut,
+                                     vec3_t doorMins[], vec3_t doorMaxs[], int doorModels[])
+ {
+-	int           count, began, i;
++	int           count, began, hold, i;
+ 	float         start[3], to[3];
+ 	ETA_PathState state;
+ 
+@@ -2605,6 +2630,7 @@ static int ETA_RouteSearchDoorsOpen(const vec3_t goal, int skip, int ms, ETA_Pat
+ 	ETA_RouteStartAt(cg.predictedPlayerState.origin, start);
+ 	VectorCopy(goal, to);
+ 	ETA_PathFinder_Begin(start, to, ETA_ROUTE_CELL, ETA_MARKER_ARRIVE_METERS / ETA_QU_TO_METERS, qfalse);
++	hold  = ETA_RouteHold(ms);
+ 	began = trap_Milliseconds();
+ 	do
+ 	{
+@@ -2612,7 +2638,7 @@ static int ETA_RouteSearchDoorsOpen(const vec3_t goal, int skip, int ms, ETA_Pat
+ 		ETA_PathFinder_SetExtra(ETA_RouteEdgeExtra);
+ 		state = ETA_PathFinder_Step(ETA_ROUTE_BUDGET_STEP, ETA_RouteMove, NULL);
+ 	}
+-	while (state == ETA_PATH_SEARCHING && trap_Milliseconds() - began < ms);
++	while (state == ETA_PATH_SEARCHING && trap_Milliseconds() - began < hold);
+ 	*stateOut = state;
+ 	return count;
+ }
+@@ -2629,7 +2655,7 @@ static int ETA_RouteSearchDoorsOpen(const vec3_t goal, int skip, int ms, ETA_Pat
+ qboolean CG_AccessibilityBreakableOnWay(const vec3_t goal, vec3_t breakAt)
+ {
+ 	vec3_t        mins[ETA_ROUTE_LOCKED_MAX], maxs[ETA_ROUTE_LOCKED_MAX];
+-	int           first, count, i, k, points, began;
++	int           first, count, i, k, points, began, hold;
+ 	float         start[3], to[3];
+ 	ETA_PathState state;
+ 	qboolean      found = qfalse;
+@@ -2653,6 +2679,7 @@ qboolean CG_AccessibilityBreakableOnWay(const vec3_t goal, vec3_t breakAt)
+ 	ETA_RouteStartAt(cg.predictedPlayerState.origin, start);
+ 	VectorCopy(goal, to);
+ 	ETA_PathFinder_Begin(start, to, ETA_ROUTE_CELL, ETA_MARKER_ARRIVE_METERS / ETA_QU_TO_METERS, qfalse);
++	hold  = ETA_RouteHold(ETA_ROUTE_REACHES_MS);
+ 	began = trap_Milliseconds();
+ 	do
+ 	{
+@@ -2660,7 +2687,7 @@ qboolean CG_AccessibilityBreakableOnWay(const vec3_t goal, vec3_t breakAt)
+ 		ETA_PathFinder_SetExtra(ETA_RouteEdgeExtra);
+ 		state = ETA_PathFinder_Step(ETA_ROUTE_BUDGET_STEP, ETA_RouteMove, NULL);
+ 	}
+-	while (state == ETA_PATH_SEARCHING && trap_Milliseconds() - began < ETA_ROUTE_REACHES_MS);
++	while (state == ETA_PATH_SEARCHING && trap_Milliseconds() - began < hold);
+ 	points = state == ETA_PATH_FOUND ? ETA_PathFinder_PointCount() : 0;
+ 	for (k = 0; k < points && !found; k++)
+ 	{
+@@ -2687,7 +2714,7 @@ qboolean CG_AccessibilityBreakableOnWay(const vec3_t goal, vec3_t breakAt)
+ static int ETA_RouteSearchDoorsOpenBut(const vec3_t goal, int keep, int ms, ETA_PathState *stateOut,
+                                        vec3_t doorMins[], vec3_t doorMaxs[], int doorModels[])
+ {
+-	int           count, began, i;
++	int           count, began, hold, i;
+ 	float         start[3], to[3];
+ 	ETA_PathState state;
+ 
+@@ -2710,6 +2737,7 @@ static int ETA_RouteSearchDoorsOpenBut(const vec3_t goal, int keep, int ms, ETA_
+ 	ETA_RouteStartAt(cg.predictedPlayerState.origin, start);
+ 	VectorCopy(goal, to);
+ 	ETA_PathFinder_Begin(start, to, ETA_ROUTE_CELL, ETA_MARKER_ARRIVE_METERS / ETA_QU_TO_METERS, qfalse);
++	hold  = ETA_RouteHold(ms);
+ 	began = trap_Milliseconds();
+ 	do
+ 	{
+@@ -2717,7 +2745,7 @@ static int ETA_RouteSearchDoorsOpenBut(const vec3_t goal, int keep, int ms, ETA_
+ 		ETA_PathFinder_SetExtra(ETA_RouteEdgeExtra);
+ 		state = ETA_PathFinder_Step(ETA_ROUTE_BUDGET_STEP, ETA_RouteMove, NULL);
+ 	}
+-	while (state == ETA_PATH_SEARCHING && trap_Milliseconds() - began < ms);
++	while (state == ETA_PATH_SEARCHING && trap_Milliseconds() - began < hold);
+ 	*stateOut = state;
+ 	return count;
+ }
