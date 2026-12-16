@@ -7918,3 +7918,20 @@ eta_planinfo prints the plan's map, how many steps are done, where the
 player is and whether in water, the next three steps (each with whether
 the player is at it, and whether its trigger is still pending), a
 fight's enemy (where he is now, or not on the list) and O's marker.
+
+## 0460 - plan-trigger-gone-from-start-is-not-progress
+
+A plan step's trigger used up counts the level as that far on, and the
+steps up to it as done. Triggers already gone when the level comes up
+were taken for a save loaded far on, and counted at once, from anywhere.
+But some of a level's plan refs have no trigger from the very start:
+X-Labs' corridor before the great doors and the gestation area's
+entrance. Walked in the game, the plan jumped from the pools ladder to
+the level's end - all its last steps done, nothing more to lead to.
+
+Now a trigger gone at the start, while a step before it still had its
+own trigger then, is not taken as used: the level was not that far on.
+Such a step is caught up only near it, as one used since the level
+began. A save loaded far on, whose earlier triggers are used up too, is
+caught up as before. eta_planinfo also shows each step's trigger as it
+is now and as it was when the level came up.

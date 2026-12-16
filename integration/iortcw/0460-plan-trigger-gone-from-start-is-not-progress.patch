@@ -1,0 +1,64 @@
+diff --git a/SP/code/cgame/cg_accessibility_plan.c b/SP/code/cgame/cg_accessibility_plan.c
+index 3d3f01ed..df79bab4 100644
+--- a/SP/code/cgame/cg_accessibility_plan.c
++++ b/SP/code/cgame/cg_accessibility_plan.c
+@@ -340,6 +340,33 @@ static int ETA_PlanGoalLimit(int from)
+ static char     eta_planStartState[MAX_STRING_CHARS];
+ static qboolean eta_planStartSeen;
+ 
++/* A step's trigger already gone when the level came up, while a step
++   before it still had its own: the level was not that far on - that
++   trigger is not one the player used. X-Labs' corridor before the great
++   doors and the gestation area's entrance have none from the start, and
++   up the pools ladder the plan jumped from there to the level's end. */
++static qboolean ETA_PlanStartGoneEarly(int i)
++{
++	int j, len = (int)strlen(eta_planStartState);
++
++	if (eta_planStartState[0] != '!')
++	{
++		return qfalse;
++	}
++	for (j = 0; j < i; j++)
++	{
++		const etaPlanStep_t *b = &eta_plan.steps[j];
++
++		/* A trigger still there ('a' on, 'o' off), not a door. */
++		if (!ETA_PlanDoorStep(b) && b->door > 0 && b->door < len
++		    && ( eta_planStartState[b->door] == 'a' || eta_planStartState[b->door] == 'o' ))
++		{
++			return qtrue;
++		}
++	}
++	return qfalse;
++}
++
+ /* Each frame: the steps done so far. A step reached - or any later step
+    walked to, the ones before it done another way, or on a save made
+    before - and a door step whose door is open now. */
+@@ -407,7 +434,8 @@ void CG_AccessibilityPlanFrame(void)
+ 				   Taking X-Labs' book uses up the upper corridor's
+ 				   trigger a floor away, and the plan jumped from the book
+ 				   hall past the whole way back to it. */
+-				if (s->door < (int)sizeof(eta_planStartState) && eta_planStartState[s->door] != '-')
++				if (s->door < (int)sizeof(eta_planStartState)
++				    && ( eta_planStartState[s->door] != '-' || ETA_PlanStartGoneEarly(i) ))
+ 				{
+ 					vec3_t d;
+ 
+@@ -668,8 +696,13 @@ void CG_AccessibilityPlanInfo_f(void)
+ 		const etaPlanStep_t *s = &eta_plan.steps[i];
+ 		vec3_t              at;
+ 
+-		CG_Printf("  step %d: %s %.0f %.0f %.0f r%.0f ref %d%s%s: %s\n", i, s->kind, s->at[0], s->at[1], s->at[2], s->radius,
+-		          s->door, ETA_PlanAt(s) ? ", here" : "", ETA_PlanRefPending(s) ? ", trigger pending" : "", s->text);
++		const char          *st = CG_ConfigString(CS_ETA_TRIGGERS);
++		int                 stlen = (int)strlen(st);
++
++		CG_Printf("  step %d: %s %.0f %.0f %.0f r%.0f ref %d [%c, at start %c]%s%s: %s\n", i, s->kind, s->at[0], s->at[1], s->at[2],
++		          s->radius, s->door, s->door > 0 && s->door < stlen ? st[s->door] : ' ',
++		          s->door > 0 && s->door < (int)strlen(eta_planStartState) ? eta_planStartState[s->door] : ' ',
++		          ETA_PlanAt(s) ? ", here" : "", ETA_PlanRefPending(s) ? ", trigger pending" : "", s->text);
+ 		if (!Q_stricmp(s->kind, "fight"))
+ 		{
+ 			CG_Printf("    foe %s: %s%s\n", s->foe, ETA_PlanFoeAlive(s->foe, at, NULL) ? va("alive at %.0f %.0f %.0f", at[0], at[1], at[2]) : "not on the list",
