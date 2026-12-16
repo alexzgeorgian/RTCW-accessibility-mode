@@ -33,6 +33,10 @@ def steps(path):
 
 def main():
     plan, start, end = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
+    # "open": the walk stops at its last step and the game stays up, so
+    # keys pressed into its window work as the player's do - the mode's F
+    # turns by commands of its own, run only once this file's are done.
+    stay = len(sys.argv) > 4 and sys.argv[4] == "open"
     s = steps(plan)
     end = min(end, len(s))
     out = []
@@ -83,8 +87,9 @@ def main():
         w("eta_planinfo")
         prev = (x, y, z)
     w('echo "== walk ends"')
-    w("wait 30")
-    w("quit")
+    if not stay:
+        w("wait 30")
+        w("quit")
     print("\n".join(out))
 
 
