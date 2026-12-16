@@ -7926,8 +7926,11 @@ steps up to it as done. Triggers already gone when the level comes up
 were taken for a save loaded far on, and counted at once, from anywhere.
 But some of a level's plan refs have no trigger from the very start:
 X-Labs' corridor before the great doors and the gestation area's
-entrance. Walked in the game, the plan jumped from the pools ladder to
-the level's end - all its last steps done, nothing more to lead to.
+entrance, when the level is loaded without its enemies (devmap, not
+spmap or spdevmap). Walked that way, the plan jumped from the pools
+ladder to the level's end - all its last steps done, nothing more to
+lead to. In single player those triggers are there from the start, and
+this changes nothing.
 
 Now a trigger gone at the start, while a step before it still had its
 own trigger then, is not taken as used: the level was not that far on.
@@ -7935,3 +7938,15 @@ Such a step is caught up only near it, as one used since the level
 began. A save loaded far on, whose earlier triggers are used up too, is
 caught up as before. eta_planinfo also shows each step's trigger as it
 is now and as it was when the level came up.
+
+## 0461 - plan-no-catch-up-over-a-dive
+
+The plan catches up when the player is far from the next step, or on
+another floor from it, and right by a later step: a save loaded far on.
+A dive from the air down to the next step under the water is "another
+floor", and X-Labs' plan comes back to the same air later. Walked in
+single player, coming up into the west pit's air jumped the plan ten
+steps on - the channel, the shaft and the secret area skipped, and O
+led to the underwater doors east, back the way the player had come.
+
+Now the catch-up does not run while the next step is under the water.

@@ -1,0 +1,19 @@
+diff --git a/SP/code/cgame/cg_accessibility_plan.c b/SP/code/cgame/cg_accessibility_plan.c
+index df79bab4..4816e46f 100644
+--- a/SP/code/cgame/cg_accessibility_plan.c
++++ b/SP/code/cgame/cg_accessibility_plan.c
+@@ -513,7 +513,13 @@ void CG_AccessibilityPlanFrame(void)
+ 	/* Not while swimming: deep under the water, the next step - air
+ 	   high above - was "on another floor", and X-Labs' plan jumped past
+ 	   the pit beneath the central hall, the breath there skipped. */
+-	if (done < eta_plan.count && !( CG_PointContents(cg.predictedPlayerState.origin, -1) & CONTENTS_WATER ))
++	/* Nor when the next step is under the water: a dive from the air
++	   above is straight down, "on another floor", and X-Labs' plan jumped
++	   from the west pit's air to the same air on the way back - the
++	   channel, the shaft and the secret area skipped, O at the underwater
++	   doors east. */
++	if (done < eta_plan.count && !( CG_PointContents(cg.predictedPlayerState.origin, -1) & CONTENTS_WATER )
++	    && !( CG_PointContents(eta_plan.steps[done].at, -1) & CONTENTS_WATER ))
+ 	{
+ 		const playerState_t *ps = &cg.predictedPlayerState;
+ 		vec3_t              d;
