@@ -1,0 +1,111 @@
+From 2b94a45a267294236f8e99cf78745690eb0ddade Mon Sep 17 00:00:00 2001
+From: alexzgeorgian <alexzgeorgian@icloud.com>
+Date: Wed, 16 Dec 2026 00:29:42 +0000
+Subject: [PATCH] Swimming: no jump cue under the water, the turn made again
+ after O goes by the swim way first, and a pillar in the way is gone round to
+ the side
+
+---
+ SP/code/cgame/cg_accessibility_keys.c | 56 +++++++++++++++++++++------
+ 1 file changed, 44 insertions(+), 12 deletions(-)
+
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index 730943a3..88b8b548 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -8299,33 +8299,53 @@ static qboolean ETA_SwimStraightAtPlan(void)
+ 	   and the walking way's "jump up" took over. */
+ 	if (!ETA_SwimClear(ps->origin, at))
+ 	{
+-		static const float rise[] = { 32.0f, 64.0f, 96.0f, 128.0f, -32.0f, -64.0f, -96.0f };
+-		vec3_t             first;
+-		int                i;
+-
+-		for (i = 0; i < (int)ARRAY_LEN(rise); i++)
++		/* Up or down first, then to the side: round a pillar in the way
++		   (from the east of the pit beneath X-Labs' central hall, a
++		   column stood between the swimmer and the second doors). */
++		static const float rise[]  = { 32.0f, 64.0f, 96.0f, 128.0f, -32.0f, -64.0f, -96.0f };
++		static const float aside[] = { 48.0f, -48.0f, 96.0f, -96.0f, 144.0f, -144.0f };
++		vec3_t             first, side;
++		int                i, n = (int)ARRAY_LEN(rise), all = n + (int)ARRAY_LEN(aside);
++		float              by = 0.0f;
++		const char         *how;
++
++		VectorSubtract(at, ps->origin, side);
++		side[2] = 0.0f;
++		VectorNormalize(side);
++		for (i = 0; i < all; i++)
+ 		{
+ 			VectorCopy(ps->origin, first);
+-			first[2] += rise[i];
++			if (i < n)
++			{
++				first[2] += rise[i];
++			}
++			else
++			{
++				/* left of the way for a positive offset */
++				first[0] -= side[1] * aside[i - n];
++				first[1] += side[0] * aside[i - n];
++			}
+ 			if (( CG_PointContents(first, -1) & CONTENTS_WATER ) && ETA_SwimClear(ps->origin, first)
+ 			    && ETA_SwimClear(first, at))
+ 			{
+ 				break;
+ 			}
+ 		}
+-		if (i == (int)ARRAY_LEN(rise))
++		if (i == all)
+ 		{
+ 			return qfalse;
+ 		}
+-		meters = (int)(fabsf(rise[i]) * ETA_QU_TO_METERS + 0.5f);
++		by     = i < n ? rise[i] : aside[i - n];
++		meters = (int)(fabsf(by) * ETA_QU_TO_METERS + 0.5f);
++		how    = i < n ? ( by > 0 ? "straight up" : "straight down" ) : ( by > 0 ? "to the left" : "to the right" );
+ 		memset(&way, 0, sizeof(way));
+ 		way.entityNum = -1;
+ 		VectorCopy(first, way.point);
+ 		ETA_AimStartSnap(&way, NULL);
+ 		ETA_HudNarrator_HoldPassive(cg.time);
+-		ETA_Speech_Say(va("%s: in the water. First straight %s, %d %s: %s; then O again", text,
+-		                  rise[i] > 0 ? "up" : "down", meters < 1 ? 1 : meters, meters == 1 ? "meter" : "meters",
+-		                  rise[i] > 0 ? "swimming up: hold jump" : "diving under: hold crouch"));
++		ETA_Speech_Say(va("%s: in the water. First %s, %d %s: %s; then O again", text, how,
++		                  meters < 1 ? 1 : meters, meters == 1 ? "meter" : "meters",
++		                  i >= n ? "round what is in the way" : by > 0 ? "swimming up: hold jump" : "diving under: hold crouch"));
+ 		return qtrue;
+ 	}
+ 	VectorSubtract(at, ps->origin, flat);
+@@ -11327,6 +11347,14 @@ static void ETA_FaceTheWayNow(void)
+ {
+ 	int serial = eta_snapSerial;
+ 
++	/* Swimming, the level's next step first, as O has it: the turn made
++	   again a moment after O, when the guess was off, went by the walking
++	   way and, from X-Labs' second underwater doors, sent the swimmer
++	   north across the pit. */
++	if (ETA_SwimStraightAtPlan())
++	{
++		return;
++	}
+ 	ETA_FaceTheWayNowInner();
+ 	if (eta_snapSerial != serial && eta_aim.mode == ETA_AIM_SNAP)
+ 	{
+@@ -11501,7 +11529,11 @@ static void ETA_FaceTheWayNowInner(void)
+ 			vec3_t   landing, across;
+ 			qboolean up;
+ 
+-			if (CG_AccessibilityMarkerJumpAhead(landing, &up, NULL))
++			/* Never under the water, where nothing is jumped: from the
++			   bottom by X-Labs' second underwater doors "facing across the
++			   jump up" turned the swimmer away north across the pit. */
++			if (!( CG_PointContents(ps->origin, -1) & CONTENTS_WATER )
++			    && CG_AccessibilityMarkerJumpAhead(landing, &up, NULL))
+ 			{
+ 				etaAimTarget_t way;
+ 				vec3_t         dir;
+-- 
+2.43.0
+

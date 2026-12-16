@@ -7858,3 +7858,24 @@ central hall through the second underwater doors, up into the narrow
 opening for air, west to the ladder by the pools, up it, and on along
 the corridors, the levers and the great doors to the entrance of the
 gestation area, where the level ends - steps 69 to 84 in order.
+
+## 0457 - swim-never-jump-cue-and-round-pillars
+
+Under the water, with the straight line to the level's next step
+blocked, O fell back on the walking way's "facing across the jump up":
+nothing is jumped in the water, and from the bottom by X-Labs' second
+underwater doors that cue turned the swimmer away north across the pit,
+again and again. The jump cue is now never given in the water; the
+walking way's own water directions take over. The turn made again a
+moment after O, when its guess was off, now goes by the swim way first
+as O does - it went by the walking way and undid O's turn. And besides
+first up or down, a pillar in the way is now gone round to the side:
+"in the water. First to the left, 1 meter: round what is in the way;
+then O again".
+
+Checked: from the pit beneath the central hall, twice, the swimming
+test player goes through the second underwater doors, up into the
+narrow opening for air, west to the ladder by the pools and out of the
+water - in one run on to the entrance of the gestation area, where the
+level ends. The test player's own fault found on the way: it obeyed an
+old "dive" line instead of the swim line, and stayed on the bottom.
