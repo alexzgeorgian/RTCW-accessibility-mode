@@ -7901,3 +7901,20 @@ Found from the game data: the level's map and AI script read by
 tools/level-plan (areas.py, doors.py), run on the project's own copy of
 RTCW. Not yet played through in the game here: this session's machine
 has no RTCW files.
+
+## 0459 - plan-foes-kept-on-enemy-list-planinfo
+
+The level's list of enemies alive (CS_ETA_ENEMIES, which a plan's fight
+step reads to find its enemy) holds forty at most, and fewer when the
+line runs out of room. X-Labs has more: its proto soldier, late among
+them, was left off - O never found him, and the plan held at his post or
+went on as if he were dead. The tester reached him once, after most of
+the level was dead. Now the plan's fight steps name their enemies to the
+game (eta_planFoes), and those come first on the list, whatever else is
+left out.
+
+And a console command for finding why O leads where it does:
+eta_planinfo prints the plan's map, how many steps are done, where the
+player is and whether in water, the next three steps (each with whether
+the player is at it, and whether its trigger is still pending), a
+fight's enemy (where he is now, or not on the list) and O's marker.

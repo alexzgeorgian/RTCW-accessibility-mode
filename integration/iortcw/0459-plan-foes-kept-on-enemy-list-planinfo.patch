@@ -1,0 +1,123 @@
+diff --git a/SP/code/cgame/cg_accessibility_plan.c b/SP/code/cgame/cg_accessibility_plan.c
+index c653615e..3d3f01ed 100644
+--- a/SP/code/cgame/cg_accessibility_plan.c
++++ b/SP/code/cgame/cg_accessibility_plan.c
+@@ -122,6 +122,22 @@ static void ETA_PlanRead(void)
+ 			p++;
+ 		}
+ 	}
++	/* The fight steps' enemies, for the game to keep on its list of
++	   enemies whatever else it has no room for. */
++	{
++		char foes[256];
++		int  k;
++
++		foes[0] = '\0';
++		for (k = 0; k < eta_plan.count; k++)
++		{
++			if (!Q_stricmp(eta_plan.steps[k].kind, "fight") && eta_plan.steps[k].foe[0])
++			{
++				Q_strcat(foes, sizeof(foes), va("%s ", eta_plan.steps[k].foe));
++			}
++		}
++		trap_Cvar_Set("eta_planFoes", foes);
++	}
+ 	/* How far it went, kept by map, as the trail's steps are. */
+ 	trap_Cvar_VariableStringBuffer("eta_planDone", kept, sizeof(kept));
+ 	p = strrchr(kept, ':');
+@@ -636,3 +652,37 @@ int CG_AccessibilityPlanWaitDoor(void)
+ 	}
+ 	return 0;
+ }
++
++/* eta_planinfo, at the console: where the plan stands - for finding why O
++   leads where it does. */
++void CG_AccessibilityPlanInfo_f(void)
++{
++	const playerState_t *ps = &cg.predictedPlayerState;
++	int                 i;
++
++	ETA_PlanRead();
++	CG_Printf("plan %s: %d of %d done, at %.0f %.0f %.0f%s\n", eta_plan.map, eta_plan.done, eta_plan.count, ps->origin[0],
++	          ps->origin[1], ps->origin[2], ( CG_PointContents(ps->origin, -1) & CONTENTS_WATER ) ? ", in water" : "");
++	for (i = eta_plan.done; i < eta_plan.count && i < eta_plan.done + 3; i++)
++	{
++		const etaPlanStep_t *s = &eta_plan.steps[i];
++		vec3_t              at;
++
++		CG_Printf("  step %d: %s %.0f %.0f %.0f r%.0f ref %d%s%s: %s\n", i, s->kind, s->at[0], s->at[1], s->at[2], s->radius,
++		          s->door, ETA_PlanAt(s) ? ", here" : "", ETA_PlanRefPending(s) ? ", trigger pending" : "", s->text);
++		if (!Q_stricmp(s->kind, "fight"))
++		{
++			CG_Printf("    foe %s: %s%s\n", s->foe, ETA_PlanFoeAlive(s->foe, at, NULL) ? va("alive at %.0f %.0f %.0f", at[0], at[1], at[2]) : "not on the list",
++			          s->foeSeen ? ", seen" : "");
++		}
++	}
++	{
++		vec3_t     m;
++		const char *name;
++
++		if (CG_AccessibilityMarkerInfo(m, &name))
++		{
++			CG_Printf("  marker: %s at %.0f %.0f %.0f\n", name, m[0], m[1], m[2]);
++		}
++	}
++}
+diff --git a/SP/code/cgame/cg_consolecmds.c b/SP/code/cgame/cg_consolecmds.c
+index e7d06a0d..b4291c8f 100644
+--- a/SP/code/cgame/cg_consolecmds.c
++++ b/SP/code/cgame/cg_consolecmds.c
+@@ -413,6 +413,9 @@ static consoleCommand_t commands[] = {
+ 	{ "item", CG_Item_f },
+ 	{ "tell_target", CG_TellTarget_f },
+ 	{ "tell_attacker", CG_TellAttacker_f },
++#ifdef FEATURE_ACCESSIBILITY
++	{ "eta_planinfo", CG_AccessibilityPlanInfo_f },
++#endif
+ 	{ "tcmd", CG_TargetCommand_f },
+ 	{ "loadhud", CG_LoadHud_f },
+ 	{ "loaddeferred", CG_LoadDeferredPlayers },  // spelling fixed (SA)
+diff --git a/SP/code/cgame/cg_local.h b/SP/code/cgame/cg_local.h
+index e320175d..49e7c4dd 100644
+--- a/SP/code/cgame/cg_local.h
++++ b/SP/code/cgame/cg_local.h
+@@ -2264,6 +2264,7 @@ qboolean CG_AccessibilityMarkerJumpInfo( vec3_t edge, vec3_t landing );
+ qboolean CG_AccessibilityMarkerCrouchNow( void );
+ qboolean CG_AccessibilityMarkerLadderNext( void );
+ qboolean CG_AccessibilityMarkerInfo( vec3_t origin, const char **name );
++void CG_AccessibilityPlanInfo_f( void );
+ void CG_AccessibilityChosenUsedAt( const vec3_t at );
+ qboolean CG_AccessibilityLadderReached( vec3_t foot );
+ void CG_AccessibilityFaceTheWay( void );
+diff --git a/SP/code/game/g_main.c b/SP/code/game/g_main.c
+index 0ac5c558..fc69c7e5 100644
+--- a/SP/code/game/g_main.c
++++ b/SP/code/game/g_main.c
+@@ -2587,12 +2587,27 @@ static void G_AccessibilityTriggers( void ) {
+ 		char list[1024], one[80], was[1024];
+ 		int  n = 0;
+ 
++		char foes[256];
++		int  pass;
++
++		/* The level plan's fight steps' enemies first, whatever else is
++		   left out: X-Labs holds more enemies than the list has room
++		   for, and its proto soldier, late among them, was left off -
++		   O never found him, unless most of the level was dead first. */
++		trap_Cvar_VariableStringBuffer( "eta_planFoes", foes, sizeof( foes ) );
+ 		list[0] = '\0';
++		for ( pass = 0; pass < 2; pass++ )
+ 		for ( i = 0, ent = g_entities; i < level.maxclients && n < 40; i++, ent++ ) {
++			qboolean planned;
++
+ 			if ( !ent->inuse || !( ent->r.svFlags & SVF_CASTAI ) || !ent->r.linked || ent->health <= 0
+ 				 || ent->aiTeam == 1 || ent->aiTeam == 7 ) {
+ 				continue;
+ 			}
++			planned = ent->aiName && ent->aiName[0] && foes[0] && strstr( va( " %s ", foes ), va( " %s ", ent->aiName ) );
++			if ( planned != ( pass == 0 ) ) {
++				continue;
++			}
+ 			Com_sprintf( one, sizeof( one ), "%d %d %d %d %s;", ent->aiCharacter, (int)ent->r.currentOrigin[0],
+ 						 (int)ent->r.currentOrigin[1], (int)ent->r.currentOrigin[2], ent->aiName ? ent->aiName : "-" );
+ 			if ( strlen( list ) + strlen( one ) >= sizeof( list ) ) {
