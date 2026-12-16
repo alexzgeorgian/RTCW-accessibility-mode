@@ -1,0 +1,85 @@
+diff --git a/SP/code/cgame/cg_accessibility.c b/SP/code/cgame/cg_accessibility.c
+index 3d4e29a8..aa890ac3 100644
+--- a/SP/code/cgame/cg_accessibility.c
++++ b/SP/code/cgame/cg_accessibility.c
+@@ -1398,6 +1398,7 @@ static struct {
+ 	int secrets, treasure;
+ 	int holding;
+ 	qboolean complete;
++	int completeAt;
+ 	qboolean breathless, hot, empty;
+ 	int ammo;
+ 	int timer;
+@@ -1410,9 +1411,22 @@ static struct {
+    found and in all, and the attempts (G_SendMissionStats). */
+ static qboolean CG_AccessibilityMissionStats( int v[10] ) {
+ 	const char *s = CG_ConfigString( CS_MISSIONSTATS );
++	char copy[MAX_QPATH];
++	char *c;
+ 
+-	return (qboolean)( s && sscanf( s, "s=,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d",
+-									&v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &v[6], &v[7], &v[8], &v[9] ) == 10 );
++	if ( !s || Q_strncmp( s, "s=", 2 ) ) {
++		return qfalse;
++	}
++	/* Commas as the game sends them; spaces once the exit's figures have
++	   been drawn, for the screen turns them into spaces where they are. */
++	Q_strncpyz( copy, s + 2, sizeof( copy ) );
++	for ( c = copy; *c; c++ ) {
++		if ( *c == ',' ) {
++			*c = ' ';
++		}
++	}
++	return (qboolean)( sscanf( copy, "%d %d %d %d %d %d %d %d %d %d",
++							   &v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &v[6], &v[7], &v[8], &v[9] ) == 10 );
+ }
+ 
+ /* How many secret areas have been found, for T
+@@ -1557,11 +1571,18 @@ static void CG_AccessibilityHudFrame( playerState_t *ps ) {
+ 
+ 		trap_Cvar_VariableStringBuffer( "g_reloading", value, sizeof( value ) );
+ 		reloading = atoi( value );
++		/* Half a second on, so the figures the game sends as the level
++		   ends have come in: the game's flag is seen at once, its figures
++		   only with the next snapshot. */
+ 		if ( ( reloading & ( RELOAD_NEXTMAP_WAITING | RELOAD_ENDGAME ) ) && !etaHud.complete ) {
+-			const char *stats = CG_AccessibilityMissionStatsText();
++			if ( !etaHud.completeAt || cg.time < etaHud.completeAt - 1000 ) {
++				etaHud.completeAt = cg.time + 500;
++			} else if ( cg.time >= etaHud.completeAt ) {
++				const char *stats = CG_AccessibilityMissionStatsText();
+ 
+-			etaHud.complete = qtrue;
+-			ETA_Speech_SayLong( stats[0] ? va( "Mission complete. %s", stats ) : "Mission complete" );
++				etaHud.complete = qtrue;
++				ETA_Speech_SayLong( stats[0] ? va( "Mission complete. %s", stats ) : "Mission complete" );
++			}
+ 		}
+ 	}
+ 
+diff --git a/SP/code/game/ai_cast_script_actions.c b/SP/code/game/ai_cast_script_actions.c
+index 4d9dd5c1..ee4e2bd8 100644
+--- a/SP/code/game/ai_cast_script_actions.c
++++ b/SP/code/game/ai_cast_script_actions.c
+@@ -2029,6 +2029,11 @@ qboolean AICast_ScriptAction_ObjectiveMet( cast_state_t *cs, char *params ) {
+ 	}
+ 
+ 	player->missionObjectives |= ( 1 << ( lvl - 1 ) );  // make this bitwise
++#ifdef FEATURE_ACCESSIBILITY
++	// The figures the mode reads out, fresh: the game sent them only when
++	// the crosshair was on the exit, which a player who cannot see never aims.
++	G_SendMissionStats();
++#endif
+ 
+ 	//set g_objective<n> cvar
+ 	trap_Cvar_Register( &cvar, va( "g_objective%i", lvl ), "1", CVAR_ROM );
+@@ -2390,6 +2395,9 @@ qboolean AICast_ScriptAction_ChangeLevel( cast_state_t *cs, char *params ) {
+ 
+ 	trap_SendServerCommand( -1, va( "snd_fade 0 %d", 1000 + exitTime ) ); //----(SA)	added
+ 
++#ifdef FEATURE_ACCESSIBILITY
++	G_SendMissionStats();   // the time played, to the end, for "Mission complete"
++#endif
+ 	// load the next map, after a delay
+ 	level.reloadDelayTime = level.time + 4000 + exitTime;
+ 	trap_Cvar_Set( "g_reloading", va( "%d", RELOAD_NEXTMAP_WAITING ) );

@@ -7968,3 +7968,14 @@ A message the game puts on the screen over and over is now said once,
 and again only after five quiet seconds. Standing in X-Labs' exit before
 every objective is done, "Objectives not complete" was said about twice
 a second for as long as the player stood there. Walked: said once.
+
+## 0464 - mission-figures-fresh
+
+"Mission complete" read out stale figures: X-Labs walked to its end, both
+objectives done, said "Objectives 1 of 2". The game sends its figures
+when an objective was not yet met, a secret is found, or the crosshair is
+on the exit - which a player who cannot see never aims. It now also sends
+them when an objective is met and as the level ends, and the mode reads
+them half a second on, once they have come in, in the form the game sends
+them or the one its exit screen leaves them in (spaces for commas).
+Walked: "Objectives 2 of 2".
