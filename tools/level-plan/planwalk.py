@@ -12,7 +12,16 @@ shows, step by step, where the plan goes ahead of the walk or holds
 behind it.
 
   planwalk.py PLAN START END > walk.cfg
+
+  planwalk.py PLAN START END steps DIR
+
+The second form writes the walk a step a file - DIR/walk.cfg brings the
+level up, DIR/sN.cfg walks to step N - and no F: a runner outside the
+game execs each step's file from the console, then presses F itself for
+the levers, so the mode's F runs at once, as the player's does, and not
+after the rest of one long file. It prints each step's number and kind.
 """
+import os
 import math
 import sys
 
@@ -36,7 +45,8 @@ def main():
     # "open": the walk stops at its last step and the game stays up, so
     # keys pressed into its window work as the player's do - the mode's F
     # turns by commands of its own, run only once this file's are done.
-    stay = len(sys.argv) > 4 and sys.argv[4] == "open"
+    stay = len(sys.argv) > 4 and sys.argv[4] in ("open", "steps")
+    split = sys.argv[5] if len(sys.argv) > 5 and sys.argv[4] == "steps" else None
     s = steps(plan)
     end = min(end, len(s))
     out = []
@@ -55,8 +65,12 @@ def main():
         prev = (k[1], k[2], k[3])
         w(f"setviewpos {k[1]:.0f} {k[2]:.0f} {k[3]:.0f} 0")
         w("wait 30")
+    files = []
     for i in range(start, end):
         kind, x, y, z, r, ref, rest = s[i]
+        if split:
+            files.append((i, kind, out[:]))
+            out.clear()
         w(f'echo "== step {i} {kind} {x:.0f} {y:.0f} {z:.0f}"')
         w("eta_planinfo")
         if prev:
@@ -77,7 +91,7 @@ def main():
         # F, the mode's use key, as the player presses it: it turns to the
         # nearest thing to use - a lever low on its wall too - and uses it.
         # Pressed again, for the use once turned to it.
-        if kind in ("press", "spot", "wait"):
+        if kind in ("press", "spot", "wait") and not split:
             for _ in range(3 if kind == "press" else 1):
                 w("+accessibilityActivate")
                 w("wait 5")
@@ -86,6 +100,20 @@ def main():
         w(f'echo "== at step {i}"')
         w("eta_planinfo")
         prev = (x, y, z)
+    if split:
+        files.append((end, "", out[:]))
+        out.clear()
+        os.makedirs(split, exist_ok=True)
+        # The first file brings the level up; each next is a step's.
+        for n, (i, kind, text) in enumerate(files):
+            if n == 0:
+                text.append('echo "== walk ready"')
+                open(os.path.join(split, "walk.cfg"), "w").write("\n".join(text) + "\n")
+            else:
+                pi, pkind = files[n - 1][0], files[n - 1][1]
+                open(os.path.join(split, f"s{pi}.cfg"), "w").write("\n".join(text) + "\n")
+                print(pi, pkind)
+        return
     w('echo "== walk ends"')
     if not stay:
         w("wait 30")
