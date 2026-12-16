@@ -1,0 +1,17 @@
+diff --git a/SP/code/game/g_cmds.c b/SP/code/game/g_cmds.c
+index 6c9b1641..81fcc8f5 100644
+--- a/SP/code/game/g_cmds.c
++++ b/SP/code/game/g_cmds.c
+@@ -2201,6 +2201,12 @@ void ClientCommand( int clientNum ) {
+ 			if ( e->aiName && !Q_stricmpn( e->aiName, "scientist", 9 ) ) {
+ 				continue;
+ 			}
++			/* Not one still waiting to appear: the level wakes him later,
++			   from a trigger the player crosses - X-Labs' proto soldier on
++			   the pools ladder - and he must be there to fight then. */
++			if ( e->aiInactive ) {
++				continue;
++			}
+ 			if ( Distance( e->r.currentOrigin, ent->r.currentOrigin ) > 640 ) {
+ 				continue;
+ 			}

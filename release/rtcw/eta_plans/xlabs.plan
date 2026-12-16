@@ -142,10 +142,22 @@ goto     65 -640 -200 48   0 "south, and up into the narrow opening in the ceili
 goto      0 -640 -300 48   0 "take a breath, dive under the ceiling's edge, and west"
 goto   -146 -610 -230 96   0 "west, and up to the top of the water"
 goto   -300 -664 -230 96   0 "on west, to the foot of the ladder by the pools"
-goto   -320 -760  16  96  65 "up the ladder by the pools: halfway up, the lights and a creature wake"
+goto   -320 -760  16  96  65 "up the ladder by the pools: halfway up, the lights, a creature and a proto soldier wake"
 goto   -320 -832  16  96  63 "south along the corridor: crossing it unlocks the soldiers' door"
+// The level's script: halfway up the pools ladder wakes a second proto
+// soldier, with a Venom gun, and a creature with him (action11: proto3,
+// loper10). He comes south down the west corridor and waits at its
+// south end, on the way west to the great doors. The plan had only the
+// first proto soldier, and led past this one.
+fight  -702 -1126 16  96   0 "the proto soldier woken as you came up from the pools, with a Venom gun, a creature with him: take him down before going on" proto3
 goto  -1120 -1152 16  96  64 "west, to the corridor before the great doors"
-press -1362 -1504 -104 48 173 "the lever by the great doors of the gestation area, on the west wall: F pulls it. It opens the first great door"
+press -1362 -1504 -104 48 173 "the lever by the great doors of the gestation area, on the west wall: F pulls it. It opens the first great door, slowly, and wakes two proto soldiers beyond it"
+// The level's script: the lever wakes two more proto soldiers behind the
+// first great door (big_door1_lever: proto4, proto5) - one with a rocket
+// launcher, one with a Venom gun - who come through it some 15 seconds
+// on, to just north of it. Fought there, before the way on south.
+fight  -710 -1894 -104 96  0 "the proto soldier with a rocket launcher, through the first great door: keep away from walls by you, and take him down" proto4
+fight  -574 -1806 -104 96  0 "the proto soldier with a Venom gun, through the first great door: take him down" proto5
 goto   -640 -1960 -104 96   0 "south through the first great door"
 press  -540 -2296 -104 48 172 "the lever of the second great door, on the east wall: F pulls it"
 goto   -640 -2420 -104 96   0 "south through the second great door"

@@ -7950,3 +7950,14 @@ steps on - the channel, the shaft and the secret area skipped, and O
 led to the underwater doors east, back the way the player had come.
 
 Now the catch-up does not run while the next step is under the water.
+
+## 0462 - plan-walk-spares-foes-not-yet-woken
+
+The walk test's `eta_killnear` (a cheat, for the test only) fells the
+enemies near each step, as a player would beat them. It also felled
+enemies the level keeps hidden until a trigger wakes them: in X-Labs the
+proto soldier woken on the pools ladder was dead before he appeared, so
+the walk never met him and his fight step could not be checked. It now
+leaves an enemy that is still waiting to appear. Walked: he wakes as the
+ladder is climbed, the plan sees him alive and leads to him, and the
+step closes once he is down.
