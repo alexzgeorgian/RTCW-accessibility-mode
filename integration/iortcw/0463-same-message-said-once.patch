@@ -1,0 +1,28 @@
+diff --git a/SP/code/cgame/cg_accessibility.c b/SP/code/cgame/cg_accessibility.c
+index 4cc2d622..3d4e29a8 100644
+--- a/SP/code/cgame/cg_accessibility.c
++++ b/SP/code/cgame/cg_accessibility.c
+@@ -1083,6 +1083,23 @@ void CG_AccessibilityCenterPrint( const char *text ) {
+ 	if ( strstr( clean, "Mission Failed" ) ) {
+ 		CG_AccessibilityFightsUndone();
+ 	}
++	/* The same message sent over and over - the level's exit says
++	   "Objectives not complete" every moment the player stands in it -
++	   is said once, and again only after five quiet seconds. */
++	{
++		static char last[256];
++		static int lastTime;
++
++		if ( cg.time < lastTime ) {
++			last[0] = 0;
++		}
++		if ( last[0] && !Q_stricmp( last, clean ) && cg.time - lastTime < 5000 ) {
++			lastTime = cg.time;
++			return;
++		}
++		Q_strncpyz( last, clean, sizeof( last ) );
++		lastTime = cg.time;
++	}
+ 	CG_AccessibilitySay( clean );
+ }
+ 

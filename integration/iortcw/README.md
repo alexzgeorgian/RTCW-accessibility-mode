@@ -7961,3 +7961,10 @@ the walk never met him and his fight step could not be checked. It now
 leaves an enemy that is still waiting to appear. Walked: he wakes as the
 ladder is climbed, the plan sees him alive and leads to him, and the
 step closes once he is down.
+
+## 0463 - same-message-said-once
+
+A message the game puts on the screen over and over is now said once,
+and again only after five quiet seconds. Standing in X-Labs' exit before
+every objective is done, "Objectives not complete" was said about twice
+a second for as long as the player stood there. Walked: said once.
