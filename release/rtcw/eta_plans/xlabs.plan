@@ -126,6 +126,17 @@ goto   -510  240  -20 64   0 "up the shaft: air above. Breathe"
 // shaft's top, just surfacing counted it reached, and the route turned
 // back down with the secret unseen.
 goto   -640  240   16 48   0 "the ladder out of the water, on the west side of the shaft: F climbs. The secret area is at the top, west off the ladder"
+// The level's script, in the secret area: coming up into it wakes a
+// scientist beyond its locked south doors, and a creature that hunts him
+// down (action10a: scientist13, loper9). Once he is dead, a place by the
+// south wall of the secret room wakes (ai_trigger *33, "action10"):
+// standing there, a proto soldier with a rocket launcher comes along the
+// corridor, kills the creature, and blasts the locked doors open
+// (proto2, p2_boom). The plan went straight back to the water, and the
+// tester waited for the proto soldier who never came. Shooting the
+// creature first stops it all: the proto soldier is woken by it.
+goto   -440   68   16 40  33 "south-east across the secret room, to its south wall: wait there, and hold your fire. Beyond the locked doors a creature hunts down a scientist; then a proto soldier comes, kills the creature, and blasts the doors open"
+fight  -454 -126   24 96   0 "the proto soldier with a rocket launcher, who blasted the doors open: keep away from walls by you, and take him down" proto2
 // No step back at the shaft's top: there, just surfacing reached it, and
 // with it the ladder's step before it - the secret area skipped. From the
 // secret area O leads back to the shaft and the swim takes it on.

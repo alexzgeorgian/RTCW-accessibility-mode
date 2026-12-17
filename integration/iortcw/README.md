@@ -8144,3 +8144,32 @@ the aim, as it should); and from that pit, past its column, dive,
 through the west doors, up for air beneath the west rooms, along the
 channel, up the shaft's ladder: "You found a secret area". No drowning
 on the way.
+
+## 0472 - the-secret-room-scene
+
+The tester reached X-Labs' secret area and waited for the proto soldier
+who kills the creature, the one that killed the scientist in the
+corridor, and blasts the locked doors open; he never came. In the
+level's script, coming up into the secret room wakes a scientist beyond
+its locked south doors and a creature that hunts him down. Once he is
+dead, a spot by the room's south wall wakes for the player (an
+ai_trigger, "action10"), and as the creature walks off, two seconds
+later, the script shuts it again. Standing on it in those two seconds
+brings the proto soldier with a rocket launcher: he kills the creature
+and blasts the doors. Off it, nothing comes, and the doors stay locked.
+
+- **The spot counts with the player near.** When the level's script
+  shuts a spot of the player's that is awake, and the player is in its
+  room - within 512 units of it, on its floor - it fires as if stood
+  on, a frame later (fired inside the script that shuts it, that
+  script's next command would be skipped).
+- **The plan.** X-Labs' plan went from the secret area straight back to
+  the water. It now leads to the spot by the south wall ("wait there,
+  and hold your fire"), then to the fight with the proto soldier, then
+  back to the water as before. Shooting the creature first still stops
+  the scene: the proto soldier is woken by the creature's own script.
+
+Checked at X-Labs, the player left standing at the top of the secret
+area's ladder, off the spot: the scientist killed, the spot fired by
+the mode, the proto soldier came, shot the creature, fired at the doors
+and blew them open (p2_boom), then came for the player.
