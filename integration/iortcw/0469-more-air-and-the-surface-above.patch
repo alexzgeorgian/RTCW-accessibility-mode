@@ -1,0 +1,149 @@
+diff --git a/SP/code/cgame/cg_accessibility.c b/SP/code/cgame/cg_accessibility.c
+index a4236dcb..79d67c6c 100644
+--- a/SP/code/cgame/cg_accessibility.c
++++ b/SP/code/cgame/cg_accessibility.c
+@@ -63,6 +63,8 @@ vmCvar_t eta_bumpVolume;
+ vmCvar_t eta_markerVolume;
+ /* The game's own alarm, which drowned out everything else. */
+ vmCvar_t eta_alarmVolume;
++/* Seconds of air under water (0469). */
++vmCvar_t eta_air;
+ 
+ static const struct {
+ 	vmCvar_t *cvar;
+@@ -1390,11 +1392,23 @@ static void CG_AccessibilityCameraShots( void ) {
+  * air left under water - which the game shows no bar for, but a sighted
+  * player sees the surface and a blind one does not.
+  */
+-#define ETA_AIR_MS      12000   /* g_active.c: under water this long, drowning */
+-#define ETA_AIR_WARN_MS 6000    /* half of it gone */
+-#define ETA_AIR_LAST_MS 9000    /* three seconds left */
++/* Under water this long, drowning: eta_air seconds, as g_active.c gives
++   the player (0469) - the game's own 12 were too few for the tester to
++   find the surface by ear. Said at half gone and at 5 seconds left. */
++#define ETA_AIR_MS      ( CG_AccessibilityAirSeconds() * 1000 )
++#define ETA_AIR_WARN_MS ( ETA_AIR_MS / 2 )
++#define ETA_AIR_LAST_MS ( ETA_AIR_MS - 5000 )
+ #define ETA_AIR_AGAIN_MS 3000   /* drowning: said again this often */
+ 
++static int CG_AccessibilityAirSeconds( void ) {
++	int seconds = eta_air.integer;
++
++	if ( seconds <= 0 ) {
++		seconds = 30;
++	}
++	return seconds < 12 ? 12 : seconds > 120 ? 120 : seconds;
++}
++
+ static struct {
+ 	qboolean read;
+ 	int secrets, treasure;
+@@ -1469,14 +1483,46 @@ static const char *CG_AccessibilityMissionStatsText( void ) {
+ 	return text;
+ }
+ 
++/* How far up the surface is, straight above the eyes, with nothing solid
++   in the way: -1 where there is none within 8 meters. */
++static float CG_AccessibilityAirAbove( void ) {
++	vec3_t eye, top;
++	trace_t tr;
++	float up;
++
++	VectorCopy( cg.snap->ps.origin, eye );
++	eye[2] += cg.snap->ps.viewheight;
++	for ( up = 8.0f; up <= 256.0f; up += 8.0f ) {
++		VectorCopy( eye, top );
++		top[2] += up;
++		CG_Trace( &tr, eye, NULL, NULL, top, cg.snap->ps.clientNum, MASK_SOLID );
++		if ( tr.fraction < 1.0f || tr.startsolid ) {
++			return -1.0f;
++		}
++		if ( !( CG_PointContents( top, -1 ) & CONTENTS_WATER ) ) {
++			return up;
++		}
++	}
++	return -1.0f;
++}
++
+ /* Where the nearest air is along the level's plan, on and back: ". Air
+    6 meters on, 15 meters back", or nothing where the plan has none. */
+ static const char *CG_AccessibilityAirText( void ) {
+-	static char text[96];
++	static char text[160];
+ 	float ahead, back;
+ 	int on, off;
++	float up = CG_AccessibilityAirAbove();
+ 
+ 	CG_AccessibilityPlanAir( &ahead, &back );
++	/* The surface straight overhead, open water up to it: the nearest air
++	   of all, whatever the plan says, and in any level's water. */
++	if ( up >= 0.0f ) {
++		int m = (int)( up * ETA_QU_TO_METERS + 0.5f );
++
++		Com_sprintf( text, sizeof( text ), ". Air straight above, %i meter%s: hold jump to rise", m < 1 ? 1 : m, m > 1 ? "s" : "" );
++		return text;
++	}
+ 	on = (int)( ahead * ETA_QU_TO_METERS + 0.5f );
+ 	off = (int)( back * ETA_QU_TO_METERS + 0.5f );
+ 	if ( ahead >= 0.0f && back >= 0.0f ) {
+diff --git a/SP/code/cgame/cg_accessibility_settings.h b/SP/code/cgame/cg_accessibility_settings.h
+index b3feb2d3..6dc57ed9 100644
+--- a/SP/code/cgame/cg_accessibility_settings.h
++++ b/SP/code/cgame/cg_accessibility_settings.h
+@@ -38,3 +38,6 @@ ETA_SETTING( eta_pickupVolume,        "100" )
+ ETA_SETTING( eta_bumpVolume,          "100" )
+ ETA_SETTING( eta_markerVolume,        "100" )
+ ETA_SETTING( eta_alarmVolume,         "50" )
++/* Seconds of air under water before drowning: the game gives 12, too
++   few to find the surface by ear (qagame reads it too, g_active.c). */
++ETA_SETTING( eta_air,                 "30" )
+diff --git a/SP/code/cgame/cg_local.h b/SP/code/cgame/cg_local.h
+index 1803c8aa..e6d27b2f 100644
+--- a/SP/code/cgame/cg_local.h
++++ b/SP/code/cgame/cg_local.h
+@@ -2652,6 +2652,7 @@ extern vmCvar_t eta_autoSteer;
+ extern vmCvar_t eta_stairKeeper;
+ extern vmCvar_t eta_edgeGuard;
+ extern vmCvar_t eta_alarmVolume;
++extern vmCvar_t eta_air;
+ int CG_AccessibilitySpeakerVolume( int loopSound );
+ qboolean CG_AccessibilityAlarmLoud( int sound );
+ extern vmCvar_t eta_waysCallouts;
+diff --git a/SP/code/game/g_active.c b/SP/code/game/g_active.c
+index 51751af4..1f284311 100644
+--- a/SP/code/game/g_active.c
++++ b/SP/code/game/g_active.c
+@@ -102,6 +102,24 @@ void P_DamageFeedback( gentity_t *player ) {
+ 
+ 
+ 
++/*
++ * [Accessibility] Air under water: the player gets eta_air seconds (0469),
++ * 30 unless set, as the mode's cgame counts them; the game's own 12 were
++ * too few for a blind player to find the surface by ear. The AI keeps 12.
++ */
++static int G_AccessibilityAirMs( gentity_t *ent ) {
++	int seconds;
++
++	if ( ent->aiCharacter ) {
++		return 12000;
++	}
++	seconds = trap_Cvar_VariableIntegerValue( "eta_air" );
++	if ( seconds <= 0 ) {
++		seconds = 30;
++	}
++	return ( seconds < 12 ? 12 : seconds > 120 ? 120 : seconds ) * 1000;
++}
++
+ /*
+ =============
+ P_WorldEffects
+@@ -166,7 +184,7 @@ void P_WorldEffects( gentity_t *ent ) {
+ 			}
+ 		}
+ 	} else {
+-		ent->client->airOutTime = level.time + 12000;
++		ent->client->airOutTime = level.time + G_AccessibilityAirMs( ent );
+ 		ent->damage = 2;
+ 	}
+ 

@@ -278,7 +278,24 @@ menuDef {
 	ETA_YESNO(104, "T leads straight to secret areas", "eta_secretsLead")
 	ETA_YESNO(122, "Stopped at the edge of a drop", "eta_edgeGuard")
 	ETA_YESNO(140, "Crouch key: press to crouch, again to stand", "eta_crouchToggle")
-	ETA_BUTTON(168, "BACK", close eta_acc_moving ; open eta_accessibility)
+	// Air under water before drowning (0469): the game's own 12 seconds
+	// were too few to find the surface by ear.
+	itemDef {
+		type ITEM_TYPE_MULTI
+		text "Air under water"
+		cvar "eta_air"
+		cvarFloatList { "30 seconds" 30 "45 seconds" 45 "60 seconds" 60 "20 seconds" 20 "12 seconds, as the game" 12 }
+		rect 32 158 379 14
+		textalign ITEM_ALIGN_RIGHT
+		textalignx 250
+		textaligny 11
+		textscale .22
+		style WINDOW_STYLE_FILLED
+		backcolor 1 1 1 .07
+		forecolor 1 1 1 1
+		visible 1
+	}
+	ETA_BUTTON(186, "BACK", close eta_acc_moving ; open eta_accessibility)
 }
 
 // The mode's keys, all on one page, as Enemy Territory's mode has them

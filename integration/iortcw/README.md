@@ -8062,3 +8062,25 @@ Checked at X-Labs from six points along the level (start, the east
 double doors, below the railing, the corridor going west, the proto
 soldier, a shut door): each led by the plan. At the Secret Weapons
 Facility, the doorway west and the office doorway were led by the plan.
+
+## 0469 - more-air-and-the-surface-above
+
+The tester kept drowning: the game gives twelve seconds under water, too
+few to find the way or the surface by ear, and drowning then kills in
+about ten more. X-Labs' flooded rooms alone take six dives.
+
+- **More air.** The player now has 30 seconds under water before
+  drowning (eta_air; Accessibility, Moving and aiming, "Air under
+  water": 20, 30, 45 or 60 seconds, or 12 as the game has it). The AI
+  keeps the game's twelve.
+- **Warnings by it.** "Air running out" at half gone, then at 5 seconds
+  left, then "Drowning. Go up" every 3 seconds.
+- **The surface straight above.** With open water up to the air above
+  the eyes, every warning says so first, in any level's water: "Air
+  straight above, 3 meters: hold jump to rise". Else, as before, the air
+  along the level's plan, on and back.
+
+Checked at X-Labs, on the bottom under the shaft north of the hall,
+god mode off: "Air running out, 15 seconds. Air straight above, 3
+meters: hold jump to rise", "5 seconds of air" with the same, then
+"Drowning" at 30 seconds and health falling from there.
