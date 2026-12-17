@@ -8084,3 +8084,24 @@ Checked at X-Labs, on the bottom under the shaft north of the hall,
 god mode off: "Air running out, 15 seconds. Air straight above, 3
 meters: hold jump to rise", "5 seconds of air" with the same, then
 "Drowning" at 30 seconds and health falling from there.
+
+## 0470 - swimming-never-blocked
+
+The tester, drowning, heard "something in the way" and then that O could
+find no way. Held still in the water - by a wall, a sill, the floor of
+the pool - the walking guide and the way cue marked the spot ahead
+blocked and looked for a way round it; but the map's ways are made for
+walking, and under water there was none, so O found "no way" while the
+air ran out.
+
+- **Never blocked in the water.** Held while swimming, nothing is marked
+  blocked and the way is kept: "Held in the water. Hold jump to swim up
+  over it, or crouch to dive under it", or which way the way goes.
+- **Water levels said once settled.** At the top of deep water the body
+  bobs across the line, and X-Labs' shaft said "Deep water", "Shallow
+  water" 73 times in 20 seconds, over the air warnings. A new level is
+  now said once it has held for 0.8 seconds.
+
+Checked at X-Labs, from the bottom under the shaft, O pressed and W held
+with the guide on: the way to the shaft's air led, and no water level
+said over and over (73 times before).

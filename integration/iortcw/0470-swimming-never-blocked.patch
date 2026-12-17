@@ -1,0 +1,115 @@
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index bb13df56..82004caf 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -4539,6 +4539,17 @@ static void ETA_CrouchFrame(void)
+ 	}
+ }
+ 
++/* In the water, eyes or feet: swimming, where the map's ways, made for
++   walking, do not go (0470). */
++static qboolean ETA_InWater(const playerState_t *ps)
++{
++	vec3_t eye;
++
++	VectorCopy(ps->origin, eye);
++	eye[2] += ps->viewheight;
++	return (qboolean)( ( ( CG_PointContents(eye, -1) | CG_PointContents(ps->origin, -1) ) & CONTENTS_WATER ) != 0 );
++}
++
+ /* How near the switch the use key reaches it from the eyes: a little
+    inside the game's own CH_ACTIVATE_DIST. */
+ #define ETA_GUIDE_SWITCH_REACH 88.0f
+@@ -4947,6 +4958,26 @@ static void ETA_GuideFrame(void)
+ 					return;
+ 				}
+ 			}
++			/* Swimming: held by a wall, a sill or the floor of the water,
++			   which the map's ways - made for walking - cannot go round.
++			   Marking it blocked sent O looking for another way, and the
++			   tester, told "something in the way" and then "no way found",
++			   drowned while it looked (0470). Said how to swim past it
++			   instead; the way is kept. */
++			{
++				if (ETA_InWater(ps))
++				{
++					if (cg.time - eta_guide.replanAt > 5000 || cg.time < eta_guide.replanAt)
++					{
++						eta_guide.replanAt = cg.time;
++						ETA_HudNarrator_HoldPassive(cg.time);
++						ETA_Speech_Say("Held in the water. Hold jump to swim up over it, or crouch to dive under it");
++					}
++					eta_guide.checkAt = cg.time;
++					VectorCopy(ps->origin, eta_guide.checkFrom);
++					return;
++				}
++			}
+ 			CG_AccessibilityMarkerBlocked(ahead, 32.0f);
+ 
+ 			if (cg.time - eta_guide.replanAt > 5000 || cg.time < eta_guide.replanAt)
+@@ -7913,6 +7944,15 @@ static void ETA_WayCueFrame(void)
+ 		{
+ 			what = "Low here: crouch with C";
+ 		}
++		else if (ETA_InWater(ps))
++		{
++			/* Swimming and held: never marked blocked, for the map's
++			   ways are for walking and have no way round under water -
++			   O then found "no way" while the tester ran out of air
++			   (0470). Up or down past it, and the way stays. */
++			what = fabs(rel) < 35.0f ? "Held in the water. Hold jump to swim up over it, or crouch to dive under it"
++			                         : va("Held in the water. The way goes %s. O turns you toward it", ETA_HudNarrator_RelativeDirection(rel));
++		}
+ 		else
+ 		{
+ 			vec3_t forward, ahead;
+diff --git a/SP/code/cgame/cg_accessibility_world.c b/SP/code/cgame/cg_accessibility_world.c
+index f963394e..c288a491 100644
+--- a/SP/code/cgame/cg_accessibility_world.c
++++ b/SP/code/cgame/cg_accessibility_world.c
+@@ -1036,14 +1036,22 @@ static void ETA_NarrateDropAhead(void)
+  * and the facing are: wading in is a local action and a round trip of
+  * lag is long enough to be felt.
+  */
++/* A new level said only once it has held this long: swimming at the top
++   of deep water the body bobs across the line, and X-Labs' shaft said
++   "Deep water", "Shallow water" 73 times in 20 seconds, over the air
++   warnings (0470). */
++#define ETA_WATER_SETTLE_MS 800
++
+ static void ETA_NarrateWater(void)
+ {
+ 	static int spoken = -1;
++	static int seen = -1, seenAt;
+ 	int        level;
+ 
+ 	if (!cg.snap || cg.snap->ps.pm_type != PM_NORMAL || !eta_environmentCallouts.integer)
+ 	{
+ 		spoken = -1;
++		seen   = -1;
+ 		return;
+ 	}
+ 
+@@ -1054,11 +1062,22 @@ static void ETA_NarrateWater(void)
+ 		return;
+ 	}
+ 
++	if (level != seen || cg.time < seenAt)
++	{
++		seen   = level;
++		seenAt = cg.time;
++	}
++
+ 	if (level == spoken)
+ 	{
+ 		return;
+ 	}
+ 
++	if (spoken >= 0 && cg.time - seenAt < ETA_WATER_SETTLE_MS)
++	{
++		return;
++	}
++
+ 	/* Nothing to announce about being dry until the player has been wet:
+ 	   otherwise every spawn opens with "out of the water". */
+ 	if (spoken < 0)
