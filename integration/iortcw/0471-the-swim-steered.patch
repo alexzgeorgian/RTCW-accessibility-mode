@@ -1,0 +1,812 @@
+diff --git a/SP/code/cgame/cg_accessibility.c b/SP/code/cgame/cg_accessibility.c
+index 79d67c6c..240f787a 100644
+--- a/SP/code/cgame/cg_accessibility.c
++++ b/SP/code/cgame/cg_accessibility.c
+@@ -65,6 +65,8 @@ vmCvar_t eta_markerVolume;
+ vmCvar_t eta_alarmVolume;
+ /* Seconds of air under water (0469). */
+ vmCvar_t eta_air;
++/* The swim steered (0471). */
++vmCvar_t eta_swimGuide;
+ 
+ static const struct {
+ 	vmCvar_t *cvar;
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index 82004caf..f496d834 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -4555,6 +4555,25 @@ static qboolean ETA_InWater(const playerState_t *ps)
+ #define ETA_GUIDE_SWITCH_REACH 88.0f
+ #define ETA_GUIDE_DETOUR_MS    15000
+ 
++/* The swim steered (0471), ETA_SwimGuideFrame. */
++#define ETA_SWIM_STUCK_MS   1000
++#define ETA_SWIM_STUCK_MOVE 12.0f
++#define ETA_SWIM_TRY_MS     900
++
++static struct
++{
++	qboolean active;
++	qboolean said;
++	int      checkAt;
++	vec3_t   checkFrom;
++	int      tryUntil;
++	int      tries;
++	int      doorAt;
++	qboolean breath;        /* a breath on the way, not yet taken */
++	vec3_t   breathAt;      /* just under the air */
++	int      breathLeft;    /* when the plan went on past it */
++} eta_swim;
++
+ static void ETA_GuideRelease(void)
+ {
+ 	if (eta_guide.active)
+@@ -4971,7 +4990,8 @@ static void ETA_GuideFrame(void)
+ 					{
+ 						eta_guide.replanAt = cg.time;
+ 						ETA_HudNarrator_HoldPassive(cg.time);
+-						ETA_Speech_Say("Held in the water. Hold jump to swim up over it, or crouch to dive under it");
++						ETA_Speech_Say(eta_swimGuide.integer ? "Held in the water. O steers you over or round it: keep holding W"
++						               : "Held in the water. Hold jump to swim up over it, or crouch to dive under it");
+ 					}
+ 					eta_guide.checkAt = cg.time;
+ 					VectorCopy(ps->origin, eta_guide.checkFrom);
+@@ -7950,7 +7970,8 @@ static void ETA_WayCueFrame(void)
+ 			   ways are for walking and have no way round under water -
+ 			   O then found "no way" while the tester ran out of air
+ 			   (0470). Up or down past it, and the way stays. */
+-			what = fabs(rel) < 35.0f ? "Held in the water. Hold jump to swim up over it, or crouch to dive under it"
++			what = eta_swimGuide.integer && eta_swim.active ? NULL
++			     : fabs(rel) < 35.0f ? "Held in the water. Hold jump to swim up over it, or crouch to dive under it"
+ 			                         : va("Held in the water. The way goes %s. O turns you toward it", ETA_HudNarrator_RelativeDirection(rel));
+ 		}
+ 		else
+@@ -8324,6 +8345,14 @@ static qboolean ETA_SwimClear(const vec3_t from, const vec3_t to)
+ 	trace_t tr;
+ 
+ 	CG_Trace(&tr, from, mins, maxs, to, cg.predictedPlayerState.clientNum, MASK_SOLID);
++	if (tr.startsolid)
++	{
++		/* Starting against a wall or a column: a narrower box, or no
++		   swim from here would ever count as clear (0471). */
++		VectorSet(mins, -6.0f, -6.0f, -6.0f);
++		VectorSet(maxs, 6.0f, 6.0f, 6.0f);
++		CG_Trace(&tr, from, mins, maxs, to, cg.predictedPlayerState.clientNum, MASK_SOLID);
++	}
+ 	if (tr.fraction >= 1.0f && !tr.startsolid)
+ 	{
+ 		return qtrue;
+@@ -8332,20 +8361,268 @@ static qboolean ETA_SwimClear(const vec3_t from, const vec3_t to)
+ 	                   && cg_entities[tr.entityNum].currentState.eType == ET_MOVER );
+ }
+ 
+-/* Swimming, with clear water straight to the level's next step: O turns
+-   you at it and says how far and how far up or down, whatever the
+-   walking way - from the bottom of the pit beneath X-Labs' west rooms the
+-   walking way led into a corner under the breath. A step in the air
+-   above the water is aimed at just under the surface below it. */
+-static qboolean ETA_SwimStraightAtPlan(void)
++/* A swim found through the water, where no straight line or simple
++   detour reaches the step (0471): past X-Labs' second underwater doors
++   the way west is a low passage with the air at its far end, round two
++   corners and up, and every line to the air met the passage's roof. A
++   search on a 16-unit grid through the water - each move a clear swim
++   for the swimmer's box, a door no block - from the swimmer to the step;
++   its corners kept, and swum at one after another, the furthest in clear
++   sight first. Searched once for a step, again only when the swim is
++   lost; at most a few thousand cells, a moment's work. */
++#define ETA_SWIM_GRID      16.0f
++#define ETA_SWIM_CELLS     4096
++#define ETA_SWIM_HASH      8192
++#define ETA_SWIM_POINTS    128
++
++static struct
++{
++	vec3_t   goal;
++	qboolean built, none;
++	int      builtAt;
++	int      count, progress;
++	vec3_t   pts[ETA_SWIM_POINTS];
++	int      lostAt;
++} eta_swimPath;
++
++static qboolean ETA_SwimPathBuild(const vec3_t from, const vec3_t goal)
++{
++	static int   cell[ETA_SWIM_CELLS][3];
++	static short parent[ETA_SWIM_CELLS];
++	static short hash[ETA_SWIM_HASH];
++	static const int dirs[6][3] = { { 1, 0, 0 }, { -1, 0, 0 }, { 0, 1, 0 }, { 0, -1, 0 }, { 0, 0, 1 }, { 0, 0, -1 } };
++	static int   heap[ETA_SWIM_CELLS];
++	static float cost[ETA_SWIM_CELLS], score[ETA_SWIM_CELLS];
++	int          heapN = 0, tail = 0, found = -1, i, d, k;
++	vec3_t       mid, at, next;
++	float        reach = Distance(from, goal) * 0.5f + 384.0f;
++	int          chain[ETA_SWIM_CELLS];
++	int          n;
++
++	VectorCopy(goal, eta_swimPath.goal);
++	eta_swimPath.built    = qtrue;
++	eta_swimPath.none     = qtrue;
++	eta_swimPath.builtAt  = cg.time;
++	eta_swimPath.count    = 0;
++	eta_swimPath.progress = 0;
++	memset(hash, -1, sizeof(hash));
++
++	VectorAdd(from, goal, mid);
++	VectorScale(mid, 0.5f, mid);
++	cell[0][0] = (int)floorf(from[0] / ETA_SWIM_GRID + 0.5f);
++	cell[0][1] = (int)floorf(from[1] / ETA_SWIM_GRID + 0.5f);
++	cell[0][2] = (int)floorf(from[2] / ETA_SWIM_GRID + 0.5f);
++	parent[0]  = -1;
++	cost[0]    = 0.0f;
++	score[0]   = Distance(from, goal);
++	heap[0]    = 0;
++	heapN      = 1;
++	tail       = 1;
++	hash[( ( cell[0][0] * 73856093 ) ^ ( cell[0][1] * 19349663 ) ^ ( cell[0][2] * 83492791 ) ) & ( ETA_SWIM_HASH - 1 )] = 0;
++
++	/* Best first: the open cell whose way so far and straight line on
++	   to the step are shortest, the line counted a little over, so the
++	   search heads for the step and does not fill a whole pool. */
++	while (heapN > 0 && found < 0)
++	{
++		int c = heap[0];
++
++		heap[0] = heap[--heapN];
++		for (k = 0; ; )
++		{
++			int l = 2 * k + 1, r = l + 1, m = k, t;
++
++			if (l < heapN && score[heap[l]] < score[heap[m]])
++			{
++				m = l;
++			}
++			if (r < heapN && score[heap[r]] < score[heap[m]])
++			{
++				m = r;
++			}
++			if (m == k)
++			{
++				break;
++			}
++			t = heap[k]; heap[k] = heap[m]; heap[m] = t;
++			k = m;
++		}
++		if (parent[c] == -2)
++		{
++			continue;   /* out of the water, or walled off */
++		}
++		VectorSet(at, cell[c][0] * ETA_SWIM_GRID, cell[c][1] * ETA_SWIM_GRID, cell[c][2] * ETA_SWIM_GRID);
++		if (c == 0)
++		{
++			VectorCopy(from, at);
++		}
++		/* Near the step, nothing solid on the line to it: the last bit,
++		   into an air pocket's mouth, can be too narrow for the box. */
++		if (Distance(at, goal) < 56.0f)
++		{
++			trace_t last;
++
++			CG_Trace(&last, at, NULL, NULL, goal, cg.predictedPlayerState.clientNum, MASK_SOLID);
++			if (last.fraction >= 1.0f && !last.startsolid)
++			{
++				found = c;
++				break;
++			}
++		}
++		for (d = 0; d < 6 && tail < ETA_SWIM_CELLS; d++)
++		{
++			int x = cell[c][0] + dirs[d][0], y = cell[c][1] + dirs[d][1], z = cell[c][2] + dirs[d][2];
++			int h = ( ( x * 73856093 ) ^ ( y * 19349663 ) ^ ( z * 83492791 ) ) & ( ETA_SWIM_HASH - 1 );
++			int seen = 0;
++
++			/* open addressing: the cell, or the first free slot */
++			for (k = 0; k < ETA_SWIM_HASH; k++, h = ( h + 1 ) & ( ETA_SWIM_HASH - 1 ))
++			{
++				if (hash[h] < 0)
++				{
++					break;
++				}
++				if (cell[hash[h]][0] == x && cell[hash[h]][1] == y && cell[hash[h]][2] == z)
++				{
++					seen = 1;
++					break;
++				}
++			}
++			if (seen || k == ETA_SWIM_HASH)
++			{
++				continue;
++			}
++			VectorSet(next, x * ETA_SWIM_GRID, y * ETA_SWIM_GRID, z * ETA_SWIM_GRID);
++			if (Distance(next, mid) > reach)
++			{
++				continue;
++			}
++			/* Marked seen either way: a cell out of the water or walled
++			   off from here is not tried again. */
++			cell[tail][0] = x;
++			cell[tail][1] = y;
++			cell[tail][2] = z;
++			parent[tail]  = (short)c;
++			hash[h]       = (short)tail;
++			if (!( CG_PointContents(next, -1) & CONTENTS_WATER ) || !ETA_SwimClear(at, next))
++			{
++				parent[tail] = -2;      /* no way through it */
++			}
++			else
++			{
++				int up;
++
++				cost[tail]  = cost[c] + ETA_SWIM_GRID;
++				score[tail] = cost[tail] + 1.5f * Distance(next, goal);
++				up          = heapN++;
++				heap[up]    = tail;
++				while (up > 0 && score[heap[( up - 1 ) / 2]] > score[heap[up]])
++				{
++					int t = heap[up]; heap[up] = heap[( up - 1 ) / 2]; heap[( up - 1 ) / 2] = t;
++					up = ( up - 1 ) / 2;
++				}
++			}
++			tail++;
++		}
++	}
++	if (found < 0)
++	{
++		return qfalse;
++	}
++
++	/* The cells back to the start, then their corners, start first. */
++	for (n = 0, i = found; i > 0 && n < ETA_SWIM_CELLS; i = parent[i])
++	{
++		chain[n++] = i;
++	}
++	eta_swimPath.count = 0;
++	for (k = n - 1; k >= 0 && eta_swimPath.count < ETA_SWIM_POINTS - 1; k--)
++	{
++		int c = chain[k];
++
++		/* a corner: the way turns after this cell, or the last cell */
++		if (k > 0 && k < n - 1)
++		{
++			int a = chain[k + 1], b = chain[k - 1];
++
++			if (cell[c][0] - cell[a][0] == cell[b][0] - cell[c][0] && cell[c][1] - cell[a][1] == cell[b][1] - cell[c][1]
++			    && cell[c][2] - cell[a][2] == cell[b][2] - cell[c][2])
++			{
++				continue;
++			}
++		}
++		VectorSet(eta_swimPath.pts[eta_swimPath.count], cell[c][0] * ETA_SWIM_GRID, cell[c][1] * ETA_SWIM_GRID,
++		          cell[c][2] * ETA_SWIM_GRID);
++		eta_swimPath.count++;
++	}
++	VectorCopy(goal, eta_swimPath.pts[eta_swimPath.count]);
++	eta_swimPath.count++;
++	eta_swimPath.none = qfalse;
++	return qtrue;
++}
++
++/* The point to swim at now along the swim found to the step: the
++   furthest corner ahead in clear sight. qfalse with no swim found. */
++static qboolean ETA_SwimPathPoint(const vec3_t from, const vec3_t goal, vec3_t now)
++{
++	int j, top;
++
++	if (!eta_swimPath.built || Distance(goal, eta_swimPath.goal) > 1.0f
++	    || ( eta_swimPath.lostAt && cg.time - eta_swimPath.lostAt > 2000 && cg.time - eta_swimPath.builtAt > 2000 ))
++	{
++		if (eta_swimPath.built && Distance(goal, eta_swimPath.goal) <= 1.0f && eta_swimPath.none
++		    && cg.time - eta_swimPath.builtAt < 3000 && cg.time >= eta_swimPath.builtAt)
++		{
++			return qfalse;  /* searched a moment ago and found none */
++		}
++		eta_swimPath.lostAt = 0;
++		ETA_SwimPathBuild(from, goal);
++	}
++	if (eta_swimPath.none || eta_swimPath.count <= 0)
++	{
++		return qfalse;
++	}
++	top = eta_swimPath.progress + 12;
++	if (top > eta_swimPath.count - 1)
++	{
++		top = eta_swimPath.count - 1;
++	}
++	for (j = top; j >= eta_swimPath.progress; j--)
++	{
++		if (ETA_SwimClear(from, eta_swimPath.pts[j]))
++		{
++			eta_swimPath.progress = j;
++			eta_swimPath.lostAt   = 0;
++			VectorCopy(eta_swimPath.pts[j], now);
++			return qtrue;
++		}
++	}
++	/* None in sight: on at the last one aimed at, and searched again
++	   from here if that lasts. */
++	if (!eta_swimPath.lostAt)
++	{
++		eta_swimPath.lostAt = cg.time;
++	}
++	VectorCopy(eta_swimPath.pts[eta_swimPath.progress], now);
++	return qtrue;
++}
++
++/* The swim to the level's next step, as a swimmer goes it: the point to
++   swim at now - the step itself with clear water straight to it, or
++   first up, down or aside as far as clears what is in the way - and the
++   step. qfalse with no water way to it. *detour is -1 for straight at
++   it, else 0 up, 1 down, 2 left, 3 right, by *by units, 4 back to
++   the step last done, 5 along at this depth to under it, or 6 along a
++   swim searched for through the water. */
++static qboolean ETA_SwimPlanPoint(vec3_t now, vec3_t at, const char **text, int *detour, float *by)
+ {
+ 	const playerState_t *ps = &cg.predictedPlayerState;
+-	vec3_t              at, flat;
+-	const char          *kind, *text;
+-	etaAimTarget_t      way;
+-	int                 down, meters, depth;
++	const char          *kind;
++	int                 down;
+ 
+-	if (!( CG_PointContents(ps->origin, -1) & CONTENTS_WATER ) || !CG_AccessibilityPlanNext(at, &kind, &text))
++	*detour = -1;
++	*by     = 0.0f;
++	if (!( CG_PointContents(ps->origin, -1) & CONTENTS_WATER ) || !CG_AccessibilityPlanNext(at, &kind, text))
+ 	{
+ 		return qfalse;
+ 	}
+@@ -8357,11 +8634,61 @@ static qboolean ETA_SwimStraightAtPlan(void)
+ 	{
+ 		return qfalse;
+ 	}
++	VectorCopy(at, now);
+ 	/* Straight there; or, where a sill or a ceiling's edge is in the
+ 	   way, first straight up or down as far as clears it - at X-Labs'
+ 	   second underwater doors the swimmer, on the bottom, caught the sill
+ 	   and the walking way's "jump up" took over. */
+ 	if (!ETA_SwimClear(ps->origin, at))
++	{
++		vec3_t prev, leg;
++
++		/* Along at this depth to under the step, then up to it; or up or
++		   down to its depth first, then along. At X-Labs, past the second
++		   doors, the way west is a low passage, and the straight line to
++		   the air at its end rose through the passage's roof (0471). */
++		VectorSet(leg, at[0], at[1], ps->origin[2]);
++		if (( CG_PointContents(leg, -1) & CONTENTS_WATER ) && ETA_SwimClear(ps->origin, leg) && ETA_SwimClear(leg, at))
++		{
++			*detour = 5;
++			*by     = Distance(ps->origin, leg);
++			VectorCopy(leg, now);
++			return qtrue;
++		}
++		VectorSet(leg, ps->origin[0], ps->origin[1], at[2]);
++		if (( CG_PointContents(leg, -1) & CONTENTS_WATER ) && ETA_SwimClear(ps->origin, leg) && ETA_SwimClear(leg, at))
++		{
++			*detour = at[2] > ps->origin[2] ? 0 : 1;
++			*by     = at[2] - ps->origin[2];
++			VectorCopy(leg, now);
++			return qtrue;
++		}
++
++		/* Back to the plan's own line first: the step just done, where
++		   the way to this one is clear. Its steps are the swim, and the
++		   step counts as reached up to a couple of meters short; at
++		   X-Labs, past the second doors, the straight line west from
++		   there met the wall, and the swim wandered into a side room. */
++		if (CG_AccessibilityPlanPrev(prev))
++		{
++			for (down = 0; down < 6 && !( CG_PointContents(prev, -1) & CONTENTS_WATER ); down++)
++			{
++				prev[2] -= 16.0f;
++			}
++			VectorSet(leg, at[0], at[1], prev[2]);
++			if (( CG_PointContents(prev, -1) & CONTENTS_WATER ) && Distance(ps->origin, prev) > 24.0f
++			    && ETA_SwimClear(ps->origin, prev)
++			    && ( ETA_SwimClear(prev, at)
++			         || ( ( CG_PointContents(leg, -1) & CONTENTS_WATER ) && ETA_SwimClear(prev, leg) && ETA_SwimClear(leg, at) ) ))
++			{
++				*detour = 4;
++				*by     = Distance(ps->origin, prev);
++				VectorCopy(prev, now);
++				return qtrue;
++			}
++		}
++	}
++	if (!ETA_SwimClear(ps->origin, at))
+ 	{
+ 		/* Up or down first, then to the side: round a pillar in the way
+ 		   (from the east of the pit beneath X-Labs' central hall, a
+@@ -8370,8 +8697,6 @@ static qboolean ETA_SwimStraightAtPlan(void)
+ 		static const float aside[] = { 48.0f, -48.0f, 96.0f, -96.0f, 144.0f, -144.0f };
+ 		vec3_t             first, side;
+ 		int                i, n = (int)ARRAY_LEN(rise), all = n + (int)ARRAY_LEN(aside);
+-		float              by = 0.0f;
+-		const char         *how;
+ 
+ 		VectorSubtract(at, ps->origin, side);
+ 		side[2] = 0.0f;
+@@ -8397,43 +8722,276 @@ static qboolean ETA_SwimStraightAtPlan(void)
+ 		}
+ 		if (i == all)
+ 		{
++			/* No simple way: the swim searched for through the water. */
++			if (ETA_SwimPathPoint(ps->origin, at, now))
++			{
++				*detour = 6;
++				*by     = Distance(ps->origin, now);
++				return qtrue;
++			}
+ 			return qfalse;
+ 		}
+-		by     = i < n ? rise[i] : aside[i - n];
++		*by     = i < n ? rise[i] : aside[i - n];
++		*detour = i < n ? ( *by > 0 ? 0 : 1 ) : ( *by > 0 ? 2 : 3 );
++		VectorCopy(first, now);
++	}
++	return qtrue;
++}
++
++/* How the swim is made, said after where: with the swim steered, W alone
++   (0471) - the tester did not see why to crouch while swimming level. */
++static const char *ETA_SwimHow(qboolean below)
++{
++	if (eta_swimGuide.integer)
++	{
++		return "hold W, and O steers you there, up and down too";
++	}
++	return below ? "diving under: hold crouch" : "swimming up: hold jump";
++}
++
++/* Swimming, with clear water straight to the level's next step: O turns
++   you at it and says how far and how far up or down, whatever the
++   walking way - from the bottom of the pit beneath X-Labs' west rooms the
++   walking way led into a corner under the breath. A step in the air
++   above the water is aimed at just under the surface below it. */
++static qboolean ETA_SwimStraightAtPlan(void)
++{
++	const playerState_t *ps = &cg.predictedPlayerState;
++	vec3_t              at, now, flat;
++	const char          *text;
++	etaAimTarget_t      way;
++	int                 meters, depth, detour;
++	float               by;
++
++	if (!ETA_SwimPlanPoint(now, at, &text, &detour, &by))
++	{
++		return qfalse;
++	}
++	memset(&way, 0, sizeof(way));
++	way.entityNum = -1;
++	VectorCopy(now, way.point);
++	ETA_AimStartSnap(&way, NULL);
++	ETA_HudNarrator_HoldPassive(cg.time);
++	if (detour >= 0)
++	{
++		static const char *const hows[] = { "straight up", "straight down", "to the left", "to the right", "back along the way", "along at this depth, to under it", "along the way through the water" };
++
+ 		meters = (int)(fabsf(by) * ETA_QU_TO_METERS + 0.5f);
+-		how    = i < n ? ( by > 0 ? "straight up" : "straight down" ) : ( by > 0 ? "to the left" : "to the right" );
+-		memset(&way, 0, sizeof(way));
+-		way.entityNum = -1;
+-		VectorCopy(first, way.point);
+-		ETA_AimStartSnap(&way, NULL);
+-		ETA_HudNarrator_HoldPassive(cg.time);
+-		ETA_Speech_Say(va("%s: in the water. First %s, %d %s: %s; then O again", text, how,
+-		                  meters < 1 ? 1 : meters, meters == 1 ? "meter" : "meters",
+-		                  i >= n ? "round what is in the way" : by > 0 ? "swimming up: hold jump" : "diving under: hold crouch"));
++		if (eta_swimGuide.integer)
++		{
++			ETA_Speech_Say(va("%s: in the water. First %s, %d %s, round what is in the way: hold W, and O steers you",
++			                  text, hows[detour], meters < 1 ? 1 : meters, meters == 1 ? "meter" : "meters"));
++		}
++		else
++		{
++			ETA_Speech_Say(va("%s: in the water. First %s, %d %s: %s; then O again", text, hows[detour],
++			                  meters < 1 ? 1 : meters, meters == 1 ? "meter" : "meters",
++			                  detour >= 4 ? "swim straight at it" : detour >= 2 ? "round what is in the way" : detour == 0 ? "swimming up: hold jump" : "diving under: hold crouch"));
++		}
+ 		return qtrue;
+ 	}
+ 	VectorSubtract(at, ps->origin, flat);
+ 	depth   = (int)(fabsf(flat[2]) * ETA_QU_TO_METERS + 0.5f);
+ 	flat[2] = 0.0f;
+ 	meters  = (int)(VectorLength(flat) * ETA_QU_TO_METERS + 0.5f);
+-	memset(&way, 0, sizeof(way));
+-	way.entityNum = -1;
+-	VectorCopy(at, way.point);
+-	ETA_AimStartSnap(&way, NULL);
+-	ETA_HudNarrator_HoldPassive(cg.time);
+ 	if (depth < 1)
+ 	{
+-		ETA_Speech_Say(va("%s: in the water, %d %s, %s: swim straight at it", text, meters < 1 ? 1 : meters,
++		ETA_Speech_Say(va("%s: in the water, %d %s, %s: %s", text, meters < 1 ? 1 : meters,
+ 		                  meters == 1 ? "meter" : "meters",
+-		                  ETA_HudNarrator_RelativeDirection(CG_AccessibilityLeftOfView(at))));
++		                  ETA_HudNarrator_RelativeDirection(CG_AccessibilityLeftOfView(at)),
++		                  eta_swimGuide.integer ? "hold W, and O steers you there" : "swim straight at it"));
+ 	}
+ 	else
+ 	{
+-		ETA_Speech_Say(va("%s: in the water, %d %s, %s, %d %s %s you: swim straight at it, %s", text, meters < 1 ? 1 : meters,
++		ETA_Speech_Say(va("%s: in the water, %d %s, %s, %d %s %s you: %s", text, meters < 1 ? 1 : meters,
+ 		                  meters == 1 ? "meter" : "meters",
+ 		                  ETA_HudNarrator_RelativeDirection(CG_AccessibilityLeftOfView(at)), depth,
+ 		                  depth == 1 ? "meter" : "meters", at[2] < ps->origin[2] ? "below" : "above",
+-		                  at[2] < ps->origin[2] ? "diving under: hold crouch" : "swimming up: hold jump"));
++		                  eta_swimGuide.integer ? ETA_SwimHow(at[2] < ps->origin[2])
++		                  : va("swim straight at it, %s", ETA_SwimHow(at[2] < ps->origin[2]))));
++	}
++	return qtrue;
++}
++
++/**
++ * @brief The swim steered (0471): W alone, up and down too.
++ *
++ * Under water the game swims where the view points, up and down as well
++ * as round; a sighted swimmer looks at the way and holds forward. The
++ * mode turned the player once, at O, and said "hold crouch" to dive or
++ * "hold jump" to rise - the tester, swimming level, did not see why to
++ * crouch, drifted off the line as they swam, and drowned. So, swimming
++ * with W held, the view is kept on the way - the level's next step, or
++ * the way past what is in front of it, or O's marker where the level has
++ * no plan - round and up and down, a frame at a time, as the walking
++ * guide keeps it along a corridor. Held still all the same, it tries
++ * over, then under, then round either side. Turning by hand, or letting
++ * go of W, gives the view back. eta_swimGuide 0 turns it off.
++ */
++static void ETA_SwimGuideRelease(void)
++{
++	if (eta_swim.active)
++	{
++		ETA_AimKeys(0, 0);
++		ETA_TurnBoost(qfalse);
++		eta_swim.active = qfalse;
++	}
++	eta_swim.checkAt  = 0;
++	eta_swim.tryUntil = 0;
++}
++
++/* Swimming: the eyes under water, or off the bottom in water deep enough
++   to swim. */
++static qboolean ETA_Swimming(const playerState_t *ps)
++{
++	vec3_t eye;
++
++	VectorCopy(ps->origin, eye);
++	eye[2] += ps->viewheight;
++	if (CG_PointContents(eye, -1) & CONTENTS_WATER)
++	{
++		return qtrue;
++	}
++	return (qboolean)( ps->groundEntityNum == ENTITYNUM_NONE && ( CG_PointContents(ps->origin, -1) & CONTENTS_WATER ) );
++}
++
++static qboolean ETA_SwimGuideFrame(void)
++{
++	const playerState_t *ps = &cg.predictedPlayerState;
++	usercmd_t           cmd;
++	vec3_t              now, at, eye, delta, wanted;
++	const char          *text;
++	int                 detour;
++	float               by;
++
++	if (!ETA_Swimming(ps))
++	{
++		eta_swim.said   = qfalse;
++		eta_swim.tries  = 0;
++		eta_swim.breath = qfalse;
++	}
++	if (!eta_swimGuide.integer || cg.cameraMode || !cg.snap || ps->pm_type != PM_NORMAL
++	    || eta_turn.step || eta_turn.held
++	    || (cg.time < eta_aim.manualUntil && eta_aim.manualUntil - cg.time <= ETA_AIM_MANUAL_MS)
++	    || !ETA_Swimming(ps)
++	    || !trap_GetUserCmd(trap_GetCurrentCmdNumber(), &cmd) || cmd.forwardmove <= 0)
++	{
++		ETA_SwimGuideRelease();
++		return qfalse;
++	}
++	VectorCopy(ps->origin, eye);
++	eye[2] += ps->viewheight;
++	if (ETA_SwimPlanPoint(now, at, &text, &detour, &by))
++	{
++		vec3_t above;
++
++		/* A breath on the way: the step is the air over the water. The
++		   step counts as reached a little short of it, under the
++		   surface, and the swim went on under water with no breath
++		   taken; so it is swum on up until the eyes are out (0471). */
++		VectorCopy(at, above);
++		above[2] += 24.0f;
++		if (!( CG_PointContents(above, -1) & CONTENTS_WATER ))
++		{
++			eta_swim.breath     = qtrue;
++			eta_swim.breathLeft = 0;
++			VectorCopy(at, eta_swim.breathAt);
++		}
++		else if (eta_swim.breath && !eta_swim.breathLeft)
++		{
++			eta_swim.breathLeft = cg.time;
++		}
++	}
++	else if (!CG_AccessibilityMarkerSteerPoint(now))
++	{
++		ETA_SwimGuideRelease();
++		return qfalse;
++	}
++	if (eta_swim.breath)
++	{
++		if (!( CG_PointContents(eye, -1) & CONTENTS_WATER ))
++		{
++			eta_swim.breath = qfalse;     /* breathed */
++		}
++		else if (eta_swim.breathLeft && ( cg.time - eta_swim.breathLeft > 6000 || cg.time < eta_swim.breathLeft
++		                                  || Distance(ps->origin, eta_swim.breathAt) > 192.0f ))
++		{
++			eta_swim.breath = qfalse;     /* swum on: no air there after all */
++		}
++		else if (eta_swim.breathLeft)
++		{
++			VectorCopy(eta_swim.breathAt, now);
++			now[2] += 32.0f;
++		}
++	}
++
++	/* A door in the water the way goes through: opened as it is
++	   reached, as the walking guide opens one - "Door, F opens it" was
++	   said, and the swimmer stayed at it. */
++	if (CG_AccessibilityDoorAhead() && ( cg.time - eta_swim.doorAt > ETA_GUIDE_DOOR_MS || cg.time < eta_swim.doorAt ))
++	{
++		eta_swim.doorAt = cg.time;
++		ETA_UseKey(qtrue);
++		if (!eta_use.held)
++		{
++			eta_use.releaseAt = cg.time + 150;
++		}
++	}
++	VectorSubtract(now, eye, delta);
++	if (VectorLength(delta) < 8.0f)
++	{
++		ETA_AimKeys(0, 0);
++		ETA_TurnBoost(qfalse);
++		eta_swim.active = qtrue;
++		return qtrue;
++	}
++	vectoangles(delta, wanted);
++	wanted[ROLL]  = 0.0f;
++	wanted[PITCH] = AngleNormalize180(wanted[PITCH]);   /* down is + */
++
++	/* Held still: over it, then under it, then round it either side,
++	   each for a moment, and back on the way. */
++	if (!eta_swim.checkAt || cg.time < eta_swim.checkAt)
++	{
++		eta_swim.checkAt = cg.time;
++		VectorCopy(ps->origin, eta_swim.checkFrom);
++	}
++	else if (cg.time - eta_swim.checkAt >= ETA_SWIM_STUCK_MS)
++	{
++		if (Distance(ps->origin, eta_swim.checkFrom) < ETA_SWIM_STUCK_MOVE && cg.time >= eta_swim.tryUntil)
++		{
++			eta_swim.tryUntil = cg.time + ETA_SWIM_TRY_MS;
++			eta_swim.tries++;
++		}
++		eta_swim.checkAt = cg.time;
++		VectorCopy(ps->origin, eta_swim.checkFrom);
++	}
++	if (cg.time < eta_swim.tryUntil)
++	{
++		switch (eta_swim.tries % 4)
++		{
++		case 1: wanted[PITCH] = -60.0f; break;          /* over */
++		case 2: wanted[PITCH] = 60.0f; break;           /* under */
++		case 3: wanted[YAW] += 60.0f; wanted[PITCH] = 0.0f; break;
++		default: wanted[YAW] -= 60.0f; wanted[PITCH] = 0.0f; break;
++		}
++	}
++	if (wanted[PITCH] > 80.0f)
++	{
++		wanted[PITCH] = 80.0f;
++	}
++	else if (wanted[PITCH] < -80.0f)
++	{
++		wanted[PITCH] = -80.0f;
++	}
++	ETA_AimSteerAngles(wanted, 3.0f);
++	eta_swim.active = qtrue;
++
++	if (!eta_swim.said)
++	{
++		eta_swim.said = qtrue;
++		ETA_HudNarrator_HoldPassive(cg.time);
++		ETA_Speech_Say("Swimming: O steers you, up and down too. Keep holding W");
+ 	}
+ 	return qtrue;
+ }
+@@ -10987,7 +11545,7 @@ static void ETA_FaceTheWayUnreachable(void)
+ 				                  ETA_HudNarrator_RelativeDirection(CG_AccessibilityLeftOfView(swimTo)),
+ 				                  depth, depth == 1 ? "meter" : "meters",
+ 				                  swimTo[2] < ps->origin[2] ? "below" : "above",
+-				                  swimTo[2] < ps->origin[2] ? "diving under: hold crouch" : "swimming up: hold jump"));
++				                  ETA_SwimHow(swimTo[2] < ps->origin[2])));
+ 			}
+ 			return;
+ 		}
+@@ -12347,6 +12905,15 @@ void CG_AccessibilityAimFrame(void)
+ 		}
+ 		if (eta_aim.mode == ETA_AIM_NONE)
+ 		{
++			/* Swimming with W: the swim steered, in place of the walking
++			   guide, whose ways are for walking (0471). */
++			if (ETA_SwimGuideFrame())
++			{
++				ETA_GuideRelease();
++				eta_stairKeep.active  = qfalse;
++				eta_stairKeep.turning = qfalse;
++				return;
++			}
+ 			ETA_GuideFrame();
+ 			if (!eta_guide.active)
+ 			{
+@@ -12364,6 +12931,7 @@ void CG_AccessibilityAimFrame(void)
+ 	}
+ 
+ 	/* Something else has the turn keys now. */
++	eta_swim.active       = qfalse;
+ 	eta_guide.active      = qfalse;
+ 	eta_guide.checkAt     = 0;
+ 	eta_stairKeep.active  = qfalse;
+diff --git a/SP/code/cgame/cg_accessibility_plan.c b/SP/code/cgame/cg_accessibility_plan.c
+index 7ca0e73a..4a69cc89 100644
+--- a/SP/code/cgame/cg_accessibility_plan.c
++++ b/SP/code/cgame/cg_accessibility_plan.c
+@@ -786,6 +786,19 @@ qboolean CG_AccessibilityPlanNext(vec3_t at, const char **kind, const char **tex
+ 	return qtrue;
+ }
+ 
++/* The plan's step last done, if any: where it was (0471, the swim kept
++   on the plan's line). */
++qboolean CG_AccessibilityPlanPrev(vec3_t at)
++{
++	ETA_PlanRead();
++	if (eta_plan.done <= 0 || eta_plan.done > eta_plan.count)
++	{
++		return qfalse;
++	}
++	VectorCopy(eta_plan.steps[eta_plan.done - 1].at, at);
++	return qtrue;
++}
++
+ /* The plan's next step a fight, its enemy alive: where, and what. */
+ qboolean CG_AccessibilityPlanFoe(vec3_t at, int *aichar)
+ {
+diff --git a/SP/code/cgame/cg_accessibility_settings.h b/SP/code/cgame/cg_accessibility_settings.h
+index 6dc57ed9..39fadc9b 100644
+--- a/SP/code/cgame/cg_accessibility_settings.h
++++ b/SP/code/cgame/cg_accessibility_settings.h
+@@ -41,3 +41,5 @@ ETA_SETTING( eta_alarmVolume,         "50" )
+ /* Seconds of air under water before drowning: the game gives 12, too
+    few to find the surface by ear (qagame reads it too, g_active.c). */
+ ETA_SETTING( eta_air,                 "30" )
++/* Swimming with W, the view kept on the way, up and down too (0471). */
++ETA_SETTING( eta_swimGuide,           "1" )
+diff --git a/SP/code/cgame/cg_local.h b/SP/code/cgame/cg_local.h
+index e6d27b2f..df81c146 100644
+--- a/SP/code/cgame/cg_local.h
++++ b/SP/code/cgame/cg_local.h
+@@ -2255,6 +2255,7 @@ qboolean CG_AccessibilityMarkerJumpSmall( void );
+ qboolean CG_AccessibilityOnSmallFooting( void );
+ void CG_AccessibilityPlanFrame( void );
+ qboolean CG_AccessibilityPlanNext( vec3_t at, const char **kind, const char **text );
++qboolean CG_AccessibilityPlanPrev( vec3_t at );
+ void CG_AccessibilityPlanAir( float *ahead, float *back );
+ float CG_AccessibilityPlanAirAfter( int i );
+ float CG_AccessibilityPlanSwimNext( void );
+@@ -2653,6 +2654,7 @@ extern vmCvar_t eta_stairKeeper;
+ extern vmCvar_t eta_edgeGuard;
+ extern vmCvar_t eta_alarmVolume;
+ extern vmCvar_t eta_air;
++extern vmCvar_t eta_swimGuide;
+ int CG_AccessibilitySpeakerVolume( int loopSound );
+ qboolean CG_AccessibilityAlarmLoud( int sound );
+ extern vmCvar_t eta_waysCallouts;

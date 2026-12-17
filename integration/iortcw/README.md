@@ -8105,3 +8105,42 @@ air ran out.
 Checked at X-Labs, from the bottom under the shaft, O pressed and W held
 with the guide on: the way to the shaft's air led, and no water level
 said over and over (73 times before).
+
+## 0471 - the-swim-steered
+
+The tester: the air was not the trouble, the way O led through the
+water was; and why crouch, swimming level? Under water the game swims
+where the view points, up and down too. The mode turned the player once,
+at O, then said "hold crouch" to dive or "hold jump" to rise; swimming
+on, the line drifted, the walking ways O fell back on run along the
+floor, and the swim ended against a wall.
+
+- **The swim steered.** Swimming with W held, the view is kept on the
+  way, round and up and down, a frame at a time: W alone swims it. No
+  crouch, no jump. "Swimming: O steers you, up and down too. Keep
+  holding W" is said once as the swim begins. Turning by hand, or
+  letting go of W, gives the view back. Accessibility, Moving and
+  aiming: "Steered while swimming: hold W" (eta_swimGuide) turns it off.
+- **Where it steers.** The level's next step, straight, when the water
+  is clear to it; else along at this depth to under it, or up or down
+  to it first; else back to the step last done; else up, down or round
+  what is in the way; and failing all of those, a swim searched for
+  through the water on a 16-unit grid, best first, its corners swum at
+  one after another. Where the level has no plan, O's marker.
+- **The breath taken.** A step in the air over the water counts as
+  reached a little under it; the swim now goes on up until the eyes are
+  out before it dives again.
+- **Doors opened.** An underwater door met on the way is opened as the
+  walking guide opens one; "Door, F opens it" was said and the swimmer
+  stayed at it.
+- **What O says.** In the water O says "hold W, and O steers you there,
+  up and down too" in place of crouch or jump.
+
+Checked at X-Labs with W held and nothing else pressed: from the breath
+at the pools down through the first underwater doors, up for air in the
+shaft, on through the second doors, west along the low passage and up
+for air in the pit beneath the central hall (an enemy soldier there took
+the aim, as it should); and from that pit, past its column, dive,
+through the west doors, up for air beneath the west rooms, along the
+channel, up the shaft's ladder: "You found a secret area". No drowning
+on the way.

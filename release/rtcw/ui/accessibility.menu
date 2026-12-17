@@ -295,7 +295,8 @@ menuDef {
 		forecolor 1 1 1 1
 		visible 1
 	}
-	ETA_BUTTON(186, "BACK", close eta_acc_moving ; open eta_accessibility)
+	ETA_YESNO(176, "Steered while swimming: hold W", "eta_swimGuide")
+	ETA_BUTTON(204, "BACK", close eta_acc_moving ; open eta_accessibility)
 }
 
 // The mode's keys, all on one page, as Enemy Territory's mode has them
