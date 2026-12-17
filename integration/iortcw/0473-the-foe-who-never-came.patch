@@ -1,0 +1,68 @@
+diff --git a/SP/code/cgame/cg_accessibility_plan.c b/SP/code/cgame/cg_accessibility_plan.c
+index 4a69cc89..863dff00 100644
+--- a/SP/code/cgame/cg_accessibility_plan.c
++++ b/SP/code/cgame/cg_accessibility_plan.c
+@@ -41,6 +41,7 @@ typedef struct
+ 	vec3_t aim;       /* break: what to shoot, after the text */
+ 	char   foe[32];   /* fight: the enemy's name in the level's script, after the text */
+ 	qboolean foeSeen; /* fight: seen alive, so gone is dead */
++	int      wokenAt; /* fight: when its enemy, not come, was woken */
+ } etaPlanStep_t;
+ 
+ static struct
+@@ -254,6 +255,23 @@ static qboolean ETA_PlanFightOpen(int i)
+ 		s->foeSeen = qtrue;
+ 		return qtrue;
+ 	}
++	/* At the fight's place and its enemy not come: woken, as the level's
++	   script would have - from a save made after the moment that brings
++	   him had passed, X-Labs' proto soldier of the secret room never
++	   came, and the doors he blasts stayed locked. The step held a few
++	   seconds for him to appear. Woken only if he has not been yet. */
++	if (!s->foeSeen && s->foe[0] && ETA_PlanAt(s))
++	{
++		if (!s->wokenAt)
++		{
++			s->wokenAt = cg.time;
++			trap_SendClientCommand(va("eta_wake %s", s->foe));
++		}
++		if (cg.time - s->wokenAt >= 0 && cg.time - s->wokenAt < 6000)
++		{
++			return qtrue;
++		}
++	}
+ 	return (qboolean)( !s->foeSeen && !ETA_PlanAt(s) );
+ }
+ 
+diff --git a/SP/code/game/g_cmds.c b/SP/code/game/g_cmds.c
+index 81fcc8f5..2b7bf8fd 100644
+--- a/SP/code/game/g_cmds.c
++++ b/SP/code/game/g_cmds.c
+@@ -2178,6 +2178,27 @@ void ClientCommand( int clientNum ) {
+ 	   stand-in player walks by the guidance and cannot aim; a Loper that
+ 	   reached it held it in one place for the rest of the run, and soldiers
+ 	   it could not beat kept a barrier on. */
++	/* "eta_wake NAME": an enemy of the level's plan, waiting to appear,
++	   woken as the level's own script would wake him. A fight the plan
++	   leads to whose enemy never came: X-Labs' secret room, from a save
++	   made after the moment that brings the proto soldier had passed -
++	   the tester stood at the locked doors and nothing came. Only one not
++	   yet woken: never one already up, or dead. */
++	if ( Q_stricmp( cmd, "eta_wake" ) == 0 ) {
++		char      name[MAX_QPATH];
++		gentity_t *e;
++
++		trap_Argv( 1, name, sizeof( name ) );
++		e = name[0] ? G_Find( NULL, FOFS( aiName ), name ) : NULL;
++		if ( !e || !e->client || !( e->r.svFlags & SVF_CASTAI ) || !e->aiInactive || e->health <= 0
++			 || !e->AIScript_AlertEntity || e->r.linked ) {
++			G_Printf( "eta_wake: %s is not waiting to appear\n", name );
++			return;
++		}
++		G_Printf( "eta_wake: %s woken\n", name );
++		e->AIScript_AlertEntity( e );
++		return;
++	}
+ 	if ( Q_stricmp( cmd, "eta_killnear" ) == 0 ) {
+ 		int i;
+ 

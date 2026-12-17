@@ -8173,3 +8173,25 @@ Checked at X-Labs, the player left standing at the top of the secret
 area's ladder, off the spot: the scientist killed, the spot fired by
 the mode, the proto soldier came, shot the creature, fired at the doors
 and blew them open (p2_boom), then came for the player.
+
+## 0473 - the-foe-who-never-came
+
+The tester's save was made after X-Labs' secret room scene had passed:
+the scientist dead, the creature gone, the spot that brings the proto
+soldier shut. From it, standing at the locked doors, nothing came, and
+0472 could not help - the moment it catches was already over.
+
+- **A fight's enemy who never came, woken.** At a fight step's place,
+  its enemy not yet seen, the mode asks the game to wake him
+  ("eta_wake NAME"), as the level's own script would have; the step
+  holds six seconds for him to appear. The game wakes only one waiting
+  to appear: never one already up, or dead.
+- **X-Labs' plan.** The fight with the secret room's proto soldier is
+  held at the spot by the south wall, where O leads; there, from such a
+  save, he is woken and comes as the script brings him: he fires at the
+  creature's body, blasts the doors, and comes in.
+
+Checked at X-Labs: up into the secret room, then away into the water
+while the scene played and its spot shut; back at the spot thirty-five
+seconds on, the proto soldier was woken, blew the doors open (p2_boom)
+and came in for the player.

@@ -136,7 +136,9 @@ goto   -640  240   16 48   0 "the ladder out of the water, on the west side of t
 // tester waited for the proto soldier who never came. Shooting the
 // creature first stops it all: the proto soldier is woken by it.
 goto   -440   68   16 40  33 "south-east across the secret room, to its south wall: wait there, and hold your fire. Beyond the locked doors a creature hunts down a scientist; then a proto soldier comes, kills the creature, and blasts the doors open"
-fight  -454 -126   24 96   0 "the proto soldier with a rocket launcher, who blasted the doors open: keep away from walls by you, and take him down" proto2
+// The fight held at the same spot: from a save made after the scene's
+// moment had passed, he is woken there (eta_wake), and comes the same way.
+fight  -440   68   16 96   0 "the proto soldier with a rocket launcher, coming to blast the locked doors open: keep away from walls by you, and take him down" proto2
 // No step back at the shaft's top: there, just surfacing reached it, and
 // with it the ladder's step before it - the secret area skipped. From the
 // secret area O leads back to the shaft and the swim takes it on.
