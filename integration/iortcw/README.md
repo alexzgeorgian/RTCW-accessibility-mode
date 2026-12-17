@@ -8195,3 +8195,23 @@ Checked at X-Labs: up into the secret room, then away into the water
 while the scene played and its spot shut; back at the spot thirty-five
 seconds on, the proto soldier was woken, blew the doors open (p2_boom)
 and came in for the player.
+
+## 0474 - fights-won-together
+
+Walking X-Labs on from the secret room to the end of the level, the plan
+stuck at the first great door: its two proto soldiers come through it
+together, and fall together, while the plan is still on the first one's
+fight. The second's fight had never looked at him while he was up, so
+once he was down it took him for one not yet come, and led to his place
+to wait for him - for good, once the player moved on.
+
+- **Every fight ahead watched.** Each frame, every fight step still to
+  come whose enemy is up now is marked as seen; once that enemy is down,
+  its fight is won, whichever fight the plan was on when he fell.
+
+Checked at X-Labs, walked by the plan with F pressed for real: from the
+secret area ladder on - the proto soldier of the secret room woken and
+fought, the swim back, the pools ladder, the Venom proto soldier, the
+lever, the two proto soldiers through the first great door, the second
+door's lever - to the entrance of the gestation area, the level's end.
+Before, the plan held at the second proto soldier's fight to the end.

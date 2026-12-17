@@ -1,0 +1,25 @@
+diff --git a/SP/code/cgame/cg_accessibility_plan.c b/SP/code/cgame/cg_accessibility_plan.c
+index 863dff00..b52df3d5 100644
+--- a/SP/code/cgame/cg_accessibility_plan.c
++++ b/SP/code/cgame/cg_accessibility_plan.c
+@@ -538,6 +538,20 @@ void CG_AccessibilityPlanFrame(void)
+ 	}
+ 	ETA_PlanRead();
+ 	done = eta_plan.done;
++	/* Every fight ahead whose enemy is up now: seen, so that once he is
++	   down his fight is won - wherever, and whichever fight the plan is
++	   on. X-Labs' two proto soldiers through the first great door come
++	   together and fall together, and the second's fight, never looked
++	   at while he was up, waited for him at his place for good. */
++	for (i = done; i < eta_plan.count; i++)
++	{
++		etaPlanStep_t *f = &eta_plan.steps[i];
++
++		if (!f->foeSeen && f->foe[0] && !Q_stricmp(f->kind, "fight") && ETA_PlanFoeAlive(f->foe, NULL, NULL))
++		{
++			f->foeSeen = qtrue;
++		}
++	}
+ 	/* The level's own triggers the game has used up, whatever save was
+ 	   loaded: a place whose trigger is gone, and every step before it,
+ 	   are done. From a save on the Secret Weapons Facility's crates, on a
