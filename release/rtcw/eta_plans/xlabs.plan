@@ -142,6 +142,12 @@ fight  -440   68   16 96   0 "the proto soldier with a rocket launcher, coming t
 // No step back at the shaft's top: there, just surfacing reached it, and
 // with it the ladder's step before it - the secret area skipped. From the
 // secret area O leads back to the shaft and the swim takes it on.
+// Back out of the secret room by the ladder it was come up: from the
+// proto soldier's spot the next step was under the water, straight down
+// through the floor, and the tester, holding forward, walked into the
+// wall and drowned trying the swim back.
+goto   -640  240   16 48   0 "back north-west across the secret room, to the ladder you came up, on its west side: F climbs down it, into the shaft"
+goto   -510  240  -20 64   0 "down the ladder, into the shaft: air above. Breathe"
 goto   -530  206 -280 64   0 "take a breath, dive, and south along the channel"
 goto   -530  -30 -262 64   0 "on south, holding jump: the way out of the channel is near the top of the water"
 goto   -500 -128  -60 96   0 "straight up: air above. Breathe"
