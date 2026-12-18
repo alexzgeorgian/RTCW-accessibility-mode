@@ -8215,3 +8215,12 @@ fought, the swim back, the pools ladder, the Venom proto soldier, the
 lever, the two proto soldiers through the first great door, the second
 door's lever - to the entrance of the gestation area, the level's end.
 Before, the plan held at the second proto soldier's fight to the end.
+
+## 0475 - a-minute-of-air
+
+On X-Labs' long swim back from the secret area to the pools, the tester
+got stuck under the water and drowned with 30 seconds of air.
+
+- **60 seconds of air** under water (eta_air), counted the same by the
+  game and by the mode's warnings. The old default, 30, kept in a
+  player's config, counts as the new one.

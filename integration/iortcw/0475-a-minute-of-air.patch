@@ -1,0 +1,45 @@
+diff --git a/SP/code/cgame/cg_accessibility.c b/SP/code/cgame/cg_accessibility.c
+index 240f787a..28ad8ae4 100644
+--- a/SP/code/cgame/cg_accessibility.c
++++ b/SP/code/cgame/cg_accessibility.c
+@@ -1405,8 +1405,10 @@ static void CG_AccessibilityCameraShots( void ) {
+ static int CG_AccessibilityAirSeconds( void ) {
+ 	int seconds = eta_air.integer;
+ 
+-	if ( seconds <= 0 ) {
+-		seconds = 30;
++	/* 60 now: on X-Labs' long swim back to the pools the tester drowned
++	   with 30. The old default kept in a config counts as the new one. */
++	if ( seconds <= 0 || seconds == 30 ) {
++		seconds = 60;
+ 	}
+ 	return seconds < 12 ? 12 : seconds > 120 ? 120 : seconds;
+ }
+diff --git a/SP/code/cgame/cg_accessibility_settings.h b/SP/code/cgame/cg_accessibility_settings.h
+index 39fadc9b..b04d8834 100644
+--- a/SP/code/cgame/cg_accessibility_settings.h
++++ b/SP/code/cgame/cg_accessibility_settings.h
+@@ -40,6 +40,6 @@ ETA_SETTING( eta_markerVolume,        "100" )
+ ETA_SETTING( eta_alarmVolume,         "50" )
+ /* Seconds of air under water before drowning: the game gives 12, too
+    few to find the surface by ear (qagame reads it too, g_active.c). */
+-ETA_SETTING( eta_air,                 "30" )
++ETA_SETTING( eta_air,                 "60" )
+ /* Swimming with W, the view kept on the way, up and down too (0471). */
+ ETA_SETTING( eta_swimGuide,           "1" )
+diff --git a/SP/code/game/g_active.c b/SP/code/game/g_active.c
+index 1f284311..456b0311 100644
+--- a/SP/code/game/g_active.c
++++ b/SP/code/game/g_active.c
+@@ -114,8 +114,9 @@ static int G_AccessibilityAirMs( gentity_t *ent ) {
+ 		return 12000;
+ 	}
+ 	seconds = trap_Cvar_VariableIntegerValue( "eta_air" );
+-	if ( seconds <= 0 ) {
+-		seconds = 30;
++	/* 60 (0475): the old default 30, kept in a config, counts as 60. */
++	if ( seconds <= 0 || seconds == 30 ) {
++		seconds = 60;
+ 	}
+ 	return ( seconds < 12 ? 12 : seconds > 120 ? 120 : seconds ) * 1000;
+ }
