@@ -1,0 +1,38 @@
+// Paderborn village, after the Dam: seven objectives - five officers, the
+// alarm never sounded, the way to the chateau. Worked out from the level's
+// script and walked in the game. Every way the alarm is raised ends with
+// one soldier: whoever hears shots or finds a body runs for help, the
+// call is passed on, and the last of the chain, a guard by the square
+// north of the underground's way out, runs to the alarm box on the wall
+// there and sets it off; the mission fails. He comes when you climb out
+// of the underground. Shot then, the box is dead, and he never rings it:
+// after that, the fights cannot fail the mission. So O leads first to the
+// underground and that box, and the officers after it. A second box, by
+// the road to the chateau, is shot the same way: its guard comes, with
+// two more, when you pass the lane west of the square on the way to the
+// first box, and only then can his box be made safe. One step a line:
+//   kind x y z radius ref "what O says"
+// break: the place to shoot from, done once the box (ref, its brush
+// model) is gone; what to shoot after the text. fight: done once the
+// enemy named last is dead.
+goto   1728  -208 -296  96   0 "the underground: down from the street, past the wine cellar's corner. Keep out of sight and leave the officers for now: anyone who sees you, hears shots or finds a body runs for the alarm"
+goto   1568  -304 -296  40   0 "south-west, into the underground's long passage west"
+goto    992  -304 -296  40   0 "west along the passage, to its end"
+goto    976   -64 -296  24   0 "north, up a side passage"
+press   960   -28 -296  16 142 "a small button low on the north wall of the passage, by your feet: face north and F. It slides open a hidden wall in the wine cellar ahead, the only way on to the ladder out" 960 21 -298
+goto    896    24 -296  24   0 "on west, into the wine cellar, by its east passage"
+goto    896    96 -296  20   0 "north along the east passage, between the racks, to a cross passage"
+goto    768    96 -296  20   0 "west along the cross passage, between the racks"
+goto    768   200 -296  24   0 "north along the west passage, out to the open end of the cellar"
+goto    808   320 -296  24   0 "on north, to the cellar's far end: a ladder up the east wall"
+goto    800   332   24  48   0 "up the ladder, facing east: F climbs. Step off west at the top"
+goto    768   172   24  48   0 "south, out of the house at the underground's end"
+break   660   560   26  72 139 "the alarm box on the house at the north side of the square, at head height: shoot it now, before its guard gets to it. Once it is dead, no alarm can ring" 772 576 58
+fight   888  1824   72  96   0 "Major Hochstedder, by the inn at the north of the village" officer1
+fight  2920   -96  -24  96   0 "General von Stauff, in the house by the river" officer2
+fight  1912 -1072  -24  96   0 "Colonel Strache, at the south-east corner" officer3
+fight  1304  -336   64  96   0 "Burkhalter's orderly, in the house with the library, first: shot after his general, he runs for help" 04_help1
+fight  1448  -248   64  96   0 "General Burkhalter, in the library" officer4
+fight  -224   160   48  96   0 "General Haupman, in the west of the village" officer5
+break -1100  1044  -38  40 148 "the second alarm box, on the wall to the east, by the road to the chateau: shoot it from here before the last guard reaches it" -988 1044 2
+goto  -1776  2040 -168  64   0 "north-west along the road, to the chateau"
