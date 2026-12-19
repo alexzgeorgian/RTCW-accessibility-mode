@@ -8269,3 +8269,34 @@ lead there. The screen reader also talked without stop.
   again within 15 seconds unless the player has moved more than about
   two metres; the bump sound still plays. In a test run of the first
   room it was said 5 times.
+
+## 0478 - dam-plan-and-skip-ahead
+
+The Bramburg Dam had no plan, and O's way-finding found no way from the
+start to the first objective: the gorge north of the start is crossed by
+no path a player can walk.
+
+- **The Dam has a plan** (`release/rtcw/eta_plans/dam.plan`): along the
+  cliff-top path, the low wall on the gorge side kept on the right; down
+  the ladder in a gap of the wall to a wooden walkway; along the walkway
+  and west over the plank, keeping to its middle; down the ladder in the
+  small room to the gorge floor; through the tunnel; the fuel tank by the
+  wall shot from behind, so it flies at the locked door to the lift and
+  blows it open; onto the lift, the button pressed from on it, and up to
+  the top of the dam. After that O goes by the level's objectives.
+- **The plan only skips ahead to a step O has a way to.** When the next
+  step is far, the plan jumps to a later one close by and in sight. At
+  the Dam the cliff-top path is seen over its low wall from the rocks
+  beside it; the plan jumped to it, O led north on the wrong side of the
+  wall, and the test player slid off the rocks into the gorge. A later
+  step now counts only when O has a way to it.
+- **Aimed at once at a place to shoot from.** Reaching the place the
+  plan shoots from, O said "Marker reached, the way on" and the test
+  player walked on past it before the next O. Now the player is turned
+  to what to shoot there and hears "Stand still: aimed at it. Shoot it
+  now".
+- **Found in test runs, kept in mind:** the drops beside the gorge
+  walkway fall into a pit that kills even in god mode; the plan keeps to
+  the walkway's middle and the edge guard stops the player at its
+  edges. Once the alarm sounds the door to the lift locks; the fuel tank
+  opens it either way.

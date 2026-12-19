@@ -1,0 +1,35 @@
+// The Bramburg Dam, from where the level begins to the lift up to the top
+// of the dam. Worked out from the level's map and script, and walked in
+// the game: the gorge north of the start is crossed by no path, so O's
+// way-finding found no way to the first objective. The way is a ladder
+// down the gorge's side, at the north end of the cliff-top path, to a
+// wooden walkway; west across a plank to a small room with a ladder down
+// to the floor of the gorge; on through the tunnel, where the fuel tank by
+// the wall, shot, flies at the door to the lift and blows it open (the
+// door locks once the alarm sounds); onto the lift, whose button, pressed
+// from on it, sends it up the slope to the top of the dam. After it, O
+// goes on by the level's objectives. One step a line:
+//   kind x y z radius ref "what O says"
+// press: a switch, F at it, done once the lift (ref, its brush model) has
+// moved. break: the place to shoot from, done once the tank (ref) is gone;
+// what to shoot after the text.
+goto   -560 -5408 2328  96   0 "west from where you landed, down off the rocks, to the path along the cliff top"
+goto   -688 -4600 2328  64   0 "north along the cliff top"
+goto   -688 -4464 2336  48   0 "on north, to where the path turns east"
+goto   -416 -4440 2336  40   0 "east along the path, to a low wall at the gorge's edge. Keep this side of it: the rocks beyond slide down into the gorge"
+goto   -400 -3900 2336  40   0 "north along the path, the low wall on your right"
+goto   -350 -3812 2336  32   0 "to a gap in the wall on your right: the top of a ladder down the gorge's side"
+goto   -296 -3860 1728  64   0 "down the ladder: F climbs. A wooden walkway at its foot, across the gorge"
+goto   -296 -3760 1728  32   0 "north along the walkway, nearly to its end"
+goto   -300 -3676 1728  24   0 "to the walkway's north end: the plank goes off it to the west. Its edges drop far into the gorge: keep to its middle"
+goto   -460 -3676 1712  32   0 "west along the plank, keeping to its middle"
+goto   -680 -3670 1736  48   0 "on west, off the plank into a small room with a ladder down"
+goto   -650 -3678 1060  80   0 "down the ladder: F climbs, to the floor of the gorge"
+goto   -896 -3456 1064  96   0 "west along the gorge floor"
+goto  -1264 -3344 1080  96   0 "on west, through the tunnel"
+goto  -1664 -2784 1080  96   0 "north through the tunnel"
+break -1610 -2720 1080 120   2 "the fuel tank by the wall ahead, to the north: shoot it from here. It flies at the locked door to the lift and blows it open. Stay back here till it has gone off" -1602 -2456 1090
+goto  -1856 -2496 1080  96   0 "on north-west"
+goto  -2230 -2410 1080  48   0 "west, onto the lift: a platform that climbs the dam's slope"
+press -2204 -2376 1080  20 117 "the button beside the lift, on its east side. Stand on the lift at its east edge, facing east, and F: the lift climbs to the top of the dam. Stay on it"
+goto  -2240 -1480 2300 128   0 "ride the lift to the top, and step off at its north end"

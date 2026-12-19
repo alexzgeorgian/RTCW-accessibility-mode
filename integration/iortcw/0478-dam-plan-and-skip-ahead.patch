@@ -1,0 +1,65 @@
+From 5744b6893e31d99a61dc4d6b0e0cdebe81c34f66 Mon Sep 17 00:00:00 2001
+From: alexzgeorgian <alexzgeorgian@icloud.com>
+Date: Sat, 19 Dec 2026 16:30:49 +0000
+Subject: [PATCH] Dam level: the plan only skips ahead to a step O has a way
+ to; aimed at once at a place to shoot from
+
+---
+ SP/code/cgame/cg_accessibility_plan.c  | 10 ++++++++++
+ SP/code/cgame/cg_accessibility_route.c | 19 ++++++++++++++++++-
+ 2 files changed, 28 insertions(+), 1 deletion(-)
+
+diff --git a/SP/code/cgame/cg_accessibility_plan.c b/SP/code/cgame/cg_accessibility_plan.c
+index b9793588..21bcbb1f 100644
+--- a/SP/code/cgame/cg_accessibility_plan.c
++++ b/SP/code/cgame/cg_accessibility_plan.c
+@@ -798,6 +798,16 @@ void CG_AccessibilityPlanFrame(void)
+ 					{
+ 						continue;
+ 					}
++					/* And with a way there: seen over a low wall is not got
++					   to. At the Bramburg Dam the path along the cliff top
++					   lies behind a wall from the rocks beside it; from the
++					   rocks the plan jumped to the path, O led on north from
++					   the wrong side of the wall, and the test player slid
++					   down the rocks into the gorge. */
++					if (CG_AccessibilityRouteReaches(s->at) == 0)
++					{
++						continue;
++					}
+ 					done = i;
+ 					break;
+ 				}
+diff --git a/SP/code/cgame/cg_accessibility_route.c b/SP/code/cgame/cg_accessibility_route.c
+index 322c82cb..3e79d8ef 100644
+--- a/SP/code/cgame/cg_accessibility_route.c
++++ b/SP/code/cgame/cg_accessibility_route.c
+@@ -5874,7 +5874,24 @@ void CG_AccessibilityMarkerFrame(void)
+ 		}
+ 		else if (!Q_stricmp(eta_marker.name, "the way on"))
+ 		{
+-			ETA_Speech_Say("Marker reached, the way on. O leads on");
++			vec3_t aim;
++
++			/* The plan's place to shoot from: aimed at once, not left to
++			   the next O. At the Bramburg Dam the test player, told "O
++			   leads on" at the place to shoot the fuel tank from, walked
++			   on past it before O was pressed. */
++			if (CG_AccessibilityPlanAim(aim))
++			{
++				int meters = (int)(Distance(aim, cg.predictedPlayerState.origin) * ETA_QU_TO_METERS + 0.5f);
++
++				CG_AccessibilityAimPoint(aim);
++				ETA_Speech_Say(va("Marker reached, the place to shoot from. Stand still: aimed at it, %d %s. Shoot it now",
++				                  meters < 1 ? 1 : meters, meters == 1 ? "meter" : "meters"));
++			}
++			else
++			{
++				ETA_Speech_Say("Marker reached, the way on. O leads on");
++			}
+ 		}
+ 		else if (!Q_stricmp(eta_marker.name, "the way there"))
+ 		{
+-- 
+2.43.0
+
