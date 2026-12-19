@@ -8224,3 +8224,27 @@ got stuck under the water and drowned with 30 seconds of air.
 - **60 seconds of air** under water (eta_air), counted the same by the
   game and by the mode's warnings. The old default, 30, kept in a
   player's config, counts as the new one.
+
+## 0476 - the-health-in-a-boss-fight
+
+Against the Super Soldier the tester nearly won on the first try, but O
+led them round him, to the level's objective past him, instead of to
+the health packs about his lab. He hits for 24 at a time.
+
+- **The Super Soldier is a boss** for O, as Helga and Heinrich are, once
+  within sixty metres: O leads to him and again turns toward him.
+- **Hurt in a boss fight, O leads to the health.** At 75 health or less,
+  O leads to the nearest health pack or cabinet still there within forty
+  metres, one close by the boss counted further off, and says where the
+  boss is: "Hurt, 48 health: to the health, 15 meters, ahead right.
+  Super soldier, 15 meters, ahead."
+- **Said as the health falls.** At 75, 50 and 25, in a boss fight with
+  health to go to: "Health 48. O leads to the health".
+- **A crash fixed** in O's lead to the nearest enemy: built for Linux,
+  the loop over its three tries lost its bound and ran on, and the game
+  crashed some twenty seconds into the Super Soldier's level.
+
+Checked in the Super Soldier's level from the walkway before his lab,
+the cutscene played: O led to him, and hit down to 9 health, the mode
+said "Health 9. O leads to the health" and O led to the pack on the
+walkway, 15 metres off.

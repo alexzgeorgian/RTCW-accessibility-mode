@@ -1,0 +1,234 @@
+From 1557fddfcd7dd1095bffc7ad496f69858cf51c15 Mon Sep 17 00:00:00 2001
+From: alexzgeorgian <alexzgeorgian@icloud.com>
+Date: Sat, 19 Dec 2026 12:33:27 +0000
+Subject: [PATCH] 0476
+
+---
+ SP/code/cgame/cg_accessibility.c       |  12 ++-
+ SP/code/cgame/cg_accessibility_keys.c  |  17 +++-
+ SP/code/cgame/cg_accessibility_world.c | 119 ++++++++++++++++++++++++-
+ SP/code/cgame/cg_local.h               |   1 +
+ 4 files changed, 144 insertions(+), 5 deletions(-)
+
+diff --git a/SP/code/cgame/cg_accessibility.c b/SP/code/cgame/cg_accessibility.c
+index 28ad8ae4..8f61c5a7 100644
+--- a/SP/code/cgame/cg_accessibility.c
++++ b/SP/code/cgame/cg_accessibility.c
+@@ -1773,7 +1773,17 @@ void CG_AccessibilityFrame( void ) {
+ 
+ 		for ( i = 0; i < 3; i++ ) {
+ 			if ( eta.health > marks[i] && health <= marks[i] ) {
+-				CG_AccessibilitySay( va( "Health %i", health ) );
++				vec3_t boss, pack;
++				int    bossChar;
++
++				/* In a boss fight, with health to go to: said that O
++				   leads there. Against the Super Soldier the tester was
++				   led round him, not to the packs by his lab's walls. */
++				if ( CG_AccessibilityBossAlive( boss, &bossChar ) && CG_AccessibilityBossHealth( boss, pack ) ) {
++					CG_AccessibilitySay( va( "Health %i. O leads to the health", health ) );
++				} else {
++					CG_AccessibilitySay( va( "Health %i", health ) );
++				}
+ 				break;
+ 			}
+ 		}
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index f496d834..26e4440b 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -10434,13 +10434,22 @@ qboolean CG_AccessibilityEnemyLead(const char *before)
+ 			ETA_EnemyLeadSay(before, "Where the enemies are, the level goes on. The nearest", aichar, at);
+ 			return qtrue;
+ 		}
+-		VectorCopy(at, skip[skips++]);
++		/* Bounded here as well as by the tries: built without it, the
++		   loop ran on past the list's three places in the Super
++		   Soldier's level, and the game crashed. */
++		if (skips >= (int)ARRAY_LEN(skip))
++		{
++			break;
++		}
++		VectorCopy(at, skip[skips]);
++		skips++;
+ 	}
+ 	return qfalse;
+ }
+ 
+ /*
+- * A boss still alive in the level - Olaric, Heinrich - the nearest, from
++ * A boss still alive in the level - Olaric, Heinrich, and the Super
++ * Soldier once within sixty metres, in his test lab - the nearest, from
+  * the server's list of the living (CS_ETA_ENEMIES): for O, which leads to
+  * the boss while the level's way out stays shut until it falls. The
+  * tester, in the tomb, wanted O on the boss and U on the zombies about
+@@ -10459,7 +10468,9 @@ qboolean CG_AccessibilityBossAlive(vec3_t at, int *aichar)
+ 		vec3_t there;
+ 
+ 		if (sscanf(list, "%d %f %f %f", &c, &there[0], &there[1], &there[2]) == 4
+-		    && ( c == AICHAR_HELGA || c == AICHAR_HEINRICH ) && Distance(there, ps->origin) < best)
++		    && ( c == AICHAR_HELGA || c == AICHAR_HEINRICH
++		         || ( c == AICHAR_SUPERSOLDIER && Distance(there, ps->origin) < 60.0f / ETA_QU_TO_METERS ) )
++		    && Distance(there, ps->origin) < best)
+ 		{
+ 			best    = Distance(there, ps->origin);
+ 			*aichar = c;
+diff --git a/SP/code/cgame/cg_accessibility_world.c b/SP/code/cgame/cg_accessibility_world.c
+index c288a491..7086641d 100644
+--- a/SP/code/cgame/cg_accessibility_world.c
++++ b/SP/code/cgame/cg_accessibility_world.c
+@@ -9616,6 +9616,88 @@ static qboolean ETA_ChoiceByRules(const char *name)
+ 	return qfalse;
+ }
+ 
++/* A health pack or cabinet the map lays out, still there, for O in a
++   boss fight: the nearest within forty metres, one by the boss counted
++   further off by how close to him it lies. Gone when its spot is in
++   plain sight, or close, and nothing lies on it. The tester, hurt against the Super
++   Soldier, was led round him instead of to the packs along his lab's
++   walls. From 75 health down: he hits for 24, and from 72 the bot was
++   dead within five seconds. */
++static qboolean ETA_BossHealth(const vec3_t boss, vec3_t out)
++{
++	const playerState_t *ps   = &cg.predictedPlayerState;
++	float               best  = 1.0e9f;
++	int                 found = -1, i, j;
++	vec3_t              eye;
++
++	VectorCopy(ps->origin, eye);
++	eye[2] += ps->viewheight;
++	ETA_WorldRead();
++	for (i = 0; i < eta_mapItemCount; i++)
++	{
++		const gitem_t *it = &bg_itemlist[eta_mapItems[i].item];
++		float         d, nearBoss, score;
++		qboolean      there = qfalse, inSight;
++
++		if (it->giType != IT_HEALTH || eta_mapItems[i].hidden)
++		{
++			continue;
++		}
++		d = Distance(ps->origin, eta_mapItems[i].at);
++		if (d > 40.0f / ETA_QU_TO_METERS)
++		{
++			continue;
++		}
++		{
++			trace_t tr;
++			vec3_t  spot;
++
++			VectorCopy(eta_mapItems[i].at, spot);
++			spot[2] += 8.0f;
++			CG_Trace(&tr, eye, NULL, NULL, spot, ps->clientNum, MASK_SOLID);
++			inSight = (qboolean)( tr.fraction >= 1.0f );
++		}
++		if (d < 3.0f / ETA_QU_TO_METERS || inSight)
++		{
++			for (j = 0; cg.snap && j < cg.snap->numEntities; j++)
++			{
++				const entityState_t *es = &cg.snap->entities[j];
++
++				if (es->eType == ET_ITEM && !( es->eFlags & EF_NODRAW )
++				    && Distance(es->pos.trBase, eta_mapItems[i].at) < 48.0f)
++				{
++					there = qtrue;
++					break;
++				}
++			}
++			if (!there)
++			{
++				continue;
++			}
++		}
++		nearBoss = Distance(boss, eta_mapItems[i].at);
++		score    = d + ( nearBoss < 10.0f / ETA_QU_TO_METERS ? ( 10.0f / ETA_QU_TO_METERS - nearBoss ) * 3.0f : 0.0f );
++		if (score < best)
++		{
++			best  = score;
++			found = i;
++		}
++	}
++	if (found < 0)
++	{
++		return qfalse;
++	}
++	VectorCopy(eta_mapItems[found].at, out);
++	return qtrue;
++}
++
++/* The same, for the health said as it falls: whether O has health to
++   lead to. */
++qboolean CG_AccessibilityBossHealth(const vec3_t boss, vec3_t out)
++{
++	return ETA_BossHealth(boss, out);
++}
++
+ static void ETA_PlanChose(const vec3_t step)
+ {
+ 	VectorCopy(step, eta_planChosePoint);
+@@ -10533,6 +10615,40 @@ static void ETA_WayOutInner(void)
+ 		const char *ledTo = NULL;
+ 		vec3_t      markerAt;
+ 
++		/* Hurt in a boss fight: to the health first, away from him, and
++		   again to it while hurt; the boss said too, where he is. */
++		if (CG_AccessibilityBossAlive(point, &bossChar) && ps->stats[STAT_HEALTH] > 0 && ps->stats[STAT_HEALTH] <= 75)
++		{
++			vec3_t health, toBoss;
++
++			if (ETA_BossHealth(point, health))
++			{
++				const char *who   = CG_AccessibilityAiCharName(bossChar);
++				qboolean    again = ETA_MarkerIsO() && CG_AccessibilityMarkerInfo(markerAt, &ledTo) && ledTo
++				                    && !Q_stricmp(ledTo, "the health") && Distance(markerAt, health) < 48.0f;
++				int         bossMeters;
++
++				ETA_MarkerSetByO(health, "the health");
++				if (again)
++				{
++					CG_AccessibilityFaceTheWay();
++					return;
++				}
++				VectorSubtract(health, ps->origin, delta);
++				VectorSubtract(point, ps->origin, toBoss);
++				meters     = (int)(VectorLength(delta) * ETA_QU_TO_METERS + 0.5f);
++				bossMeters = (int)(VectorLength(toBoss) * ETA_QU_TO_METERS + 0.5f);
++				ETA_HudNarrator_HeightText(delta[2] * ETA_QU_TO_METERS, height, sizeof(height));
++				ETA_Speech_Say(va("Hurt, %d health: to the health, %d %s, %s%s%s. %s, %d %s, %s. O again turns you toward "
++				                  "the health",
++				                  ps->stats[STAT_HEALTH], meters < 1 ? 1 : meters, meters == 1 ? "meter" : "meters",
++				                  ETA_HudNarrator_RelativeDirection(AngleNormalize180(vectoyaw(delta) - ps->viewangles[YAW])),
++				                  height[0] ? ", " : "", height, who, bossMeters < 1 ? 1 : bossMeters,
++				                  bossMeters == 1 ? "meter" : "meters",
++				                  ETA_HudNarrator_RelativeDirection(AngleNormalize180(vectoyaw(toBoss) - ps->viewangles[YAW]))));
++				return;
++			}
++		}
+ 		if (CG_AccessibilityBossAlive(point, &bossChar))
+ 		{
+ 			const char *who   = CG_AccessibilityAiCharName(bossChar);
+@@ -11477,7 +11593,8 @@ qboolean CG_AccessibilityLeadBusy(void)
+ 	{
+ 		return qfalse;
+ 	}
+-	if (!Q_stricmp(name, "the way out") || !Q_stricmpn(name, "the nearest ", 12) || !Q_stricmp(name, "the soldiers to beat"))
++	if (!Q_stricmp(name, "the way out") || !Q_stricmpn(name, "the nearest ", 12) || !Q_stricmp(name, "the soldiers to beat")
++	    || !Q_stricmp(name, "the health"))
+ 	{
+ 		return qfalse;
+ 	}
+diff --git a/SP/code/cgame/cg_local.h b/SP/code/cgame/cg_local.h
+index df81c146..e3dc375d 100644
+--- a/SP/code/cgame/cg_local.h
++++ b/SP/code/cgame/cg_local.h
+@@ -2231,6 +2231,7 @@ void CG_AccessibilityWaypointPrev( void );
+ void CG_AccessibilityWaypointTop( void );
+ void CG_AccessibilityWaypointList( void );
+ qboolean CG_AccessibilityBossAlive( vec3_t at, int *aichar );
++qboolean CG_AccessibilityBossHealth( const vec3_t boss, vec3_t out );
+ qboolean CG_AccessibilityCountedEnemy( vec3_t at, int *aichar, int *objective, int *alive );
+ qboolean CG_AccessibilityEnemyCountedAt( const vec3_t origin );
+ qboolean CG_AccessibilityLeadBusy( void );
+-- 
+2.43.0
+
