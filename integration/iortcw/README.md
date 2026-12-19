@@ -8321,3 +8321,15 @@ road to Paderborn, and the switch at its end.
   its text, the point to press, like a break step's point to shoot: on
   arrival the player is turned to it and hears "Stand still: aimed at
   it. F presses it".
+
+## 0480 - pressed-button-counts
+
+- **A pressed button counts as moved.** A plan's press step is done once
+  what it presses has moved, but only scripted movers were watched. The
+  Bramburg Dam's end switch is a plain button: pressed, it stayed in,
+  the objective was met, and still the plan's step was not done, so O
+  sent the player back to the switch instead of on to the road out. A
+  button now counts as moved once it is pressed in. With this the whole
+  Dam was played through in one run from its start: over the gorge, up
+  the lift, along the dam, through the vent and the turbine room, to the
+  switch and onto the road to Paderborn, where the next level loads.

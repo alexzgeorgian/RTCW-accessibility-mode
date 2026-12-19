@@ -1,0 +1,29 @@
+From d649ec06fd47c55d3f0c2b9d1cc2695d6b58b308 Mon Sep 17 00:00:00 2001
+From: alexzgeorgian <alexzgeorgian@icloud.com>
+Date: Sat, 19 Dec 2026 18:54:03 +0000
+Subject: [PATCH] Dam level: a pressed button counts as moved, so the plan's
+ step at the end switch is done
+
+---
+ SP/code/game/g_main.c | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/SP/code/game/g_main.c b/SP/code/game/g_main.c
+index 8ef8e826..c5f217a5 100644
+--- a/SP/code/game/g_main.c
++++ b/SP/code/game/g_main.c
+@@ -2576,6 +2576,11 @@ static void G_AccessibilityTriggers( void ) {
+ 			state[model] = !shut ? 'O' : ent->key >= KEY_LOCKED_ENT ? 'L' : ent->key == KEY_LOCKED_TARGET ? 'S' : 'd';
+ 		} else if ( !Q_stricmp( ent->classname, "script_mover" ) ) {
+ 			state[model] = Distance( ent->r.currentOrigin, eta_moverHome[i] ) > 16.0f ? 'M' : 'm';
++		} else if ( !Q_stricmp( ent->classname, "func_button" ) ) {
++			/* Pressed: moved in, or staying in. The Bramburg Dam's end
++			   switch stays in once pressed; its plan step was never done,
++			   and O sent the tester back to it, not on to the road. */
++			state[model] = ent->moverState == MOVER_POS1 ? 'x' : 'M';
+ 		} else {
+ 			state[model] = 'x';
+ 		}
+-- 
+2.43.0
+
