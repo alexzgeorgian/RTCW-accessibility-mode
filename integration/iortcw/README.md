@@ -8300,3 +8300,24 @@ no path a player can walk.
   the walkway's middle and the edge guard stops the player at its
   edges. Once the alarm sounds the door to the lift locks; the fuel tank
   opens it either way.
+
+## 0479 - dam-end-switch-aim
+
+The second half of the Bramburg Dam, from the top of the dam to the
+road to Paderborn, and the switch at its end.
+
+- **The Dam's plan goes on to the end**
+  (`release/rtcw/eta_plans/dam.plan`): along the top of the dam and the
+  far bank to the building with the radios; up its stairs to the walkway
+  and the ladder into the air vent; crouched along the vent, staying put
+  near its end while a soldier below fires a rocket that blows it open;
+  down into the turbine room; and, at the far end, through the door to
+  the west to the switch that marks the road found, then north onto the
+  road, where the level ends.
+- **A press step can aim at what to press.** The end switch is a small
+  one on a wall beside a door. Facing the way, F opened the door, and O,
+  which counted the switch as reached from the other side of that wall,
+  kept sending the player back to it. A press step may now give, after
+  its text, the point to press, like a break step's point to shoot: on
+  arrival the player is turned to it and hears "Stand still: aimed at
+  it. F presses it".

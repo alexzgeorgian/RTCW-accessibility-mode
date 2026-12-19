@@ -1,0 +1,121 @@
+From 9f928a8e59569d4d8984395d7ffdb3fd8197cc18 Mon Sep 17 00:00:00 2001
+From: alexzgeorgian <alexzgeorgian@icloud.com>
+Date: Sat, 19 Dec 2026 18:10:41 +0000
+Subject: [PATCH] Dam level: a press step can aim at what to press; the end
+ switch beside a door is pressed, not the door
+
+---
+ SP/code/cgame/cg_accessibility_plan.c  | 17 ++++++++++++++---
+ SP/code/cgame/cg_accessibility_route.c | 11 +++++++++--
+ SP/code/cgame/cg_accessibility_world.c | 11 +++++++++--
+ SP/code/cgame/cg_local.h               |  1 +
+ 4 files changed, 33 insertions(+), 7 deletions(-)
+
+diff --git a/SP/code/cgame/cg_accessibility_plan.c b/SP/code/cgame/cg_accessibility_plan.c
+index 21bcbb1f..a6cab2bf 100644
+--- a/SP/code/cgame/cg_accessibility_plan.c
++++ b/SP/code/cgame/cg_accessibility_plan.c
+@@ -105,7 +105,8 @@ static void ETA_PlanRead(void)
+ 				{
+ 					sscanf(end + 1, "%31s", s->foe);
+ 				}
+-				/* After the text, for a break: where to shoot. */
++				/* After the text, for a break: where to shoot; for a press: what
++				   to press. */
+ 				else if (sscanf(end + 1, "%f %f %f", &x, &y, &z) == 3)
+ 				{
+ 					VectorSet(s->aim, x, y, z);
+@@ -867,7 +868,9 @@ qboolean CG_AccessibilityPlanFoe(vec3_t at, int *aichar)
+ }
+ 
+ /* The plan's next step a break, the player at the place to shoot from:
+-   what to shoot. */
++   what to shoot. Or a press with an aim, the player at it: what to press -
++   at the Bramburg Dam's end the switch is a small one beside a door, and F
++   facing the way opened the door, not the switch. */
+ qboolean CG_AccessibilityPlanAim(vec3_t aim)
+ {
+ 	const etaPlanStep_t *s;
+@@ -878,7 +881,7 @@ qboolean CG_AccessibilityPlanAim(vec3_t aim)
+ 		return qfalse;
+ 	}
+ 	s = &eta_plan.steps[eta_plan.done];
+-	if (Q_stricmp(s->kind, "break") || !s->aims || !ETA_PlanAt(s))
++	if (( Q_stricmp(s->kind, "break") && Q_stricmp(s->kind, "press") ) || !s->aims || !ETA_PlanAt(s))
+ 	{
+ 		return qfalse;
+ 	}
+@@ -886,6 +889,14 @@ qboolean CG_AccessibilityPlanAim(vec3_t aim)
+ 	return qtrue;
+ }
+ 
++/* The plan's next step a press: what CG_AccessibilityPlanAim aims at is
++   pressed with F, not shot. */
++qboolean CG_AccessibilityPlanAimPress(void)
++{
++	ETA_PlanRead();
++	return (qboolean)( eta_plan.done < eta_plan.count && !Q_stricmp(eta_plan.steps[eta_plan.done].kind, "press") );
++}
++
+ /* The brush model of the plan's next step: a door step's door. */
+ int CG_AccessibilityPlanDoor(void)
+ {
+diff --git a/SP/code/cgame/cg_accessibility_route.c b/SP/code/cgame/cg_accessibility_route.c
+index 3e79d8ef..9506cc46 100644
+--- a/SP/code/cgame/cg_accessibility_route.c
++++ b/SP/code/cgame/cg_accessibility_route.c
+@@ -5885,8 +5885,15 @@ void CG_AccessibilityMarkerFrame(void)
+ 				int meters = (int)(Distance(aim, cg.predictedPlayerState.origin) * ETA_QU_TO_METERS + 0.5f);
+ 
+ 				CG_AccessibilityAimPoint(aim);
+-				ETA_Speech_Say(va("Marker reached, the place to shoot from. Stand still: aimed at it, %d %s. Shoot it now",
+-				                  meters < 1 ? 1 : meters, meters == 1 ? "meter" : "meters"));
++				if (CG_AccessibilityPlanAimPress())
++				{
++					ETA_Speech_Say("Marker reached, at what to press. Stand still: aimed at it. F presses it");
++				}
++				else
++				{
++					ETA_Speech_Say(va("Marker reached, the place to shoot from. Stand still: aimed at it, %d %s. Shoot it now",
++					                  meters < 1 ? 1 : meters, meters == 1 ? "meter" : "meters"));
++				}
+ 			}
+ 			else
+ 			{
+diff --git a/SP/code/cgame/cg_accessibility_world.c b/SP/code/cgame/cg_accessibility_world.c
+index 5a21e8df..9b8f8ff0 100644
+--- a/SP/code/cgame/cg_accessibility_world.c
++++ b/SP/code/cgame/cg_accessibility_world.c
+@@ -9763,8 +9763,15 @@ static qboolean ETA_PlanLead(const char *words, const vec3_t place)
+ 			int meters = (int)(Distance(aim, ps->origin) * ETA_QU_TO_METERS + 0.5f);
+ 
+ 			CG_AccessibilityAimPoint(aim);
+-			ETA_Speech_Say(va("Aimed at it: %s, %d %s. Shoot it now", planText, meters < 1 ? 1 : meters,
+-			                  meters == 1 ? "meter" : "meters"));
++			if (CG_AccessibilityPlanAimPress())
++			{
++				ETA_Speech_Say(va("Aimed at it: %s. F presses it", planText));
++			}
++			else
++			{
++				ETA_Speech_Say(va("Aimed at it: %s, %d %s. Shoot it now", planText, meters < 1 ? 1 : meters,
++				                  meters == 1 ? "meter" : "meters"));
++			}
+ 			return qtrue;
+ 		}
+ 	}
+diff --git a/SP/code/cgame/cg_local.h b/SP/code/cgame/cg_local.h
+index e3dc375d..92a95aa9 100644
+--- a/SP/code/cgame/cg_local.h
++++ b/SP/code/cgame/cg_local.h
+@@ -2261,6 +2261,7 @@ void CG_AccessibilityPlanAir( float *ahead, float *back );
+ float CG_AccessibilityPlanAirAfter( int i );
+ float CG_AccessibilityPlanSwimNext( void );
+ qboolean CG_AccessibilityPlanAim( vec3_t aim );
++qboolean CG_AccessibilityPlanAimPress( void );
+ int CG_AccessibilityPlanDoor( void );
+ qboolean CG_AccessibilityPlanFoe( vec3_t at, int *aichar );
+ qboolean CG_AccessibilityPlanFoeLead( const char *before );
+-- 
+2.43.0
+
