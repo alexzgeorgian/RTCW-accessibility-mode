@@ -8354,3 +8354,11 @@ road to Paderborn, and the switch at its end.
   guard by the gate while the player was underground, and his death sends
   the alarm guards running: a mission failed that no player would fail.
   Only enemies in a clear line from the player's eyes fall now.
+
+## 0483 - dead-alarm-box-gone
+
+- **A shot-out alarm box counts as gone.** A plan's break step is done
+  once what it breaks is gone from the level. Shot dead, an alarm box
+  stays where it was, broken, so Paderborn village's step at the first
+  alarm box was never done and O kept the player in front of it. A dead
+  alarm box now counts as gone.

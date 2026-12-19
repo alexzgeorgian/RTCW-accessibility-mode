@@ -1,0 +1,27 @@
+From e6c5fcfb7955b7cb171e3ac437eb08222d203a73 Mon Sep 17 00:00:00 2001
+From: alexzgeorgian <alexzgeorgian@icloud.com>
+Date: Sat, 19 Dec 2026 23:27:41 +0000
+Subject: [PATCH] A shot-out alarm box counts as gone, for a plan's break step
+
+---
+ SP/code/game/g_main.c | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/SP/code/game/g_main.c b/SP/code/game/g_main.c
+index c5f217a5..c185ab9a 100644
+--- a/SP/code/game/g_main.c
++++ b/SP/code/game/g_main.c
+@@ -2576,6 +2576,10 @@ static void G_AccessibilityTriggers( void ) {
+ 			state[model] = !shut ? 'O' : ent->key >= KEY_LOCKED_ENT ? 'L' : ent->key == KEY_LOCKED_TARGET ? 'S' : 'd';
+ 		} else if ( !Q_stricmp( ent->classname, "script_mover" ) ) {
+ 			state[model] = Distance( ent->r.currentOrigin, eta_moverHome[i] ) > 16.0f ? 'M' : 'm';
++		} else if ( !Q_stricmp( ent->classname, "alarm_box" ) ) {
++			/* Shot dead, it stays in the level, broken: gone, for a plan's
++			   break step. Paderborn village's alarm boxes. */
++			state[model] = ent->active ? 'x' : '-';
+ 		} else if ( !Q_stricmp( ent->classname, "func_button" ) ) {
+ 			/* Pressed: moved in, or staying in. The Bramburg Dam's end
+ 			   switch stays in once pressed; its plan step was never done,
+-- 
+2.43.0
+
