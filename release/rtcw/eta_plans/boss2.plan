@@ -1,0 +1,8 @@
+// The Super Soldier's level, its first room. Worked out from the level's
+// map and script: the great door north of the room where the level
+// begins is a script mover the script raises when the button on the wall
+// by it is pressed, so O's way-finding saw no way out. One step a line:
+//   kind x y z radius ref "what O says"
+// press: a switch, F at it, done once the door (ref, its brush model) is
+// open. After it, O goes on by the level's objectives.
+press  662  -2080 -40  48   1 "the button on the wall by the great door, at the north of this room: F at it. The door rises, and a proto soldier comes through it"

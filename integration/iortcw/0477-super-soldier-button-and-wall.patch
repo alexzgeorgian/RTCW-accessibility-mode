@@ -1,0 +1,143 @@
+From 12ae9182a2c358d88773d8154c8d22fd63998dcd Mon Sep 17 00:00:00 2001
+From: alexzgeorgian <alexzgeorgian@icloud.com>
+Date: Sat, 19 Dec 2026 13:15:40 +0000
+Subject: [PATCH] Super Soldier level: O leads to the start room's button; no
+ repeated Wall
+
+The great door out of the first room is a scripted mover raised by a
+button beside it. The level's plan now leads to that button, and its
+step is done once the door has moved. The game reports each scripted
+mover as moved or not, by where it was built.
+
+The obstacle ahead is not said again within 15 seconds and 64 units of
+where it was said: pushing into a wall said Wall hundreds of times.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Pct3fLVr63DaiYFrUJ3EpA
+---
+ SP/code/cgame/cg_accessibility_plan.c  | 11 +++++++++++
+ SP/code/cgame/cg_accessibility_world.c | 21 +++++++++++++++++++--
+ SP/code/game/g_local.h                 |  1 +
+ SP/code/game/g_main.c                  | 15 +++++++++++++++
+ SP/code/game/g_script.c                |  1 +
+ 5 files changed, 47 insertions(+), 2 deletions(-)
+
+diff --git a/SP/code/cgame/cg_accessibility_plan.c b/SP/code/cgame/cg_accessibility_plan.c
+index b52df3d5..b9793588 100644
+--- a/SP/code/cgame/cg_accessibility_plan.c
++++ b/SP/code/cgame/cg_accessibility_plan.c
+@@ -175,6 +175,17 @@ static qboolean ETA_PlanDoorDone(const etaPlanStep_t *s)
+ 	{
+ 		return (qboolean)( CG_AccessibilityElectricLive(s->door) == 0 );
+ 	}
++	/* A button that moves a scripted mover: done once the mover has moved.
++	   The Super Soldier level's great door, raised by the button by it. */
++	if (!Q_stricmp(s->kind, "press") && s->door > 0)
++	{
++		const char *state = CG_ConfigString(CS_ETA_TRIGGERS);
++
++		if (state[0] == '!' && s->door < (int)strlen(state) && state[s->door] == 'M')
++		{
++			return qtrue;
++		}
++	}
+ 	if (s->door <= 0 || !live)
+ 	{
+ 		return qfalse;
+diff --git a/SP/code/cgame/cg_accessibility_world.c b/SP/code/cgame/cg_accessibility_world.c
+index 7086641d..5a21e8df 100644
+--- a/SP/code/cgame/cg_accessibility_world.c
++++ b/SP/code/cgame/cg_accessibility_world.c
+@@ -4741,8 +4741,11 @@ static void ETA_NarrateLookAround(void)
+  */
+ static void ETA_NarrateObstacleAhead(void)
+ {
+-	static char lastDescription[128];
+-	static int  lastTime;
++	static char   lastDescription[128];
++	static int    lastTime;
++	static char   saidDescription[128];
++	static int    saidTime;
++	static vec3_t saidAt;
+ 	char        description[128];
+ 
+ 	const playerState_t *ps;
+@@ -4873,6 +4876,20 @@ static void ETA_NarrateObstacleAhead(void)
+ 	Q_strncpyz(lastDescription, description, sizeof(lastDescription));
+ 	lastTime = cg.time;
+ 
++	/* The same thing, at the same spot, said not long ago: not again.
++	   Stepping back and pushing on into the same wall cleared the memory
++	   above, and in the Super Soldier's first room "Wall" was said over
++	   and over, the tester not knowing what the screen reader kept
++	   saying. The bump's knock still sounds each time. */
++	if (!Q_stricmp(description, saidDescription) && Distance(ps->origin, saidAt) < 64.0f
++	    && cg.time - saidTime < 15000 && cg.time >= saidTime)
++	{
++		return;
++	}
++	Q_strncpyz(saidDescription, description, sizeof(saidDescription));
++	saidTime = cg.time;
++	VectorCopy(ps->origin, saidAt);
++
+ 	ETA_Speech_BeginReport();
+ 	/* No distance: this only speaks about something the player is up
+ 	   against, so the number would always be nought. */
+diff --git a/SP/code/game/g_local.h b/SP/code/game/g_local.h
+index 934cf57f..e1536bce 100644
+--- a/SP/code/game/g_local.h
++++ b/SP/code/game/g_local.h
+@@ -1382,4 +1382,5 @@ typedef enum
+ 
+ #ifdef FEATURE_ACCESSIBILITY
+ void G_AccessibilityStartTarget( const char *target );
++void G_AccessibilityMoverHome( gentity_t *ent );
+ #endif
+diff --git a/SP/code/game/g_main.c b/SP/code/game/g_main.c
+index fc69c7e5..8ef8e826 100644
+--- a/SP/code/game/g_main.c
++++ b/SP/code/game/g_main.c
+@@ -2525,6 +2525,19 @@ static qboolean G_AccessibilityStartMoved( const gentity_t *ent ) {
+ 	return qfalse;
+ }
+ 
++/*
++ * Where each script_mover was built, as the level spawns - on a save
++ * loaded too, which spawns the level first. A mover away from it has
++ * moved: the Super Soldier level's great door, raised by the button
++ * beside it. The plan's step at that button was never done, and O sent
++ * the tester back to the button after the door was open.
++ */
++static vec3_t eta_moverHome[MAX_GENTITIES];
++
++void G_AccessibilityMoverHome( gentity_t *ent ) {
++	VectorCopy( ent->s.origin, eta_moverHome[ent - g_entities] );
++}
++
+ static void G_AccessibilityTriggers( void ) {
+ 	static int  next;
+ 	char        state[MAX_MODELS + 1], sent[MAX_MODELS + 1];
+@@ -2561,6 +2574,8 @@ static void G_AccessibilityTriggers( void ) {
+ 			}
+ 
+ 			state[model] = !shut ? 'O' : ent->key >= KEY_LOCKED_ENT ? 'L' : ent->key == KEY_LOCKED_TARGET ? 'S' : 'd';
++		} else if ( !Q_stricmp( ent->classname, "script_mover" ) ) {
++			state[model] = Distance( ent->r.currentOrigin, eta_moverHome[i] ) > 16.0f ? 'M' : 'm';
+ 		} else {
+ 			state[model] = 'x';
+ 		}
+diff --git a/SP/code/game/g_script.c b/SP/code/game/g_script.c
+index 70c82b0b..ed883ae7 100644
+--- a/SP/code/game/g_script.c
++++ b/SP/code/game/g_script.c
+@@ -732,6 +732,7 @@ void SP_script_mover( gentity_t *ent ) {
+ 
+ 	// first position at start
+ 	VectorCopy( ent->s.origin, ent->pos1 );
++	G_AccessibilityMoverHome( ent );
+ 
+ //	VectorCopy( ent->r.currentOrigin, ent->pos1 );
+ 	VectorCopy( ent->pos1, ent->pos2 ); // don't go anywhere just yet
+-- 
+2.43.0
+

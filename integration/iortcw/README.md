@@ -8248,3 +8248,24 @@ Checked in the Super Soldier's level from the walkway before his lab,
 the cutscene played: O led to him, and hit down to 9 health, the mode
 said "Health 9. O leads to the health" and O led to the pack on the
 walkway, 15 metres off.
+
+## 0477 - super-soldier-button-and-wall
+
+In the Super Soldier level the tester could not leave the first room:
+the way out is a great door raised by a button beside it, and O did not
+lead there. The screen reader also talked without stop.
+
+- **O leads to the button.** The level has a plan now
+  (`release/rtcw/eta_plans/boss2.plan`): its one step is the button on
+  the wall by the great door, at the north of the first room. O leads
+  to it and F presses it; the door rises and a proto soldier comes
+  through.
+- **The step is done once the door has moved.** The great door is a
+  scripted mover, not a door, so the game now reports each scripted
+  mover as moved or not, by where it was built - on a loaded save too.
+  Before, O sent the player back to the button after the door was open.
+- **No repeated "Wall".** Walking into a wall said "Wall" over and over,
+  119 and 254 times in two test runs. The same thing ahead is not said
+  again within 15 seconds unless the player has moved more than about
+  two metres; the bump sound still plays. In a test run of the first
+  room it was said 5 times.
