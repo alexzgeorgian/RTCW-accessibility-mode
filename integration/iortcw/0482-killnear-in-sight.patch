@@ -1,0 +1,41 @@
+From 9acd2d386f6b2752b1c4afb9fc780bf68ee16714 Mon Sep 17 00:00:00 2001
+From: alexzgeorgian <alexzgeorgian@icloud.com>
+Date: Sat, 19 Dec 2026 20:40:17 +0000
+Subject: [PATCH] Test helper eta_killnear: only enemies in sight fall, not
+ through walls
+
+---
+ SP/code/game/g_cmds.c | 17 +++++++++++++++++
+ 1 file changed, 17 insertions(+)
+
+diff --git a/SP/code/game/g_cmds.c b/SP/code/game/g_cmds.c
+index 2b7bf8fd..67c8f71c 100644
+--- a/SP/code/game/g_cmds.c
++++ b/SP/code/game/g_cmds.c
+@@ -2231,6 +2231,23 @@ void ClientCommand( int clientNum ) {
+ 			if ( Distance( e->r.currentOrigin, ent->r.currentOrigin ) > 640 ) {
+ 				continue;
+ 			}
++			/* Only one in sight, as a player fights: through a wall, in
++			   Paderborn village, the guard by the gate fell while the
++			   player was underground, and his death sent the alarm
++			   guards running - a mission failed no player would fail. */
++			{
++				trace_t tr;
++				vec3_t  eye, at;
++
++				VectorCopy( ent->r.currentOrigin, eye );
++				eye[2] += ent->client ? ent->client->ps.viewheight : 0;
++				VectorCopy( e->r.currentOrigin, at );
++				at[2] += 24;
++				trap_Trace( &tr, eye, NULL, NULL, at, ent->s.number, MASK_SHOT );
++				if ( tr.fraction < 1.0f && tr.entityNum != i ) {
++					continue;
++				}
++			}
+ 			G_Damage( e, ent, ent, NULL, NULL, 10000, DAMAGE_NO_PROTECTION, MOD_TELEFRAG );
+ 		}
+ 		return;
+-- 
+2.43.0
+

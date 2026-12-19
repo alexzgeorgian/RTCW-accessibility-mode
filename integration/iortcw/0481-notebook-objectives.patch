@@ -1,0 +1,126 @@
+From 67001eb6ca0fcbea4786637336c2d4ae604bbb95 Mon Sep 17 00:00:00 2001
+From: alexzgeorgian <alexzgeorgian@icloud.com>
+Date: Sat, 19 Dec 2026 20:40:17 +0000
+Subject: [PATCH] Objectives in the notebook's words: Paderborn village's
+ seven, each officer by name, not the briefing's three
+
+---
+ SP/code/cgame/cg_accessibility.c | 95 +++++++++++++++++++++++++++++++-
+ 1 file changed, 94 insertions(+), 1 deletion(-)
+
+diff --git a/SP/code/cgame/cg_accessibility.c b/SP/code/cgame/cg_accessibility.c
+index 8f61c5a7..008d3d21 100644
+--- a/SP/code/cgame/cg_accessibility.c
++++ b/SP/code/cgame/cg_accessibility.c
+@@ -463,7 +463,7 @@ static void CG_AccessibilityMapName( void ) {
+  * heading, and its check box is the cvar g_objective1, 2 and on. When
+  * none are found, eta.objectivesWhy says what was looked for.
+  */
+-static void CG_AccessibilityLoadObjectives( void ) {
++static void CG_AccessibilityLoadBriefingObjectives( void ) {
+ 	static char menu[65536];
+ 	char file[MAX_QPATH];
+ 	char page[4096];
+@@ -623,6 +623,99 @@ static void CG_AccessibilityLoadObjectives( void ) {
+ 	}
+ }
+ 
++/*
++ * The notebook's own list, where the map has one: in Paderborn village the
++ * briefing page names three objectives, the five officers as one, but the
++ * game counts seven - each officer, the alarm, the chateau - and the
++ * notebook (ui/notebook.menu) lists the seven, one line each, under its
++ * "MISSION OBJECTIVES" heading. With the briefing's three, the second
++ * officer felled was said as "Gain access to Chateau Schufstaffel" done.
++ * The lines are the text items shown for this map after that heading, in
++ * the same group.
++ */
++static void CG_AccessibilityNotebookItem( const char *itemMap, const char *itemText, const char *itemGroup,
++										  qboolean *heading, char *headGroup, int headSize,
++										  char texts[][256], int *count ) {
++	if ( !itemText[0] || !CG_AccessibilitySameName( itemMap, eta.map ) || *count >= ETA_MAX_OBJECTIVES ) {
++		return;
++	}
++	if ( !Q_stricmp( itemText, "MISSION OBJECTIVES" ) ) {
++		*heading = qtrue;
++		Q_strncpyz( headGroup, itemGroup, headSize );
++	} else if ( *heading && !Q_stricmp( itemGroup, headGroup ) ) {
++		Q_strncpyz( texts[( *count )++], itemText, 256 );
++	}
++}
++
++/* Read item by item - from one "itemDef" to the next - not by its
++   braces: the notebook's own file closes more blocks than it opens, which
++   the game's menu reader shrugs off. */
++static void CG_AccessibilityLoadNotebookObjectives( void ) {
++	static char menu[98304];
++	char texts[ETA_MAX_OBJECTIVES][256];
++	char itemMap[MAX_QPATH], itemText[256], itemGroup[64], headGroup[64];
++	fileHandle_t f;
++	int len, count = 0, i;
++	qboolean heading = qfalse, inItem = qfalse;
++	char *p, *token;
++
++	len = trap_FS_FOpenFile( "ui/notebook.menu", &f, FS_READ );
++	if ( !f ) {
++		return;
++	}
++	if ( len <= 0 || len >= (int)sizeof( menu ) ) {
++		trap_FS_FCloseFile( f );
++		return;
++	}
++	trap_FS_Read( menu, len, f );
++	menu[len] = '\0';
++	trap_FS_FCloseFile( f );
++
++	p = menu;
++	itemMap[0] = itemText[0] = itemGroup[0] = headGroup[0] = '\0';
++	while ( p ) {
++		token = COM_Parse( &p );
++		if ( !p ) {
++			break;
++		}
++		if ( !Q_stricmp( token, "itemDef" ) || !Q_stricmp( token, "menuDef" ) ) {
++			if ( inItem ) {
++				CG_AccessibilityNotebookItem( itemMap, itemText, itemGroup, &heading, headGroup, sizeof( headGroup ), texts, &count );
++			}
++			inItem = !Q_stricmp( token, "itemDef" );
++			itemMap[0] = itemText[0] = itemGroup[0] = '\0';
++		} else if ( !Q_stricmp( token, "showcvar" ) ) {
++			token = COM_Parse( &p );
++			if ( p && !Q_stricmp( token, "{" ) ) {
++				token = COM_Parse( &p );
++				Q_strncpyz( itemMap, token, sizeof( itemMap ) );
++				while ( p && token[0] && Q_stricmp( token, "}" ) ) {
++					token = COM_Parse( &p );
++				}
++			}
++		} else if ( !Q_stricmp( token, "text" ) ) {
++			Q_strncpyz( itemText, COM_Parse( &p ), sizeof( itemText ) );
++		} else if ( !Q_stricmp( token, "group" ) ) {
++			Q_strncpyz( itemGroup, COM_Parse( &p ), sizeof( itemGroup ) );
++		}
++	}
++	if ( inItem ) {
++		CG_AccessibilityNotebookItem( itemMap, itemText, itemGroup, &heading, headGroup, sizeof( headGroup ), texts, &count );
++	}
++	if ( count > eta.numObjectiveTexts ) {
++		for ( i = 0; i < count; i++ ) {
++			Q_strncpyz( eta.objectiveText[i], texts[i], sizeof( eta.objectiveText[i] ) );
++		}
++		eta.numObjectiveTexts = count;
++		eta.objectivesWhy[0] = '\0';
++	}
++}
++
++static void CG_AccessibilityLoadObjectives( void ) {
++	CG_AccessibilityLoadBriefingObjectives();
++	CG_AccessibilityLoadNotebookObjectives();
++}
++
+ static int CG_AccessibilityObjectiveBits( void );
+ static int CG_AccessibilityObjectiveCount( void );
+ 
+-- 
+2.43.0
+

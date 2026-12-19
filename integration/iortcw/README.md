@@ -8333,3 +8333,24 @@ road to Paderborn, and the switch at its end.
   Dam was played through in one run from its start: over the gorge, up
   the lift, along the dam, through the vent and the turbine room, to the
   switch and onto the road to Paderborn, where the next level loads.
+
+## 0481 - notebook-objectives
+
+- **Objectives in the notebook's words.** In Paderborn village the
+  briefing page names three objectives, the five officers as one, but
+  the game counts seven: each officer, the alarm, the chateau. Read
+  against the three, the second officer felled was announced as "Gain
+  access to Chateau Schufstaffel" done. Where the notebook lists a map's
+  objectives one line each under its "Mission objectives" heading, as it
+  does for the village, those lines are used: "Eliminate Major
+  Hochstedder" and the rest, each said as it is done. The notebook's
+  file closes more blocks than it opens, so it is read item by item.
+
+## 0482 - killnear-in-sight
+
+- **The test helper fells only enemies in sight.** `eta_killnear`, used
+  by the play tests to stand in for winning a fight, felled every enemy
+  within 20 metres, through walls too. In the village it felled the
+  guard by the gate while the player was underground, and his death sends
+  the alarm guards running: a mission failed that no player would fail.
+  Only enemies in a clear line from the player's eyes fall now.
