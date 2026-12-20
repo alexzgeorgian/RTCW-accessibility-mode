@@ -4,6 +4,7 @@
 #import <AVFoundation/AVFoundation.h>
 
 #include <stdio.h>
+#include <stdlib.h>
 
 /*
  * VoiceOver, then the system voice.
@@ -74,6 +75,14 @@ static int ETA_MacSpeech_VoiceOverOn(void)
 static void ETA_MacSpeech_Announce(NSString *text, NSAccessibilityPriorityLevel priority)
 {
     id element = [NSApp mainWindow] ? (id)[NSApp mainWindow] : (id)NSApp;
+
+    /* With the speech log asked for (ETA_SPEECH_LOG), what VoiceOver is
+       handed is printed too: a test on a Mac tells the mode's own lines
+       from what VoiceOver says by itself. */
+    if (getenv("ETA_SPEECH_LOG"))
+    {
+        fprintf(stderr, "[Accessibility][voiceover] priority %d: \"%s\"\n", (int)priority, [text UTF8String]);
+    }
 
     if (!element)
     {
@@ -182,6 +191,10 @@ void ETA_MacSpeech_Stop(void)
                priority was used, but VoiceOver reads a lone space out as
                the word "space": the next line cuts in instead. */
             gCutIn = 1;
+            if (getenv("ETA_SPEECH_LOG"))
+            {
+                fprintf(stderr, "[Accessibility][voiceover] stop: the next line cuts in\n");
+            }
             return;
         }
 
