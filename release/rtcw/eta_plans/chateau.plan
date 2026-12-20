@@ -5,9 +5,13 @@
 // The briefing's first objective, General von Shurber, cannot be met: the
 // level's script meets it when a soldier called nazi17 dies, and the map
 // has no such soldier. The way out does not wait on it.
-// Upstairs the west wing's double doors stay locked all level, and the
+// Upstairs the east wing's double doors are unlocked by the first of the
+// guards who come down its corridor once the ballroom is alerted (nazi11);
+// a player who slipped by the ballroom wakes him at the top of the stairs.
+// The west wing's double doors stay locked all level, and the
 // library's are opened only from inside it: the way in is from the roof.
-// Up a ladder from the room north of the dining room, across the roof,
+// Out of the dining room's north-west corner, along the narrow ledge outside it over
+// the courtyard, up a ladder at its west end, across the roof,
 // a pane of the library's glass skylight shot out, and down through it
 // (the fall hurts). Out of the library by its stairs down to the hall at
 // the chateau's back, where the rocket comes; then east, as far as the
@@ -29,14 +33,17 @@ goto   -688   480  -40  40   0 "south"
 goto   -176   480  -40  48   0 "east along the passage, 13 meters, to stairs going up to the north"
 goto   -176  1056  200  48   0 "north, up the long stairs"
 goto    176  1056  332  40   0 "east, up the stairs to the floor above"
+fight   300  1056  344  96   0 "the guard who comes down the corridor from the east, through its double doors: he unlocks them" nazi11
 goto   1040  1056  344  48   0 "east along the corridor, 22 meters, through the double doors, to its end"
 goto   1024  1584  344  48   0 "north along the corridor, 13 meters"
 goto    704  1584  344  40   0 "west"
 goto    480  1600  344  40   0 "on west, up over the step and down again"
 goto    304  1616  344  40   0 "west, through the dining room's doors"
-goto    272  1776  376  40   0 "north, up a step, out of the dining room"
-goto    240  1872  376  40   0 "north"
-goto   -448  1872  376  48   0 "west along the room, 17 meters, to the ladder at its west end"
+goto    328  1752  344  16   0 "north, to the dining room's north-west corner, by its north wall"
+goto    320  1777  376   9   0 "north, a jump up onto the narrow ledge along the wall: stop there. The drop to the courtyard, 12 meters, is close on your left"
+goto    252  1792  376  16   0 "west, sliding along the wall on your right, 3 meters, till it ends, and a step on round it to the north. Never step left: that is the drop"
+goto    250  1874  376  20   0 "north, out along the narrow ledge outside, 2 meters, to the wall: the drop is on your left"
+goto   -448  1874  376  40   0 "west along the ledge, 17 meters, the wall on your right, the drop on your left, to the ladder at its west end"
 goto   -480  1940  728  48   0 "up the ladder, facing north: F climbs. Step off north at the top, onto the roof"
 goto     64  1990  728  48   0 "east along the roof, 14 meters, to the glass skylights over the library"
 break    64  1990  728 140 118 "the pane of the library's skylight just north of you, at your feet: shoot it out. Then step north onto where it was, and drop into the library: the fall hurts" 64 2081 733
