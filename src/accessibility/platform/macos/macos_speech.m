@@ -12,8 +12,8 @@
  * on the application is read out by VoiceOver like any other app's
  * announcement, in the player's own voice. Medium priority, so it waits
  * behind what VoiceOver is already saying - the way NVDA queues - and
- * high priority only to cut in, which is how a stop is made: VoiceOver
- * has no other way for an app to silence it.
+ * high priority only for the line after a stop, to cut in: VoiceOver has
+ * no other way for an app to silence it.
  *
  * The system voice: AVSpeechSynthesizer, which queues by itself. A line
  * is queued behind the last unless ETA_MAC_BACKLOG are already waiting,
@@ -58,6 +58,9 @@ static id  gCounter;
 static int gRate;
 static int gPitch;
 static int gVolume = 100;
+/* A stop under VoiceOver: the next line cuts in (high priority) rather
+   than waiting behind what VoiceOver is saying. */
+static int gCutIn;
 
 static int ETA_MacSpeech_VoiceOverOn(void)
 {
@@ -127,7 +130,8 @@ int ETA_MacSpeech_Speak(const char *message)
 
         if (ETA_MacSpeech_VoiceOverOn())
         {
-            ETA_MacSpeech_Announce(text, NSAccessibilityPriorityMedium);
+            ETA_MacSpeech_Announce(text, gCutIn ? NSAccessibilityPriorityHigh : NSAccessibilityPriorityMedium);
+            gCutIn = 0;
             return 1;
         }
 
@@ -174,9 +178,10 @@ void ETA_MacSpeech_Stop(void)
     {
         if (ETA_MacSpeech_VoiceOverOn())
         {
-            /* VoiceOver has no stop for an app: a blank line said at high
-               priority cuts off what it was saying. */
-            ETA_MacSpeech_Announce(@" ", NSAccessibilityPriorityHigh);
+            /* VoiceOver has no stop for an app. A blank line said at high
+               priority was used, but VoiceOver reads a lone space out as
+               the word "space": the next line cuts in instead. */
+            gCutIn = 1;
             return;
         }
 
