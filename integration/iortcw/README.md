@@ -8388,6 +8388,20 @@ road to Paderborn, and the switch at its end.
   than about 6 metres on its own; with a drop step next it takes one of
   up to 11, so the way down through the library's skylight is found.
 
+## 0486 - menu-read-key-choices
+
+- **F7 in a menu says what is on it.** In the pause menu F7 read only
+  "Version:", the label in the menu's corner without its value: one
+  stray word, heard by the tester in the Super Soldier fight. F7 in a
+  menu now says its name, what can be chosen on it, then its own words:
+  "Game paused. In-game menu. Choices: Save, Load, Controls, Options,
+  System, Exit." The version corner is left out.
+- **The Load and Save menus' save details.** They were read as stray
+  letters: the screen points them at a buffer gone once drawn. They are
+  read from where the game keeps them.
+- Words that only repeat a choice are not said twice. A book's or the
+  notebook's page is read as before.
+
 ## Paderborn village's plan
 
 Paderborn village, the level after the Bramburg Dam, has a plan

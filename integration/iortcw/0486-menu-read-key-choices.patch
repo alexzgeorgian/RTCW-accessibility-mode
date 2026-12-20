@@ -1,0 +1,207 @@
+From c59a2cc78bfa194a51474e1d42d847cb5a3b0922 Mon Sep 17 00:00:00 2001
+From: alexzgeorgian <alexzgeorgian@icloud.com>
+Date: Sun, 20 Dec 2026 17:03:42 +0000
+Subject: [PATCH] F7 in a menu reads its name and choices, not "Version:"
+
+- F7 in the pause menu read only "Version:": the one line of words the
+  menu has, a label in its corner whose value was never read. F7 in a
+  menu now says the menu's name, then what can be chosen on it, then any
+  words of its own: "Game paused. In-game menu. Choices: Save, Load,
+  Controls, Options, System, Exit." The version corner is left out.
+- The Load and Save menus' save details were read as stray letters
+  ("8ZU"): the screen points them at a buffer gone once drawn. They are
+  read from where the game keeps them, "(no savegames)" when empty.
+- Words that only repeat a choice - the Load menu's title "Load" - are
+  not said twice. A book's or the notebook's page is read as before.
+---
+ SP/code/ui/ui_main.c   | 73 ++++++++++++++++++++++++++++++++++++++++--
+ SP/code/ui/ui_shared.c | 69 ++++++++++++++++++++++++++++++++++++++-
+ SP/code/ui/ui_shared.h |  1 +
+ 3 files changed, 139 insertions(+), 4 deletions(-)
+
+diff --git a/SP/code/ui/ui_main.c b/SP/code/ui/ui_main.c
+index df82a1a0..093e5e9e 100644
+--- a/SP/code/ui/ui_main.c
++++ b/SP/code/ui/ui_main.c
+@@ -8481,9 +8481,76 @@ static void UI_AccessibilityReadScreen( void ) {
+ 	if ( !menu ) {
+ 		return;
+ 	}
+-	if ( !ETA_MenuScreenText( menu, text, sizeof( text ) ) ) {
+-		UI_AccessibilitySay( "Nothing to read here" );
+-		return;
++	{
++		/* A page - a book, the notebook - is its words alone. Any other
++		   menu is its name, what it says and what can be chosen on it:
++		   the pause menu has no words of its own but its version line. */
++		char choices[1024], words[4096];
++		const char *name = menu->window.name, *title = NULL;
++		qboolean page = qfalse;
++		int i;
++
++		for ( i = 0; name && i < (int)( sizeof( eta_menus ) / sizeof( eta_menus[0] ) ); i++ ) {
++			if ( !Q_stricmp( name, eta_menus[i].menu ) ) {
++				title = eta_menus[i].name;
++				page = eta_menus[i].read;
++				break;
++			}
++		}
++		if ( !ETA_MenuScreenText( menu, words, sizeof( words ) ) ) {
++			words[0] = '\0';
++		}
++		if ( page || !ETA_MenuChoicesText( menu, choices, sizeof( choices ) ) ) {
++			choices[0] = '\0';
++		}
++		text[0] = '\0';
++		if ( title && !page ) {
++			Q_strcat( text, sizeof( text ), va( "%s. ", title ) );
++		}
++		if ( choices[0] ) {
++			Q_strcat( text, sizeof( text ), va( "Choices: %s. ", choices ) );
++		}
++		{
++			/* The page's words, less those that only repeat a choice -
++			   the Load menu's title "Load" and its Load button - and
++			   less the dots a line ends on. */
++			char *seg = words, *next;
++
++			while ( seg && *seg ) {
++				char bare[4096], *end;
++				qboolean said = qfalse;
++
++				next = strstr( seg, ". " );
++				if ( next ) {
++					*next = '\0';
++					next += 2;
++				}
++				Q_strncpyz( bare, seg, sizeof( bare ) );
++				for ( end = bare + strlen( bare ); end > bare && ( end[-1] == '.' || end[-1] == ' ' ); end-- ) {
++					end[-1] = '\0';
++				}
++				if ( choices[0] && bare[0] ) {
++					const char *c = choices;
++					size_t n = strlen( bare );
++
++					while ( ( c = Q_stristr( c, bare ) ) != NULL ) {
++						if ( ( c == choices || c[-1] == ' ' ) && ( !c[n] || c[n] == ',' || c[n] == '.' ) ) {
++							said = qtrue;
++							break;
++						}
++						c += n;
++					}
++				}
++				if ( bare[0] && !said ) {
++					Q_strcat( text, sizeof( text ), va( "%s. ", bare ) );
++				}
++				seg = next;
++			}
++		}
++		if ( !text[0] ) {
++			UI_AccessibilitySay( "Nothing to read here" );
++			return;
++		}
+ 	}
+ 	ETA_Speech_Stop();
+ 	ETA_Speech_SayLong( text );
+diff --git a/SP/code/ui/ui_shared.c b/SP/code/ui/ui_shared.c
+index c3aa49b3..874014ae 100644
+--- a/SP/code/ui/ui_shared.c
++++ b/SP/code/ui/ui_shared.c
+@@ -2452,7 +2452,23 @@ qboolean ETA_MenuScreenText( menuDef_t *menu, char *out, size_t outSize ) {
+ 
+ 		/* A message held in a cvar - the error popup's com_errorMessage -
+ 		   is read the way the screen draws it. */
+-		if ( item->text && item->text[0] ) {
++		if ( item->textSavegameInfo ) {
++			/* The chosen save's details. The screen points the item's
++			   text at a buffer gone once it is drawn, read here as stray
++			   letters - "8ZU" - so they are read where it gets them. */
++			DC->getCVarString( "ui_savegameInfo", text, sizeof( text ) );
++		} else if ( item->cvar && !Q_stricmp( item->cvar, "version" ) ) {
++			/* The pause menu's corner: "Version:" and the engine's build
++			   string. F7 read the label alone, "Version:", heard as one
++			   stray word; the build string is no better aloud. */
++			continue;
++		} else if ( item->text && item->text[0] && item->cvar && item->type == ITEM_TYPE_EDITFIELD ) {
++			/* A label and the value it labels, said together. */
++			char value[256];
++
++			DC->getCVarString( item->cvar, value, sizeof( value ) );
++			Com_sprintf( text, sizeof( text ), "%s %s", item->text, value );
++		} else if ( item->text && item->text[0] ) {
+ 			Q_strncpyz( text, item->text, sizeof( text ) );
+ 		} else if ( item->cvar && item->type == ITEM_TYPE_TEXT ) {
+ 			DC->getCVarString( item->cvar, text, sizeof( text ) );
+@@ -2486,6 +2502,57 @@ qboolean ETA_MenuScreenText( menuDef_t *menu, char *out, size_t outSize ) {
+ 	}
+ 	return out[0] ? qtrue : qfalse;
+ }
++
++static qboolean ETA_ItemInert( itemDef_t *item );
++
++/* What can be chosen on a menu, in order, as the keyboard reaches it:
++   "Save, Load, Controls". The read key says it, so a menu with no words
++   of its own - the pause menu - is not read as nothing. */
++qboolean ETA_MenuChoicesText( menuDef_t *menu, char *out, size_t outSize ) {
++	int i;
++
++	out[0] = '\0';
++	if ( !menu ) {
++		return qfalse;
++	}
++	for ( i = 0; i < menu->itemCount; i++ ) {
++		itemDef_t *item = menu->items[i];
++		const char *label;
++		char clean[ETA_MAX_MENU_TEXT_LENGTH];
++
++		if ( !( item->window.flags & WINDOW_VISIBLE ) || item->window.flags & WINDOW_DECORATION
++			 || item->type == ITEM_TYPE_TEXT || ETA_ItemInert( item ) ) {
++			continue;
++		}
++		if ( item->cvarFlags & ( CVAR_SHOW | CVAR_HIDE ) && !Item_EnableShowViaCvar( item, CVAR_SHOW ) ) {
++			continue;
++		}
++		if ( item->cvarFlags & ( CVAR_ENABLE | CVAR_DISABLE ) && !Item_EnableShowViaCvar( item, CVAR_ENABLE ) ) {
++			continue;
++		}
++		if ( !( label = ETA_MenuItem_Label( item ) ) ) {
++			continue;
++		}
++		Q_strncpyz( clean, label, sizeof( clean ) );
++		Q_CleanStr( clean );
++		{
++			/* "Delete..." is said "Delete". */
++			size_t n = strlen( clean );
++
++			while ( n > 0 && ( clean[n - 1] == '.' || clean[n - 1] == ' ' ) ) {
++				clean[--n] = '\0';
++			}
++		}
++		if ( !clean[0] ) {
++			continue;
++		}
++		if ( out[0] ) {
++			Q_strcat( out, outSize, ", " );
++		}
++		Q_strcat( out, outSize, clean );
++	}
++	return out[0] ? qtrue : qfalse;
++}
+ #else
+ #define ETA_ITEM_REACHED( item, key ) \
+ 	( Rect_ContainsPoint( &( item )->window.rect, DC->cursorx, DC->cursory ) \
+diff --git a/SP/code/ui/ui_shared.h b/SP/code/ui/ui_shared.h
+index 124d2be1..c6ab6336 100644
+--- a/SP/code/ui/ui_shared.h
++++ b/SP/code/ui/ui_shared.h
+@@ -464,6 +464,7 @@ extern void ( *ETA_MenuOpened )( menuDef_t *menu );
+ void ETA_MenuItem_NarrateTextFieldKey( itemDef_t *item, const char *before, int beforeCursor );
+ void ETA_MenuItem_NarrateTextFieldValue( itemDef_t *item );
+ qboolean ETA_MenuScreenText( menuDef_t *menu, char *out, size_t outSize );
++qboolean ETA_MenuChoicesText( menuDef_t *menu, char *out, size_t outSize );
+ #endif
+ void Menu_HandleMouseMove( menuDef_t *menu, float x, float y );
+ void Menu_ScrollFeeder( menuDef_t *menu, int feeder, qboolean down );
+-- 
+2.43.0
+
