@@ -8363,6 +8363,14 @@ road to Paderborn, and the switch at its end.
   alarm box was never done and O kept the player in front of it. A dead
   alarm box now counts as gone.
 
+## 0484 - mp-plan-aim-stand-ins
+
+- **The Mac build again.** The multiplayer game builds the campaign's
+  way-finder too, but has no level plans. 0478 and 0479 had the
+  way-finder ask the plan what to aim at, and the Mac's compiler refuses
+  a call to a function the multiplayer game never declares. Multiplayer
+  now has stand-ins that say there is nothing to aim at.
+
 ## Paderborn village's plan
 
 Paderborn village, the level after the Bramburg Dam, has a plan

@@ -1,0 +1,39 @@
+From f9b8d0a7fee3a7bd5f8dbf9ef68a479a1699bab4 Mon Sep 17 00:00:00 2001
+From: alexzgeorgian <alexzgeorgian@icloud.com>
+Date: Sun, 20 Dec 2026 02:29:23 +0000
+Subject: [PATCH] Multiplayer has no level plans: stand-ins for the plan's aim,
+ so the Mac builds
+
+---
+ SP/code/cgame/cg_accessibility_route.c | 15 +++++++++++++++
+ 1 file changed, 15 insertions(+)
+
+diff --git a/SP/code/cgame/cg_accessibility_route.c b/SP/code/cgame/cg_accessibility_route.c
+index 9506cc46..efd9bd98 100644
+--- a/SP/code/cgame/cg_accessibility_route.c
++++ b/SP/code/cgame/cg_accessibility_route.c
+@@ -24,6 +24,21 @@
+ #include "navigation/navigation_system.h"
+ #include "speech/speech_manager.h"
+ 
++#ifdef ETA_ROUTE_MP
++/* Multiplayer has no level plans: nothing for the plan to aim at. The
++   Mac's compiler refuses a call to a function never declared. */
++static qboolean CG_AccessibilityPlanAim(vec3_t aim)
++{
++	(void)aim;
++	return qfalse;
++}
++
++static qboolean CG_AccessibilityPlanAimPress(void)
++{
++	return qfalse;
++}
++#endif
++
+ /**
+  * @brief A place the player chose to go, and the way there.
+  *
+-- 
+2.43.0
+
