@@ -8371,6 +8371,23 @@ road to Paderborn, and the switch at its end.
   a call to a function the multiplayer game never declares. Multiplayer
   now has stand-ins that say there is nothing to aim at.
 
+## 0485 - plan-ledges-and-drops
+
+- **A tight step is reached where the plan says.** O said "Marker
+  reached" within 32 units of a plan's step, but a step on a narrow ledge
+  can ask for 16: in Chateau Schufstaffel's dining room O said it a metre
+  short of the corner, the plan still waited, and O went round again. A
+  plan's step now counts as reached only once the plan counts it.
+- **A jump up onto a narrow ledge is taken standing.** The jump helper
+  ran at a jump up onto the dining room's balcony rail, a metre wide with
+  a 12 metre drop behind it, and flew over it. A jump up whose landing
+  has a drop just beyond it now counts as small, and is taken standing
+  against the side.
+- **A drop step.** A new kind of plan step, drop: walk to it, down off an
+  edge, a fall that hurts. The way-finder will not take a fall of more
+  than about 6 metres on its own; with a drop step next it takes one of
+  up to 11, so the way down through the library's skylight is found.
+
 ## Paderborn village's plan
 
 Paderborn village, the level after the Bramburg Dam, has a plan
@@ -8404,3 +8421,33 @@ falls:
 Played through in one run from the level's start, about ten minutes: all
 five officers, both alarm boxes, no alarm, all seven objectives, and the
 chateau loads.
+
+## Chateau Schufstaffel's plan
+
+Chateau Schufstaffel, after Paderborn village, has a plan
+(`release/rtcw/eta_plans/chateau.plan`):
+
+- **Up from the wine cellar** through the cellars and their passages to
+  the long stairs up to the floor above.
+- **The east wing's double doors** are unlocked by the first guard who
+  comes down its corridor (nazi11). He comes once the ballroom is
+  alerted; a player who slipped by it wakes him at the top of the stairs,
+  and the plan's fight step waits for him there.
+- **Over the balcony.** The library's own doors open only from inside,
+  so the way in is from the roof: out of the dining room's north-west
+  corner, a standing jump up onto its balcony's rail, along the rail and
+  the narrow ledge over the hall 12 metres below, up the ladder at the
+  ledge's west end, across the roof, a pane of the library's skylight
+  shot out, and down through it (the fall hurts).
+- **General von Shurber**, the first objective, is the officer the level
+  calls nazi18. He comes in when the player climbs that ladder and walks
+  up and down a room at the far end of the hallway west of the library,
+  through two pairs of double doors that unlock as the player comes. The
+  plan goes to him and back; the way out stays shut until he is dead.
+- **Out**: down the library's stairs to the hall at the chateau's back,
+  where a rocket blows open its wooden wall, east to the last hallway,
+  whose guards unlock the door north, and out at the chateau's back.
+
+Played through in one run from the level's start, about five minutes:
+the general, both objectives, and the next level, Unhallowed Ground,
+loads.

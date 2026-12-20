@@ -1,0 +1,274 @@
+From aef9fdc9a494217ba6e9725c7f29379339d9da0b Mon Sep 17 00:00:00 2001
+From: alexzgeorgian <alexzgeorgian@icloud.com>
+Date: Sun, 20 Dec 2026 04:34:33 +0000
+Subject: [PATCH] Narrow ledges, plan markers reached only where the plan says,
+ and drop steps
+
+- A plan's goto or drop step whose marker is within reach is "reached"
+  only once the plan counts it reached, so O no longer says "Marker
+  reached" a metre short of a tight step and loops.
+- A jump up onto a narrow ledge (a drop just beyond the landing) counts
+  as a small jump and is taken standing against the side, never at a
+  run, so the player lands on it instead of flying over.
+- A new plan step kind, drop: walk to it, down off an edge. With a drop
+  step next, the way-finder takes falls up to 448 units, so the way
+  down through Chateau Schufstaffel's library skylight is found.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Pct3fLVr63DaiYFrUJ3EpA
+---
+ SP/code/cgame/cg_accessibility_keys.c  | 27 +++++++++-
+ SP/code/cgame/cg_accessibility_plan.c  | 37 ++++++++++++-
+ SP/code/cgame/cg_accessibility_route.c | 73 +++++++++++++++++++++++++-
+ SP/code/cgame/cg_local.h               |  2 +
+ 4 files changed, 136 insertions(+), 3 deletions(-)
+
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index 26e4440b..4ff6296f 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -4424,6 +4424,31 @@ static struct
+ #define ETA_GUIDE_KEY_JUMP   "991"
+ #define ETA_GUIDE_KEY_CROUCH "990"
+ 
++
++/* A jump up onto something small - a crate, or a rail's top with a drop
++   past it - taken from its side, walked up against it, never at a run:
++   at the Chateau the walk guide jumped at the balcony rail as the edge
++   came, at a run, and carried the test player over it into the hall
++   below. Pressed against its side, the jump goes up, and onto it. */
++static qboolean ETA_GuideJumpSmallNotYet(void)
++{
++	vec3_t edge, landing, gap;
++
++	if (!CG_AccessibilityMarkerJumpSmall() || !CG_AccessibilityMarkerJumpInfo(edge, landing))
++	{
++		return qfalse;
++	}
++	VectorSubtract(landing, cg.predictedPlayerState.origin, gap);
++	if (gap[2] <= 24.0f)
++	{
++		return qfalse;
++	}
++	/* Close to where it lands, or stopped against its side. */
++	return (qboolean)( sqrtf(gap[0] * gap[0] + gap[1] * gap[1]) >= 56.0f
++	                   && sqrtf(cg.predictedPlayerState.velocity[0] * cg.predictedPlayerState.velocity[0]
++	                            + cg.predictedPlayerState.velocity[1] * cg.predictedPlayerState.velocity[1]) >= 40.0f );
++}
++
+ static void ETA_GuideJump(qboolean down)
+ {
+ 	if (down == eta_guide.jumpHeld)
+@@ -4858,7 +4883,7 @@ static void ETA_GuideFrame(void)
+ 	{
+ 		ETA_GuideJump(qfalse);
+ 	}
+-	else if (!eta_guide.jumpHeld && CG_AccessibilityMarkerJumpNow()
++	else if (!eta_guide.jumpHeld && CG_AccessibilityMarkerJumpNow() && !ETA_GuideJumpSmallNotYet()
+ 	         && (cg.time - eta_guide.jumpAt > 1000 || cg.time < eta_guide.jumpAt))
+ 	{
+ 		ETA_GuideJump(qtrue);
+diff --git a/SP/code/cgame/cg_accessibility_plan.c b/SP/code/cgame/cg_accessibility_plan.c
+index a6cab2bf..34ce5f5a 100644
+--- a/SP/code/cgame/cg_accessibility_plan.c
++++ b/SP/code/cgame/cg_accessibility_plan.c
+@@ -9,7 +9,8 @@
+  * place - once the game has used it up, that place and every step
+  * before it are done.
+  *
+- * goto, goal: walk to it. press: a switch, done once its door is open.
++ * goto, goal: walk to it. drop: walk to it, off an edge - a fall that
++ * hurts, and the way there may take it. press: a switch, done once its door is open.
+  * spot: walked over, done once its door unlocks. wait: a door that opens
+  * by itself - soldiers come through it, or enemies die - done once open.
+  * break: a place to shoot from, done once the brush model ref is gone -
+@@ -897,6 +898,40 @@ qboolean CG_AccessibilityPlanAimPress(void)
+ 	return (qboolean)( eta_plan.done < eta_plan.count && !Q_stricmp(eta_plan.steps[eta_plan.done].kind, "press") );
+ }
+ 
++/* The plan's next step a place to walk to, at this point, and not yet
++   come to: its marker is not reached either. A step a ledge's width
++   across: the Chateau's dining room corner, by the jump up onto the
++   narrow ledge over the courtyard, counted from half a metre - "Marker
++   reached" was said a metre short, and O, pressed again, led to the same
++   place, round and round, the test player standing still. */
++/* The plan's next step a drop: down off an edge, a fall that hurts - the
++   way to it may take it (cg_accessibility_route.c). */
++qboolean CG_AccessibilityPlanDropNext(void)
++{
++	ETA_PlanRead();
++	return (qboolean)( eta_plan.done < eta_plan.count && !Q_stricmp(eta_plan.steps[eta_plan.done].kind, "drop") );
++}
++
++qboolean CG_AccessibilityPlanHolds(const vec3_t point)
++{
++	const etaPlanStep_t *s;
++	vec3_t              d;
++
++	ETA_PlanRead();
++	if (eta_plan.done >= eta_plan.count)
++	{
++		return qfalse;
++	}
++	s = &eta_plan.steps[eta_plan.done];
++	if (Q_stricmp(s->kind, "goto") && Q_stricmp(s->kind, "drop"))
++	{
++		return qfalse;
++	}
++	VectorSubtract(s->at, point, d);
++	d[2] = 0.0f;
++	return (qboolean)( VectorLength(d) <= 48.0f && !ETA_PlanAt(s) );
++}
++
+ /* The brush model of the plan's next step: a door step's door. */
+ int CG_AccessibilityPlanDoor(void)
+ {
+diff --git a/SP/code/cgame/cg_accessibility_route.c b/SP/code/cgame/cg_accessibility_route.c
+index efd9bd98..7ffff3ae 100644
+--- a/SP/code/cgame/cg_accessibility_route.c
++++ b/SP/code/cgame/cg_accessibility_route.c
+@@ -37,6 +37,17 @@ static qboolean CG_AccessibilityPlanAimPress(void)
+ {
+ 	return qfalse;
+ }
++
++static qboolean CG_AccessibilityPlanHolds(const vec3_t point)
++{
++	(void)point;
++	return qfalse;
++}
++
++static qboolean CG_AccessibilityPlanDropNext(void)
++{
++	return qfalse;
++}
+ #endif
+ 
+ /**
+@@ -188,6 +199,7 @@ static void ETA_MarkerEye(vec3_t eye)
+    five out of it; the radar base's first duct ends, past its grate, a
+    little over five metres up. */
+ #define ETA_ROUTE_SEARCH_DROP   232.0f
++#define ETA_ROUTE_PLAN_DROP     448.0f  /* a plan's drop step: hurts, never kills */
+ #define ETA_ROUTE_BUDGET_MS     8       /* searching per frame, at most: the forest's 150 metres took 0.7 s; twice that
+                                            since the way keeps clear of soldiers, so twice the share */
+ #define ETA_ROUTE_BUDGET_STEP   4       /* squares between looks at the clock */
+@@ -224,6 +236,7 @@ typedef struct
+ 	qboolean overEdge;    /* steer is across a jump or up a ladder */
+ 	qboolean onWay;       /* steer is the way's next point, from on the way */
+ 	qboolean jumps;       /* this search may jump: there was no way without */
++	qboolean deepDrop;    /* the level's plan drops here, a fall that hurts: the way may take it */
+ 	qboolean throughMines; /* this search may cross a mine: there was no way round */
+ 	vec3_t   stairsAt;    /* the foot of the stairs last told of */
+ 	qboolean saidStairs;
+@@ -729,7 +742,12 @@ static int ETA_RouteMoveExact(void *context, const float from[3], float to[3])
+ 	   four metres back to the street, and from the street went up the
+ 	   ladder again - the tester kept climbing, and never got to the
+ 	   rifle on the walkway. */
+-	down[2] -= 18.0f + ( lift > 0.0f ? lift : 0.0f ) + ( eta_route.jumps ? ETA_ROUTE_SEARCH_DROP : ETA_ROUTE_MAX_DROP );
++	/* Or as deep as the level's plan says to drop, a fall that hurts but
++	   does not kill: the Chateau's library, ten metres below the hole in
++	   its skylight, the only way in. The way went the long way round,
++	   back down the roof's ladder, and on and on. */
++	down[2] -= 18.0f + ( lift > 0.0f ? lift : 0.0f )
++	           + ( eta_route.deepDrop ? ETA_ROUTE_PLAN_DROP : eta_route.jumps ? ETA_ROUTE_SEARCH_DROP : ETA_ROUTE_MAX_DROP );
+ 
+ 	ETA_RouteFloorTrace(&trace, start, down, footMins, footMaxs);
+ 
+@@ -2363,6 +2381,7 @@ static void ETA_RoutePlanWith(qboolean jumps)
+ 	eta_route.along     = 0;
+ 	eta_route.saidJump  = -1;
+ 	eta_route.jumps     = jumps;
++	eta_route.deepDrop  = (qboolean)( !Q_stricmp(eta_marker.name, "the way on") && CG_AccessibilityPlanDropNext() );
+ 
+ 	eta_route.throughMines = qfalse;
+ 	eta_routeAvoidNew      = qfalse;
+@@ -3523,6 +3542,48 @@ qboolean CG_AccessibilityOnSmallFooting(void)
+ 	return lastSmall;
+ }
+ 
++/* A jump up whose landing is narrow along the jump: a stride or so on
++   past it, no floor at its height - a drop. The Chateau's balcony rail,
++   jumped onto at its corner from the floor beside it: wide there both
++   ways, and so sprinted at, and the test player flew over it into the
++   hall twelve metres below. A wall past it stops the player: no drop. */
++static qboolean ETA_RouteJumpOverrun(const vec3_t edge, const vec3_t landing)
++{
++	static const vec3_t thinMins = { -2.0f, -2.0f, 0.0f };
++	static const vec3_t thinMaxs = { 2.0f, 2.0f, 0.0f };
++	vec3_t              dir;
++	float               top = landing[2] - 24.0f, d;
++
++	if (landing[2] <= edge[2] + 8.0f)
++	{
++		return qfalse;
++	}
++	VectorSubtract(landing, edge, dir);
++	dir[2] = 0.0f;
++	if (VectorNormalize(dir) < 1.0f)
++	{
++		return qfalse;
++	}
++	for (d = 16.0f; d <= 64.0f; d += 8.0f)
++	{
++		trace_t tr;
++		vec3_t  a, b;
++
++		VectorSet(a, landing[0] + dir[0] * d, landing[1] + dir[1] * d, top + 8.0f);
++		VectorSet(b, a[0], a[1], top - 64.0f);
++		ETA_RouteFloorTrace(&tr, a, b, thinMins, thinMaxs);
++		if (tr.startsolid || tr.allsolid)
++		{
++			return qfalse;
++		}
++		if (tr.fraction >= 1.0f)
++		{
++			return qtrue;
++		}
++	}
++	return qfalse;
++}
++
+ /* A jump's landing moved to the middle of what it lands on; whether it is
+    from or onto something small. Worked out once for each jump. */
+ static qboolean ETA_RouteJumpFooting(const vec3_t edge, vec3_t landing)
+@@ -3543,6 +3604,10 @@ static qboolean ETA_RouteJumpFooting(const vec3_t edge, vec3_t landing)
+ 	{
+ 		lastSmall = qtrue;
+ 	}
++	if (!lastSmall && ( ETA_RouteJumpOverrun(edge, landing) || ETA_RouteJumpOverrun(edge, lastMiddle) ))
++	{
++		lastSmall = qtrue;
++	}
+ 	known = qtrue;
+ 	VectorCopy(lastMiddle, landing);
+ 	return lastSmall;
+@@ -5640,6 +5705,12 @@ void CG_AccessibilityMarkerFrame(void)
+ 			arrived = (qboolean)( fabsf(flat[2]) < 48.0f );
+ 			flat[2] = 0.0f;
+ 			arrived = (qboolean)( arrived && VectorLength(flat) <= ETA_MARKER_ONTO_UNITS );
++			/* The plan's own place: reached when the plan counts it come
++			   to, and not before - a step a ledge's width across. */
++			if (arrived && !Q_stricmp(eta_marker.name, "the way on") && CG_AccessibilityPlanHolds(eta_marker.origin))
++			{
++				arrived = qfalse;
++			}
+ 		}
+ 		/* Soldiers to beat: reached only in sight of where they are.
+ 		   At Kugelstadt one stood in the next room, three metres off
+diff --git a/SP/code/cgame/cg_local.h b/SP/code/cgame/cg_local.h
+index 92a95aa9..b1a97ff6 100644
+--- a/SP/code/cgame/cg_local.h
++++ b/SP/code/cgame/cg_local.h
+@@ -2262,6 +2262,8 @@ float CG_AccessibilityPlanAirAfter( int i );
+ float CG_AccessibilityPlanSwimNext( void );
+ qboolean CG_AccessibilityPlanAim( vec3_t aim );
+ qboolean CG_AccessibilityPlanAimPress( void );
++qboolean CG_AccessibilityPlanHolds( const vec3_t point );
++qboolean CG_AccessibilityPlanDropNext( void );
+ int CG_AccessibilityPlanDoor( void );
+ qboolean CG_AccessibilityPlanFoe( vec3_t at, int *aichar );
+ qboolean CG_AccessibilityPlanFoeLead( const char *before );
+-- 
+2.43.0
+

@@ -2,22 +2,26 @@
 // under the chateau, up through its cellars and the floor above, and down
 // into the hall at its back, where a rocket blows open the wooden wall to
 // the way out. Worked out from the level's script and walked in the game.
-// The briefing's first objective, General von Shurber, cannot be met: the
-// level's script meets it when a soldier called nazi17 dies, and the map
-// has no such soldier. The way out does not wait on it.
+// The briefing's first objective, General von Shurber, is the officer the
+// level calls nazi18: he comes in when you climb the ladder to the roof,
+// and walks up and down a room at the far end of the hallway west of the
+// library. The way out does not open until he is dead, so from the
+// library the way goes west along the hallway to him, and back.
 // Upstairs the east wing's double doors are unlocked by the first of the
 // guards who come down its corridor once the ballroom is alerted (nazi11);
 // a player who slipped by the ballroom wakes him at the top of the stairs.
 // The west wing's double doors stay locked all level, and the
 // library's are opened only from inside it: the way in is from the roof.
-// Out of the dining room's north-west corner, along the narrow ledge outside it over
-// the courtyard, up a ladder at its west end, across the roof,
+// Out of the dining room's north-west corner, up onto its balcony's rail,
+// along it and the narrow ledge over the hall below, up a ladder at the
+// ledge's west end, across the roof,
 // a pane of the library's glass skylight shot out, and down through it
 // (the fall hurts). Out of the library by its stairs down to the hall at
 // the chateau's back, where the rocket comes; then east, as far as the
 // last hallway, whose guards unlock the door north to the way out.
 // One step a line:
 //   kind x y z radius ref "what O says"
+// drop: walked to, down off an edge - a fall that hurts; the way there may take it.
 goto    576  1088 -216  48   0 "west through the wine cellar, to its far west end"
 goto    576  1600 -164  48   0 "north, up the stairs at the cellar's north end"
 goto    416  1648  -88  40   0 "on up the stairs, west, to the start of a long corridor"
@@ -40,15 +44,22 @@ goto    704  1584  344  40   0 "west"
 goto    480  1600  344  40   0 "on west, up over the step and down again"
 goto    304  1616  344  40   0 "west, through the dining room's doors"
 goto    328  1752  344  16   0 "north, to the dining room's north-west corner, by its north wall"
-goto    320  1777  376   9   0 "north, a jump up onto the narrow ledge along the wall: stop there. The drop to the courtyard, 12 meters, is close on your left"
-goto    252  1792  376  16   0 "west, sliding along the wall on your right, 3 meters, till it ends, and a step on round it to the north. Never step left: that is the drop"
-goto    250  1874  376  20   0 "north, out along the narrow ledge outside, 2 meters, to the wall: the drop is on your left"
+goto    256  1796  376  16   0 "west, a jump up onto the top of the balcony's rail, a metre wide, and a step north along it: stop there. The hall is 12 meters below, on the far side of the rail"
+goto    250  1874  376  20   0 "north, along the top of the rail, 2 meters, to the wall ahead: the drop is on your left"
 goto   -448  1874  376  40   0 "west along the ledge, 17 meters, the wall on your right, the drop on your left, to the ladder at its west end"
 goto   -480  1940  728  48   0 "up the ladder, facing north: F climbs. Step off north at the top, onto the roof"
 goto     64  1990  728  48   0 "east along the roof, 14 meters, to the glass skylights over the library"
 break    64  1990  728 140 118 "the pane of the library's skylight just north of you, at your feet: shoot it out. Then step north onto where it was, and drop into the library: the fall hurts" 64 2081 733
-goto     64  2112  346  64   0 "north, onto where the glass was: down into the library"
-goto   -368  2240  344  40   0 "west across the library, to the top of the stairs down, in its north wall"
+drop     64  2112  346  64   0 "north, over the edge where the glass was, and down into the library, 10 meters below: the fall hurts. The edge stops you: W again goes over"
+goto   -560  2112  344  40   0 "west across the library and out of its west side, to the double doors of the hallway beyond: they unlock as you come"
+goto  -1376  2160  344  40   0 "west along the hallway, 23 meters, through a second pair of double doors, to its end"
+goto  -1488  2272  344  40   0 "north-west, through the doorway"
+goto  -1488  2688  344  48   0 "north, 13 meters, into the room at the hallway's far end"
+fight -1792  2672  344 192   0 "General von Shurber, the officer who walks up and down this room, west of you: the first objective" nazi18
+goto  -1488  2272  344  48   0 "back east, then south, 13 meters, to the doorway"
+goto  -1376  2160  344  40   0 "south-east, through the doorway, into the hallway"
+goto   -560  2112  344  48   0 "east along the hallway, 23 meters, back through both pairs of double doors"
+goto   -368  2240  344  40   0 "east, into the library, to the top of the stairs down, in its north wall"
 goto   -352  2600  164  48   0 "north, down the stairs"
 goto     16  2608   -4  48   0 "east, down the stairs to the ground floor"
 goto    160  2624  -24  40   0 "east, into the hall at the back of the chateau"
