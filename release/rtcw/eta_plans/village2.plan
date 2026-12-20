@@ -27,10 +27,18 @@ goto    768   200 -296  24   0 "north along the west passage, out to the open en
 goto    808   320 -296  24   0 "on north, to the cellar's far end: a ladder up the east wall"
 goto    800   332   24  48   0 "up the ladder, facing east: F climbs. Step off west at the top"
 goto    768   172   24  48   0 "south, out of the house at the underground's end"
-break   660   560   26  72 139 "the alarm box on the house at the north side of the square, at head height: shoot it now, before its guard gets to it. Once it is dead, no alarm can ring" 772 576 58
+break   700   540   26 140 139 "the alarm box on the house at the north side of the square, at head height: shoot it now, before its guard gets to it. Once it is dead, no alarm can ring" 772 576 58
 fight   888  1824   72  96   0 "Major Hochstedder, by the inn at the north of the village" officer1
 fight  2920   -96  -24  96   0 "General von Stauff, in the house by the river" officer2
+goto   1816  -946  -40  24   0 "into the house at the south-east corner, up the steps from the street on its north side, to the door in the west wall of its first room"
+goto   1740  -944  -40  40   0 "west through that door: F opens it"
+goto   1740 -1068  -40  40   0 "south along that street, to an opening in its east wall: Colonel Strache's room is through it, to the east"
 fight  1912 -1072  -24  96   0 "Colonel Strache, at the south-east corner" officer3
+goto    796  -292   24  40   0 "to the house with the library, west of the underground's stairs: its door is off the lane on its west side"
+goto    924  -292   24  40   0 "east, into the house"
+goto    924  -476   24  40   0 "south through the house"
+goto   1130  -478   56  40   0 "east, up the steps, to the upper floor"
+goto   1290  -486   56  40   0 "on east, to the room below the library"
 fight  1304  -336   64  96   0 "Burkhalter's orderly, in the house with the library, first: shot after his general, he runs for help" 04_help1
 fight  1448  -248   64  96   0 "General Burkhalter, in the library" officer4
 fight  -224   160   48  96   0 "General Haupman, in the west of the village" officer5
