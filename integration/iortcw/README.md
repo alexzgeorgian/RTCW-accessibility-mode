@@ -8362,3 +8362,37 @@ road to Paderborn, and the switch at its end.
   stays where it was, broken, so Paderborn village's step at the first
   alarm box was never done and O kept the player in front of it. A dead
   alarm box now counts as gone.
+
+## Paderborn village's plan
+
+Paderborn village, the level after the Bramburg Dam, has a plan
+(`release/rtcw/eta_plans/village2.plan`). Every alarm in the village
+ends the same way: one guard runs to one alarm box. Anyone who sees the
+player, hears a shot or finds a body sets him off. So the plan keeps the
+player out of sight first and makes the alarm safe before any officer
+falls:
+
+- **The underground first**, past the officers: south-west along its
+  long passage, north up a side passage to a small button low on the
+  north wall, which slides open a hidden wall in the wine cellar, then
+  between the wine racks to the ladder up and out into a house on the
+  square.
+- **The first alarm box**, on the house at the north of the square: shot
+  from in front of it, at head height. Its guard comes out of the
+  underground's house with the player, so it is shot at once; once it is
+  dead, no alarm can ring.
+- **The five officers**, one by one: Hochstedder by the inn, von Stauff
+  by the river, Strache in the south-east corner (into his house by the
+  steps from the street, then west through a door and round into his
+  room), Burkhalter in his library (into his house by its lane door, the
+  way his own guards run out of it), and Haupman in the west, reached
+  out of the north side of Burkhalter's house, across the open ground and
+  down the steps to the street. The lane by the library has a ladder,
+  but it is climbed from the street, not from the lane.
+- **The second alarm box**, on the wall by the road to the chateau, shot
+  before its guard gets to it, and then north-west along the road to the
+  chateau.
+
+Played through in one run from the level's start, about ten minutes: all
+five officers, both alarm boxes, no alarm, all seven objectives, and the
+chateau loads.
