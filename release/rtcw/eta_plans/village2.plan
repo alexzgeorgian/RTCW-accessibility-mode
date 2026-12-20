@@ -41,6 +41,10 @@ goto   1130  -478   56  40   0 "east, up the steps, to the upper floor"
 goto   1290  -486   56  40   0 "on east, to the room below the library"
 fight  1304  -336   64  96   0 "Burkhalter's orderly, in the house with the library, first: shot after his general, he runs for help" 04_help1
 fight  1448  -248   64  96   0 "General Burkhalter, in the library" officer4
+goto    672   -96   24  48   0 "back down and out of the house by its north side, then west across the open ground. Not the lane on its west side: its ladder is climbed from the street, not from the lane"
+goto    352   -64   24  40   0 "on west, to the top of the steps down to the street"
+goto    240  -336 -104  48   0 "down the steps, south-west, to the street"
+goto   -144  -208   48  48   0 "west along the street, and up the steps at its end"
 fight  -224   160   48  96   0 "General Haupman, in the west of the village" officer5
-break -1100  1044  -38  40 148 "the second alarm box, on the wall to the east, by the road to the chateau: shoot it from here before the last guard reaches it" -988 1044 2
+break -1100  1044  -40 140 148 "the second alarm box, on the wall to the east, by the road to the chateau: shoot it from here before the last guard reaches it" -988 1044 2
 goto  -1776  2040 -168  64   0 "north-west along the road, to the chateau"
