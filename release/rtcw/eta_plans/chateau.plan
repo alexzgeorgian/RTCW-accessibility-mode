@@ -1,0 +1,35 @@
+// Chateau Schufstaffel, after Paderborn village: from the wine cellar
+// under the chateau, up through its cellars and the floor above, and down
+// into the hall at its back, where a rocket blows open the wooden wall to
+// the way out. Worked out from the level's script and walked in the game.
+// The briefing's first objective, General von Shurber, cannot be met: the
+// level's script meets it when a soldier called nazi17 dies, and the map
+// has no such soldier. The way out does not wait on it. One step a line:
+//   kind x y z radius ref "what O says"
+goto    576  1088 -216  48   0 "west through the wine cellar, to its far west end"
+goto    576  1600 -164  48   0 "north, up the stairs at the cellar's north end"
+goto    416  1648  -88  40   0 "on up the stairs, west, to the start of a long corridor"
+goto   -880  1680  -88  64   0 "west along the corridor, 33 meters, to its far end"
+goto   -976  1696  -72  32   0 "up the steps at the corridor's west end"
+goto  -1008  1568  -40  40   0 "south, through the opening at the west end of the boarded-up wall, into the room beyond"
+goto   -832  1464  -40  40   0 "south-east, to the doorway in the room's south wall"
+goto   -832  1152  -40  40   0 "south, between the racks, through the gap in the next wall, to a passage"
+goto  -1072  1152  -40  40   0 "west along the passage, to its end"
+goto  -1072   672  -40  48   0 "south along the passage, 12 meters"
+goto   -688   640  -40  40   0 "east"
+goto   -688   480  -40  40   0 "south"
+goto   -176   480  -40  48   0 "east along the passage, 13 meters, to stairs going up to the north"
+goto   -176  1056  200  48   0 "north, up the long stairs"
+goto   -432  1056  332  40   0 "west, up the stairs to the floor above"
+goto  -1488  1056  344  48   0 "west along the corridor, 27 meters, to its end"
+goto  -1488  1952  344  48   0 "north along the corridor, 22 meters"
+goto  -1376  2064  344  40   0 "north-east, round the corner"
+goto   -368  2064  344  48   0 "east along the corridor, 25 meters"
+goto   -368  2240  344  40   0 "north, to the top of the stairs"
+goto   -352  2600  164  48   0 "north, down the stairs"
+goto     16  2608   -4  48   0 "east, down the stairs to the ground floor"
+goto    160  2624  -24  40   0 "east, into the hall at the back of the chateau"
+goto    160  2368  -24  64   0 "south along the hall: the chateau's rear exit. A rocket blows open the wooden wall on its east side"
+goto    416  2400  -24  48   0 "east, through the wall the rocket blew open"
+goto    864  2400  -24  48   0 "east, 11 meters"
+goto    864  3280  -24  64   0 "north, 22 meters, out at the chateau's back: the way out of the level"
