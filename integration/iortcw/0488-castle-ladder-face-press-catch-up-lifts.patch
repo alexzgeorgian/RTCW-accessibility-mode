@@ -1,0 +1,148 @@
+From 345ae1f766077ed1b2c53cd1c54d4063d50e4902 Mon Sep 17 00:00:00 2001
+From: alexzgeorgian <alexzgeorgian@icloud.com>
+Date: Mon, 21 Dec 2026 23:09:12 +0000
+Subject: [PATCH] Castle Wolfenstein: ladders faced by the body, a press step
+ not skipped, lifts yield to the plan
+
+- A ladder's face is the one the player's body can stand against. The
+  switch room's ladder in Castle Wolfenstein has its climbing brush
+  behind wooden rungs on the east: both faces passed the point test, O
+  chose the east one, and the climb never started. When the two faces
+  differ, a box trace with the player's own size, as the game's ladder
+  check does, now decides.
+- The plan's far catch-up no longer jumps past a press or break step
+  that is not done: going back past the switch, it counted the switch
+  as passed and the great doors stayed shut.
+- A lift coming down offers "O leads there" only when there is no plan
+  or the plan's next step is near it; otherwise it is only announced.
+  Past the ladder a lift came down and O led round the castle to it.
+---
+ SP/code/cgame/cg_accessibility_plan.c  | 12 +++++
+ SP/code/cgame/cg_accessibility_world.c | 72 ++++++++++++++++++++++++--
+ 2 files changed, 80 insertions(+), 4 deletions(-)
+
+diff --git a/SP/code/cgame/cg_accessibility_plan.c b/SP/code/cgame/cg_accessibility_plan.c
+index 34ce5f5a..14bc67c8 100644
+--- a/SP/code/cgame/cg_accessibility_plan.c
++++ b/SP/code/cgame/cg_accessibility_plan.c
+@@ -742,6 +742,18 @@ void CG_AccessibilityPlanFrame(void)
+ 				{
+ 					break;
+ 				}
++				/* Nor past a switch not pressed, or a wall not broken: the
++				   way beyond is not open, wherever the player stands. In
++				   Castle Wolfenstein the great doors at the hall's north
++				   end open from a switch room down a ladder shaft; led
++				   north up the hall, the plan jumped from its west end to
++				   the doors, past the shaft and the switch, and the
++				   doors stayed shut. */
++				if (i - 1 >= done && ( !Q_stricmp(eta_plan.steps[i - 1].kind, "press") || !Q_stricmp(eta_plan.steps[i - 1].kind, "break") )
++				    && !ETA_PlanDoorDone(&eta_plan.steps[i - 1]))
++				{
++					break;
++				}
+ 				/* Never past an objective not met: X-Labs' plan comes back
+ 				   by the scientist's corridor after the book, and from the
+ 				   corridor the plan jumped to the way back, past the book. */
+diff --git a/SP/code/cgame/cg_accessibility_world.c b/SP/code/cgame/cg_accessibility_world.c
+index 9b8f8ff0..dc5afd45 100644
+--- a/SP/code/cgame/cg_accessibility_world.c
++++ b/SP/code/cgame/cg_accessibility_world.c
+@@ -1605,6 +1605,38 @@ static qboolean ETA_LadderFaceRoom(const ETA_BspLadder *ladder, const vec3_t cen
+ 	return (qboolean)( trace.endpos[2] >= to[2] - 16.0f );
+ }
+ 
++/**
++ * @brief Whether a body standing off this face finds the ladder - the
++ *        game's own test, PM_CheckLadderMove, sweeps the player's whole
++ *        box ahead, not a point. Castle Wolfenstein's switch room has a
++ *        wooden ladder whose climbing face is only on its west side; on
++ *        its east side the rungs stand in front of that face. A point
++ *        slipped between two rungs and found the face from the east, O
++ *        led there, and the tester heard "Climbing up, 7 meters", then
++ *        "Could not get onto the ladder", again and again.
++ */
++static qboolean ETA_LadderFaceBody(const ETA_BspLadder *ladder, const vec3_t centre, float half, const vec3_t face)
++{
++	trace_t trace;
++	vec3_t  from, to, mins = { -15.0f, -15.0f, -24.0f }, maxs = { 15.0f, 15.0f, 32.0f };
++	float   z;
++
++	for (z = 0.25f; z < 1.0f; z += 0.25f)
++	{
++		VectorMA(centre, half + 40.0f, face, from);
++		from[2] = ladder->mins[2] + (ladder->maxs[2] - ladder->mins[2]) * z;
++		VectorMA(centre, -half, face, to);
++		to[2] = from[2];
++		trap_CM_BoxTrace(&trace, from, to, mins, maxs, 0, MASK_PLAYERSOLID);
++		if (!trace.startsolid && trace.fraction < 1.0f && (trace.surfaceFlags & SURF_LADDER)
++		    && DotProduct(trace.plane.normal, face) > 0.7f)
++		{
++			return qtrue;
++		}
++	}
++	return qfalse;
++}
++
+ /* Whether the top found is reached from the ladder's head, with no wall
+    between: the ladder up from the last tram station has a wall over its
+    head, and the floor found past it was another room's, behind a door
+@@ -1872,6 +1904,26 @@ static void ETA_LadderLinks(void)
+ 			}
+ 		}
+ 
++		/* Of two faces a point finds, one a body cannot reach - rungs in
++		   front of it - is not the one. */
++		if (sides == 2 && climbed[0] && climbed[1])
++		{
++			qboolean body[2];
++
++			for (side = 0; side < 2; side++)
++			{
++				vec3_t face;
++
++				VectorScale(ladder->normal, side ? -1.0f : 1.0f, face);
++				body[side] = ETA_LadderFaceBody(ladder, centre, half, face);
++			}
++			if (body[0] != body[1])
++			{
++				climbed[0] = body[0];
++				climbed[1] = body[1];
++			}
++		}
++
+ 		/* The faces the game climbs, and only when it climbs none of
+ 		   them - a ladder this test misses - any face. */
+ 		for (side = 0; side < sides; side++)
+@@ -12325,12 +12377,24 @@ static void ETA_LiftsFrame(void)
+ 		/* Come down to the floor: what to do, and O leads there. */
+ 		if (ready && !eta_lifts[l].announced && ps->groundEntityNum != lift->number)
+ 		{
++			vec3_t      planAt;
++			const char *planKind, *planText;
++			/* A level plan whose next step is not this lift goes on: in
++			   Castle Wolfenstein a lift came down across the hall as the
++			   plan led to the great doors, O turned to it, and the run
++			   went round the castle after it for ten minutes. */
++			qboolean    lead = (qboolean)( !CG_AccessibilityPlanNext(planAt, &planKind, &planText)
++			                               || Distance(planAt, at) < 256.0f );
++
+ 			meters = (int)( Distance(ps->origin, at) * ETA_QU_TO_METERS + 0.5f );
+ 			ETA_HudNarrator_HoldPassive(cg.time);
+-			ETA_Speech_Say(va("A lift has come down level with the floor, %s, %d %s: stand on it, and it lifts you up. "
+-			                  "O leads there", ETA_HudNarrator_RelativeDirection(CG_AccessibilityLeftOfView(at)),
+-			                  meters < 1 ? 1 : meters, meters <= 1 ? "meter" : "meters"));
+-			CG_AccessibilityChoose(at, "the lift");
++			ETA_Speech_Say(va("A lift has come down level with the floor, %s, %d %s: stand on it, and it lifts you up.%s",
++			                  ETA_HudNarrator_RelativeDirection(CG_AccessibilityLeftOfView(at)),
++			                  meters < 1 ? 1 : meters, meters <= 1 ? "meter" : "meters", lead ? " O leads there" : ""));
++			if (lead)
++			{
++				CG_AccessibilityChoose(at, "the lift");
++			}
+ 			eta_lifts[l].announced = qtrue;
+ 		}
+ 		else if (!ready && !moving && eta_lifts[l].seen && ps->groundEntityNum != lift->number)
+-- 
+2.43.0
+

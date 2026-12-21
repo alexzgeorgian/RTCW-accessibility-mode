@@ -8414,6 +8414,24 @@ road to Paderborn, and the switch at its end.
   objectives took the test run through the whole level, both super
   soldiers and the way out to the next level in 6 minutes 41 seconds.
 
+## 0488 - castle-ladder-face-press-catch-up-lifts
+
+- **A ladder is climbed from the side the body fits.** The ladder in
+  Castle Wolfenstein's switch room has wooden rungs on its east side in
+  front of the part of the wall the game climbs. Both sides passed O's
+  test, O chose the east one, and the climb never started. When the two
+  sides differ, a test with the player's own size, as the game's ladder
+  check uses, now decides: the ladder is climbed from the west.
+- **A switch step is not skipped on the way back.** Going back past the
+  switch room, the plan counted the switch as done without it being
+  pressed, and the great doors stayed shut. The plan no longer jumps
+  past a press or break step that is not done.
+- **A lift does not pull O off the plan.** When a lift came down, O
+  offered to lead to it; past the ladder it led round the castle to a
+  lift away from the plan's way. Now O leads to a lift only when there is
+  no plan, or the plan's next step is near the lift; otherwise the lift is
+  only announced.
+
 ## Paderborn village's plan
 
 Paderborn village, the level after the Bramburg Dam, has a plan
@@ -8498,3 +8516,28 @@ The Dig, after Unhallowed Ground, has a plan
 
 Played through in one run from the level's start, about nine minutes:
 both objectives, and the next level, Castle Wolfenstein, loads.
+
+## Castle Wolfenstein's plan
+
+Castle Wolfenstein, after The Dig, has a plan
+(`release/rtcw/eta_plans/castle.plan`):
+
+- **Out of the cellar** by shooting down the loose rubble in the
+  opening in its west wall, square on, into the crypt.
+- **The crypt's dead**: four must fall, then the level breaks the
+  crypt's south wall itself. Through it, the switch at the end of the
+  passage opens a door at the crypt's north end.
+- **North and up** through the passages and stairs to the gallery over
+  the great hall, then off its broken edge, a drop into the hall that
+  hurts, and east into the chapel, whose doors shut behind.
+- **Through the hole in the balcony floor**: up from the chapel, round
+  the upper corridors to the balcony over the hall, and down through the
+  hole in its floor, a drop that does not hurt.
+- **The switch room**: down the ladder shaft, north to the switch on
+  the west wall, which opens the great double doors in the hall, then
+  back up the ladder from its west side.
+- **Out to the dig**: back down the stairs into the hall, north through
+  the great double doors, and out to the dig site.
+
+Played through in one run from the level's start, about 31 minutes:
+the objective, and the next level loads.

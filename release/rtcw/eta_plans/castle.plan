@@ -1,0 +1,70 @@
+// Castle Wolfenstein, after The Dig. Worked out from the level's map and
+// script and walked in the game. The cellar where the level begins is
+// closed off from the crypt west of it by a wall of loose rubble and
+// bricks: it must be shot down. In the crypt the dead rise from the
+// floor and from a coffin, and when four of them have fallen the level
+// breaks the crypt's south wall itself: that is the way on. One step a
+// line:
+//   kind x y z radius ref "what O says"
+// break: the place to shoot from, done once the rubble (ref, its brush
+// model) is gone. The rubble breaks when shot square on, not at a slant; what to shoot after the text. fight: done once the one
+// named after the text has fallen.
+goto     390    30 -340  24   0 "the south end of the opening in the west wall, where loose rubble fills it"
+break    390    30 -340  48 100 "the loose rubble low in the opening, just west of you: shoot it down to get through into the crypt" 360 29 -326
+goto     300    84 -352  64   0 "through the opening, west, into the crypt"
+fight     60  -100 -352 320   0 "the dead who rise from the crypt's floor and the coffin at its south end: four must fall, then the crypt's south wall breaks" zombie5
+goto    -128  -480 -352  64   0 "through the broken south wall of the crypt"
+press   -128  -926 -344  40  90 "the switch on the far wall of the passage south of the crypt, at its end: F presses it. It opens a door at the crypt's north end" -128 -957 -308
+goto    -144   448 -344  64   0 "back north through the crypt, to the door the switch opened at its north end"
+goto    -192   592 -360  48   0 "through the door, then on north"
+goto    -208   700 -296  48   0 "up the few steps, north"
+goto    -208   960 -296  64   0 "on north along the passage beyond"
+goto    -160  1392 -232  64   0 "on north, through the door that slides up as you come"
+goto      48  1536  -40  64   0 "east, then up the stairs"
+goto    -127  1300   56  32   0 "south, to the door across the passage: F opens it"
+goto    -127  1180   56  48   0 "through the door, south"
+goto     -48   992   56  64   0 "south along the corridor at the top"
+goto    -624   704   56  64   0 "west, to the foot of the stairs"
+goto    -592   768  408  64   0 "up the stairs"
+goto    -144   640  440  64   0 "east along the upper corridor, then south through the door"
+goto    -512   336  444  64   0 "west, then south along the gallery over the great hall"
+goto    -456    64  392  24   0 "south along the gallery, then east down the rubble heaped at its broken edge, to where it ends: the great hall is below, east"
+goto    -380    64   24  96   0 "walk off the edge, east, and drop into the great hall. The fall hurts, and the dead break out of the wall behind you"
+goto     272   160   56  96   0 "east along the great hall, toward the chapel"
+goto     540   100   56  64   0 "the chapel's double doors, east: they unlock as you come up to them"
+goto     900    60   56  96   0 "through the doors into the chapel. The way back shuts behind you"
+goto    1584   144   88  64   0 "east through the chapel, to its far end, then north"
+goto    1584   528  184  64   0 "up the stairs, north"
+goto    1472   480  296  64   0 "at the top, back west"
+goto     880   464  296  64   0 "west along the upper corridor"
+goto     880   752  296  64   0 "north, to the door at the corridor's end"
+goto     880   848  296  64   0 "through the door, north"
+goto    1440   864  296  64   0 "east along the corridor"
+goto    1440  1440  296  64   0 "north, a long way"
+goto    1488  1504  300  48   0 "on to the end of the corridor, where it opens onto a balcony over the hall"
+goto    1488  1540  296  24   0 "north, to the edge of the hole in the balcony floor"
+drop    1504  1600   56  96   0 "walk into the hole: you drop into the hall below, 7 meters. The fall does not hurt. The edge stops you: W again goes over"
+goto    1440  1376   56  64   0 "south under the balcony"
+goto    1152  1376   28  64   0 "west, down a step, into the hall"
+goto     720  1328   56  64   0 "west along the hall, up a step"
+goto     448  1216   56  64   0 "to the hall's west end"
+goto     464  1440   56  64   0 "north, to the foot of the stairs"
+goto     464  1824  296  64   0 "up the stairs"
+goto     720  1904  296  64   0 "east along the upper corridor"
+goto    1200  1904  296  64   0 "on east: soldiers come out ahead"
+goto    1344  1904  296  32   0 "to the edge of the ladder shaft, east"
+drop    1400  1920   24  64   0 "down the shaft, 8 meters: climb down the ladder on its east wall, or drop, and the fall hurts a little"
+goto    1392  2144   24  64   0 "north through the switch room"
+press   1262  2176   24  40  36 "the switch on the west wall, west: it opens the great double doors in the hall" 1224 2176 30
+goto    1470  1888   24  32   0 "back south to the foot of the ladder, on the shaft's east wall"
+goto    1536  1888  296  48   0 "up the ladder, facing east: F climbs. Step off east at the top"
+goto    1408  1824  296  64   0 "west, round the shaft"
+goto     720  1904  296  64   0 "west along the upper corridor"
+goto     448  1888  296  64   0 "to the top of the stairs"
+goto     448  1408   56  64   0 "down the stairs, into the hall"
+goto     736  1312   56  64   0 "south-east, then east along the hall"
+goto    1088  1440   28  64   0 "east, then north"
+goto    1088  1856   28  64   0 "north along the hall"
+goto    1088  2080   24  64   0 "to the great double doors at the hall's north end, open now"
+goto    1088  2200   24  64   0 "through the double doors, north: the entrance to the dig"
+goto    1088  2360   24  64   0 "on north, out to the dig site"
