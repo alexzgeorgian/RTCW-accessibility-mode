@@ -1,0 +1,35 @@
+// The Dig, after Unhallowed Ground. Worked out from the level's map and
+// script and walked in the game. O's way-finding found no way on from
+// the tunnels where the level begins: the way on is a hole in the floor
+// of the dig, a long drop into a deep underground lake, and the lake's
+// far shore climbs by three ladders to the excavation, where the boards
+// at the objective are broken through. The door in the north-west room
+// is locked from that side: it is opened from the far side, later, and
+// is no way on. After the last ladder, O goes on by the level's
+// objectives. One step a line:
+//   kind x y z radius ref "what O says"
+// break: the place to shoot from, done once the boards (ref, its brush
+// model) are gone; what to shoot after the text.
+goto   -880   464 -664  48   0 "the wooden door east of the cave-in, in the tunnel north of where the rocks fell: through it, east"
+goto   -496   464 -680  40   0 "on east, to the edge of a hole in the floor"
+goto   -416   448 -680  24   0 "the hole: walk off its edge. It is a long drop into deep water: you land swimming"
+goto   -176   400 -1180 64   0 "swim east across the underground lake"
+goto    496   880 -1184 64   0 "on north-east across the lake"
+goto    -80  1456 -1184 64   0 "on north-west along the water"
+goto     32  2144 -1192 64   0 "north, then east along the lake's north side"
+goto    864  2464 -1192 64   0 "on east"
+goto   1648  2544 -1128 64   0 "on east, to the lake's far end"
+goto   1808  2128 -1128 64   0 "south, out of the water and up the slope"
+goto   1904  1360  -960 64   0 "on south, up the slope"
+goto   1648  1088  -852 32   0 "to the foot of a ladder: the ladder is on the west wall"
+goto   1610  1080  -544 48   0 "up the ladder, facing west: F climbs. Step off west at the top"
+goto   1152  1072  -648 64   0 "west along the passage"
+goto   1152   288  -632 32   0 "south along the passage to the foot of a second ladder, on the south wall"
+goto   1148   260  -440 40   0 "up the ladder, facing south: F climbs. Step off at the top"
+goto    868   288  -424 32   0 "west to the foot of a third ladder, on the west wall"
+goto    828   288    30 48   0 "up the long ladder, facing west: F climbs. Step off west at the top, into the excavation"
+goto    192  -224    24 64   0 "south-west through the excavation"
+goto    272   496    24 64   0 "north"
+goto    768  1152    24 64   0 "on north-east"
+break  1140  1300    48 72  42 "the wooden boards nailed across the opening east of you, at your feet: shoot them, or knife them, to break through" 1195 1300 70
+goto   1248  1376    72 48   0 "through the broken boards, east: the alternate entrance to the castle"

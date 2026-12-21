@@ -8477,3 +8477,24 @@ Chateau Schufstaffel, after Paderborn village, has a plan
 Played through in one run from the level's start, about five minutes:
 the general, both objectives, and the next level, Unhallowed Ground,
 loads.
+
+## The Dig's plan
+
+The Dig, after Unhallowed Ground, has a plan
+(`release/rtcw/eta_plans/dig.plan`):
+
+- **Not the locked door.** The short way east goes through a wooden
+  door that is locked from the west. It is unlocked only from its far
+  side, as a shortcut back, so it is no way on.
+- **Down the hole** past the wooden door at the start, into the deep
+  lake below. The water is deep enough that the fall does not hurt.
+- **Across the lake** along its bottom and shore, east and north, to
+  the foot of the first ladder.
+- **Up three ladders** to the top of the dig site.
+- **Through the boards.** The opening east to the castle is nailed shut
+  with wooden boards. The plan's break step stands the player just
+  south-west of them, where the way up leads, and aims at the nearest
+  board; once it breaks, the way on is open.
+
+Played through in one run from the level's start, about nine minutes:
+both objectives, and the next level, Castle Wolfenstein, loads.
