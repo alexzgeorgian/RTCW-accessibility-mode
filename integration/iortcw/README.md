@@ -8402,6 +8402,18 @@ road to Paderborn, and the switch at its end.
 - Words that only repeat a choice are not said twice. A book's or the
   notebook's page is read as before.
 
+## 0487 - test-kills-wear-down-first
+
+- **Unhallowed Ground can be left in a test run.** The test command that
+  fells enemies near the player killed in one blow, so a level's script
+  waiting on an enemy's pain never ran. In Unhallowed Ground the first
+  super soldier's pain calls the second, and the way out opens only once
+  both are dead: the second never came. He is now worn to one health
+  first, then felled. Only the test command changes; play is as before.
+- Unhallowed Ground needs no plan: O's own way-finding and the level's
+  objectives took the test run through the whole level, both super
+  soldiers and the way out to the next level in 6 minutes 41 seconds.
+
 ## Paderborn village's plan
 
 Paderborn village, the level after the Bramburg Dam, has a plan

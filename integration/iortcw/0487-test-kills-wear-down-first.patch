@@ -1,0 +1,42 @@
+From f178f5f4bd518a46917ece551ee33c37c490ebe2 Mon Sep 17 00:00:00 2001
+From: alexzgeorgian <alexzgeorgian@icloud.com>
+Date: Mon, 21 Dec 2026 14:36:59 +0000
+Subject: [PATCH] Test kills wear an enemy down first, so a level's pain
+ triggers run
+
+The test command that fells enemies near the player killed in one blow,
+so a script waiting on an enemy's pain never ran. In Unhallowed Ground
+the first super soldier's "pain 400" calls the second, and the way out
+opens only once both are dead: the second never came, and the level
+could not be left. He is now worn to one health first, then felled.
+Only the test command changes; play is as before.
+---
+ SP/code/game/g_cmds.c | 12 +++++++++++-
+ 1 file changed, 11 insertions(+), 1 deletion(-)
+
+diff --git a/SP/code/game/g_cmds.c b/SP/code/game/g_cmds.c
+index 67c8f71c..fd93436e 100644
+--- a/SP/code/game/g_cmds.c
++++ b/SP/code/game/g_cmds.c
+@@ -2248,7 +2248,17 @@ void ClientCommand( int clientNum ) {
+ 					continue;
+ 				}
+ 			}
+-			G_Damage( e, ent, ent, NULL, NULL, 10000, DAMAGE_NO_PROTECTION, MOD_TELEFRAG );
++			/* Worn down first, as a player's shots would: a level's
++			   script can wait on his pain. In Unhallowed Ground the
++			   first super soldier's "pain 400" calls the second, and
++			   the way out opens only once both are dead; felled in one
++			   blow, he never felt it and the second never came. */
++			if ( e->health > 1 ) {
++				G_Damage( e, ent, ent, NULL, NULL, e->health - 1, DAMAGE_NO_PROTECTION, MOD_TELEFRAG );
++			}
++			if ( e->inuse && e->health > 0 ) {
++				G_Damage( e, ent, ent, NULL, NULL, 10000, DAMAGE_NO_PROTECTION, MOD_TELEFRAG );
++			}
+ 		}
+ 		return;
+ 	}
+-- 
+2.43.0
+
