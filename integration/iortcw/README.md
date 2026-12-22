@@ -8679,7 +8679,7 @@ proto soldiers and the Super Soldier without dying in those fights.
 
 - **The Mac build builds again.** Multiplayer compiles the same route
   file as the campaign, without the campaign's bosses. Heinrich's
-  marker (0476) called three campaign functions there, never declared
+  marker (0492) called three campaign functions there, never declared
   in multiplayer, and the Mac's compiler refuses that: test build 306
   stopped on it. Multiplayer now has stand-ins that say no boss is
   alive, so nothing changes there.
