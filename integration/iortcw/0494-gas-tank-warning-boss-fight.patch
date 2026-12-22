@@ -1,0 +1,194 @@
+From dc07a2c678ef31892715a26b4c1f50cb08cbd6f6 Mon Sep 17 00:00:00 2001
+From: alexzgeorgian <alexzgeorgian@icloud.com>
+Date: Tue, 22 Dec 2026 19:37:33 +0000
+Subject: [PATCH] Gas tanks in a boss fight: warned when near one, and O never
+ leads to one
+
+---
+ SP/code/cgame/cg_accessibility.c       |   1 +
+ SP/code/cgame/cg_accessibility_world.c | 109 ++++++++++++++++++++++++-
+ SP/code/cgame/cg_local.h               |   1 +
+ 3 files changed, 110 insertions(+), 1 deletion(-)
+
+diff --git a/SP/code/cgame/cg_accessibility.c b/SP/code/cgame/cg_accessibility.c
+index 6a793a1b..21bcbb50 100644
+--- a/SP/code/cgame/cg_accessibility.c
++++ b/SP/code/cgame/cg_accessibility.c
+@@ -1885,6 +1885,7 @@ void CG_AccessibilityFrame( void ) {
+ 		eta.dead = qfalse;
+ 		CG_AccessibilityFightsGoOn();
+ 	}
++	CG_AccessibilityBlastWarnFrame();
+ 	if ( eta.health > 0 && health < eta.health ) {
+ 		static const int marks[] = { 75, 50, 25 };
+ 		int i;
+diff --git a/SP/code/cgame/cg_accessibility_world.c b/SP/code/cgame/cg_accessibility_world.c
+index 12303cd7..3e9a05dd 100644
+--- a/SP/code/cgame/cg_accessibility_world.c
++++ b/SP/code/cgame/cg_accessibility_world.c
+@@ -5875,6 +5875,94 @@ static char eta_plateWall[MAX_MODELS];   /* 0 not yet found; 'n' 's' 'e' 'w' the
+    one with no health is only a part of a scripted scene - nor what it is
+    made of. 0: not one to break; else what it is called. */
+ static const char *eta_breakModel[MAX_MODELS];
++static qboolean   eta_bigBlast[MAX_MODELS];
++
++/* A breakable still standing whose blast kills, nearest the point within
++   so far: its middle and its model. The Super Soldier's lab has five gas
++   tanks; with the player by one he fires a rocket into it, and its blast
++   does 1000. Only those the game sends now are counted: one blown up is
++   gone from the level. */
++static qboolean ETA_LiveBlastNear(const vec3_t at, float radius, vec3_t tankAt, int *model)
++{
++	float best = radius;
++	int   j, found = 0;
++
++	if (!cg.snap)
++	{
++		return qfalse;
++	}
++	for (j = 0; j < cg.snap->numEntities; j++)
++	{
++		const entityState_t *es = &cg.snap->entities[j];
++		vec3_t              mins, maxs, mid;
++		float               d;
++
++		if (es->eType != ET_EXPLOSIVE || !es->solid || es->modelindex <= 0 || es->modelindex >= MAX_MODELS
++		    || es->modelindex >= cgs.numInlineModels || !eta_bigBlast[es->modelindex] || !cgs.inlineDrawModel[es->modelindex])
++		{
++			continue;
++		}
++		trap_R_ModelBounds(cgs.inlineDrawModel[es->modelindex], mins, maxs);
++		VectorAdd(mins, maxs, mid);
++		VectorScale(mid, 0.5f, mid);
++		/* On the same floor: from the gallery above his lab he never
++		   shoots a tank. */
++		if (fabs(mid[2] - at[2]) > 96.0f)
++		{
++			continue;
++		}
++		d = sqrtf(( mid[0] - at[0] ) * ( mid[0] - at[0] ) + ( mid[1] - at[1] ) * ( mid[1] - at[1] ));
++		if (d < best)
++		{
++			best  = d;
++			found = es->modelindex;
++			VectorCopy(mid, tankAt);
++		}
++	}
++	if (model)
++	{
++		*model = found;
++	}
++	return (qboolean)( found > 0 );
++}
++
++/*
++ * By a gas tank in a boss fight: said at once, with where it is, and
++ * again every six seconds while there. The Super Soldier fires a rocket
++ * into a tank the player stands by, and the blast kills whatever the
++ * health; nothing told a blind player the tanks were there.
++ */
++void CG_AccessibilityBlastWarnFrame(void)
++{
++	static int          saidAt, saidModel;
++	const playerState_t *ps = &cg.predictedPlayerState;
++	vec3_t              boss, tank, delta;
++	int                 bossChar, model, m;
++
++	if (!cg.snap || ps->stats[STAT_HEALTH] <= 0 || ps->pm_type != PM_NORMAL || !CG_AccessibilityBossAlive(boss, &bossChar))
++	{
++		saidModel = 0;
++		return;
++	}
++	ETA_WorldRead();
++	if (!ETA_LiveBlastNear(ps->origin, 7.0f / ETA_QU_TO_METERS, tank, &model))
++	{
++		saidModel = 0;
++		return;
++	}
++	if (model == saidModel && cg.time - saidAt < 6000 && cg.time >= saidAt)
++	{
++		return;
++	}
++	saidModel = model;
++	saidAt    = cg.time;
++	VectorSubtract(tank, ps->origin, delta);
++	m = (int)( VectorLength(delta) * ETA_QU_TO_METERS + 0.5f );
++	ETA_HudNarrator_HoldPassive(cg.time);
++	ETA_Speech_Say(va("Gas tank, %d %s, %s: he shoots it, its blast kills. Get away from it", m < 1 ? 1 : m,
++	                  m == 1 ? "meter" : "meters",
++	                  ETA_HudNarrator_RelativeDirection(AngleNormalize180(vectoyaw(delta) - ps->viewangles[YAW]))));
++}
+ 
+ /* The map's breakables with no health: parts of a scene the level breaks
+    itself - X-Labs' metal door, blown open by a creature once the player
+@@ -7941,6 +8029,7 @@ static void ETA_ReadMapEntities(void)
+ 	memset(eta_scriptDoorTruck, 0, sizeof(eta_scriptDoorTruck));
+ 	eta_scriptTriggerCount = eta_scriptMoverCount = eta_cornerCount = 0;
+ 	memset(eta_breakModel, 0, sizeof(eta_breakModel));
++	memset(eta_bigBlast, 0, sizeof(eta_bigBlast));
+ 	memset(eta_breakNever, 0, sizeof(eta_breakNever));
+ 	memset(eta_breakNeverHidden, 0, sizeof(eta_breakNeverHidden));
+ 	memset(eta_breakNeverGone, 0, sizeof(eta_breakNeverGone));
+@@ -8346,6 +8435,10 @@ static void ETA_ReadMapEntities(void)
+ 				   the train yard's metal box does 160, and the tester,
+ 				   breaking it up close, lost health for nothing. Said, so
+ 				   it is shot from afar, or left. */
++				/* A blast to kill: the Super Soldier's lab's gas tanks do
++				   1000, and he fires a rocket into one as the player
++				   stands by it. */
++				eta_bigBlast[index] = (qboolean)( atoi(dmg) >= 500 );
+ 				eta_breakModel[index] = atoi(dmg) >= 50 && !(flags & (32 | 64))
+ 				                        ? "Breakable, explodes: shoot it from afar"
+ 				                        : (flags & 64) ? "Breakable, needs dynamite"
+@@ -9773,7 +9866,7 @@ static qboolean ETA_BossHealth(const vec3_t boss, vec3_t out)
+ 	int                 found = -1, i, j;
+ 	vec3_t              eye;
+ 
+-	vec3_t              bossAt;
++	vec3_t              bossAt, spotTank;
+ 	int                 bossNear = 0;
+ 
+ 	if (!CG_AccessibilityBossAlive(bossAt, &bossNear))
+@@ -9853,6 +9946,12 @@ static qboolean ETA_BossHealth(const vec3_t boss, vec3_t out)
+ 				}
+ 			}
+ 		}
++		/* Not by a gas tank still standing: he blows it up with the
++		   player beside it. */
++		if (ETA_LiveBlastNear(eta_mapItems[i].at, 5.0f / ETA_QU_TO_METERS, spotTank, NULL))
++		{
++			continue;
++		}
+ 		nearBoss = Distance(boss, eta_mapItems[i].at);
+ 		score    = d + ( nearBoss < 10.0f / ETA_QU_TO_METERS ? ( 10.0f / ETA_QU_TO_METERS - nearBoss ) * 3.0f : 0.0f );
+ 		if (score < best)
+@@ -10736,6 +10835,14 @@ static qboolean ETA_BossBackOff(const vec3_t boss, vec3_t out)
+ 			{
+ 				continue;
+ 			}
++			{
++				vec3_t tank;
++
++				if (ETA_LiveBlastNear(to, 5.0f / ETA_QU_TO_METERS, tank, NULL))
++				{
++					continue;
++				}
++			}
+ 			VectorCopy(to, down);
+ 			down[2] -= 24.0f + 30.0f;
+ 			CG_Trace(&trace, to, NULL, NULL, down, ps->clientNum, MASK_PLAYERSOLID);
+diff --git a/SP/code/cgame/cg_local.h b/SP/code/cgame/cg_local.h
+index ed84d30e..4d8d108b 100644
+--- a/SP/code/cgame/cg_local.h
++++ b/SP/code/cgame/cg_local.h
+@@ -2444,6 +2444,7 @@ void CG_AccessibilityGameSaved( void );
+ void CG_AccessibilityWatchers( void );
+ void CG_AccessibilityBossHurt( int aiChar, int percent );
+ void CG_AccessibilityBossFire(char kind, int distance, vec3_t from, int proto);
++void CG_AccessibilityBlastWarnFrame(void);
+ void CG_AccessibilityStomp( int distance );
+ qboolean CG_AccessibilityByWeakRailing( const vec3_t at );
+ qboolean CG_AccessibilityPostNear( const vec3_t at, float across, float up );
+-- 
+2.43.0
+

@@ -8634,3 +8634,16 @@ the objective, and the next level loads.
 
 With these, the test player (blind, by the speech alone) killed both
 proto soldiers and the Super Soldier without dying in those fights.
+
+## 0494 - gas-tank-warning-boss-fight
+
+- **Gas tank warning.** In a boss fight, within 7 metres of a gas tank
+  still standing, on the same floor, the game says "Gas tank, 4 meters,
+  behind left: he shoots it, its blast kills. Get away from it", and
+  again every 6 seconds while there. The Super Soldier's lab has five;
+  with the player by one he fires a rocket into it, and its blast does
+  1000, whatever the health. A tank already blown is not said. The
+  tanks are found from the level's own data: any breakable whose blast
+  does 500 or more.
+- **O keeps away from them.** O leads to no health pack within 5 metres
+  of a live tank, and backs you off onto no spot near one.
