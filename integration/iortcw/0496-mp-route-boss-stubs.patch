@@ -1,0 +1,45 @@
+From f00534e6782878a53c49b6dfd2d41f45ff38526d Mon Sep 17 00:00:00 2001
+From: alexzgeorgian <alexzgeorgian@icloud.com>
+Date: Tue, 22 Dec 2026 22:46:51 +0000
+Subject: [PATCH] Multiplayer build: stubs for the boss calls in the shared
+ route file
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Pct3fLVr63DaiYFrUJ3EpA
+---
+ SP/code/cgame/cg_accessibility_route.c | 19 +++++++++++++++++++
+ 1 file changed, 19 insertions(+)
+
+diff --git a/SP/code/cgame/cg_accessibility_route.c b/SP/code/cgame/cg_accessibility_route.c
+index fc871d5a..7da9cd96 100644
+--- a/SP/code/cgame/cg_accessibility_route.c
++++ b/SP/code/cgame/cg_accessibility_route.c
+@@ -48,6 +48,25 @@ static qboolean CG_AccessibilityPlanDropNext(void)
+ {
+ 	return qfalse;
+ }
++
++/* Nor bosses: Heinrich's marker never reached there. Build 306 for the
++   Mac stopped on these three, never declared in multiplayer. */
++static qboolean CG_AccessibilityBossAlive(vec3_t at, int *aichar)
++{
++	(void)at;
++	*aichar = 0;
++	return qfalse;
++}
++
++static qboolean CG_AccessibilityInSight(const vec3_t at)
++{
++	(void)at;
++	return qfalse;
++}
++
++static void CG_AccessibilityBossLock(void)
++{
++}
+ #endif
+ 
+ /**
+-- 
+2.43.0
+

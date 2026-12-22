@@ -8674,3 +8674,12 @@ proto soldiers and the Super Soldier without dying in those fights.
   test player heard "Fight over" with him 13 metres off. U, with no
   enemy in sight, names the Super Soldier still alive, as it did
   Heinrich and Helga.
+
+## 0496 - mp-route-boss-stubs
+
+- **The Mac build builds again.** Multiplayer compiles the same route
+  file as the campaign, without the campaign's bosses. Heinrich's
+  marker (0476) called three campaign functions there, never declared
+  in multiplayer, and the Mac's compiler refuses that: test build 306
+  stopped on it. Multiplayer now has stand-ins that say no boss is
+  alive, so nothing changes there.
