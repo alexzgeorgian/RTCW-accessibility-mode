@@ -1,0 +1,251 @@
+From 6b44a37fb2fcb25cbd4e32b060016b41c63a643a Mon Sep 17 00:00:00 2001
+From: alexzgeorgian <alexzgeorgian@icloud.com>
+Date: Tue, 22 Dec 2026 23:53:36 +0000
+Subject: [PATCH] Glass cover: the way past the boss to the health, health on
+ your floor first
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Pct3fLVr63DaiYFrUJ3EpA
+---
+ SP/code/cgame/cg_accessibility_keys.c  | 18 +++++-
+ SP/code/cgame/cg_accessibility_world.c | 83 +++++++++++++++++++++-----
+ SP/code/game/g_cmds.c                  | 20 +++++++
+ 3 files changed, 104 insertions(+), 17 deletions(-)
+
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index 15a37798..82c1f5ef 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -2191,7 +2191,7 @@ static qboolean ETA_EnemiesElsewhere(const char *first)
+ 		vec3_t at;
+ 
+ 		if (sscanf(list, "%d %f %f %f", &c, &at[0], &at[1], &at[2]) == 4
+-		    && ( first || c == AICHAR_HELGA || c == AICHAR_HEINRICH || c == AICHAR_SUPERSOLDIER ))
++		    && ( first || c == AICHAR_HELGA || c == AICHAR_HEINRICH ))
+ 		{
+ 			for (i = 0; i < nk && kinds[i] != c; i++)
+ 			{
+@@ -2223,7 +2223,23 @@ static qboolean ETA_EnemiesElsewhere(const char *first)
+ 	{
+ 		if (!first)
+ 		{
++			vec3_t boss, toBoss;
++			int    bossChar, m;
++
+ 			ETA_HudNarrator_HoldPassive(cg.time);
++			/* The Super Soldier out of sight is not gone: behind his glass
++			   the test player heard "none left alive" with him ten metres
++			   off. Said where he is, and not led to: he comes round to
++			   you, and the glass is the cover. */
++			if (CG_AccessibilityBossAlive(boss, &bossChar))
++			{
++				VectorSubtract(boss, ps->origin, toBoss);
++				m = (int)( VectorLength(toBoss) * ETA_QU_TO_METERS + 0.5f );
++				ETA_Speech_Say(va("No enemy in sight. %s still alive, out of sight, %d %s, %s",
++				                  CG_AccessibilityAiCharName(bossChar), m < 1 ? 1 : m, m == 1 ? "meter" : "meters",
++				                  ETA_HudNarrator_RelativeDirection(AngleNormalize180(vectoyaw(toBoss) - ps->viewangles[YAW]))));
++				return qfalse;
++			}
+ 			ETA_Speech_Say("No enemy in sight, and none left alive that the level has brought in yet");
+ 		}
+ 		return qfalse;
+diff --git a/SP/code/cgame/cg_accessibility_world.c b/SP/code/cgame/cg_accessibility_world.c
+index f17708f5..16d8971d 100644
+--- a/SP/code/cgame/cg_accessibility_world.c
++++ b/SP/code/cgame/cg_accessibility_world.c
+@@ -6133,14 +6133,14 @@ void CG_AccessibilityGlassCoverFrame(void)
+ 
+ 		coveredSince = 0;
+ 		said         = qfalse;
+-		/* The boss down while O led behind the glass: that way dropped.
++		/* The boss down while O led behind the glass: that lead dropped.
+ 		   The test player, led there, saw the Super Soldier fall on the
+ 		   way, and O went on leading to the glass from nothing. */
+ 		if (cg.snap && ps->stats[STAT_HEALTH] > 0 && CG_AccessibilityMarkerInfo(markerAt, &ledTo) && ledTo
+ 		    && !Q_stricmp(ledTo, "behind the glass"))
+ 		{
+ 			CG_AccessibilityMarkerForget();
+-			ETA_Speech_Say("No need for the glass now: the way there dropped. O leads on");
++			ETA_Speech_Say("He is down: no need for the glass now. O leads on");
+ 		}
+ 		return;
+ 	}
+@@ -10068,11 +10068,11 @@ static qboolean ETA_ChoiceByRules(const char *name)
+    Soldier, was led round him instead of to the packs along his lab's
+    walls. From 75 health down: he hits for 24, and from 72 the bot was
+    dead within five seconds. */
+-static qboolean ETA_BossHealth(const vec3_t boss, vec3_t out)
++static qboolean ETA_BossHealthFrom(const vec3_t boss, const vec3_t from, vec3_t out)
+ {
+ 	const playerState_t *ps   = &cg.predictedPlayerState;
+-	float               best  = 1.0e9f;
+-	int                 found = -1, i, j;
++	float               best  = 1.0e9f, bestLevel = 1.0e9f;
++	int                 found = -1, foundLevel = -1, i, j;
+ 	vec3_t              eye;
+ 
+ 	vec3_t              bossAt, spotTank;
+@@ -10082,7 +10082,7 @@ static qboolean ETA_BossHealth(const vec3_t boss, vec3_t out)
+ 	{
+ 		bossNear = 0;
+ 	}
+-	VectorCopy(ps->origin, eye);
++	VectorCopy(from, eye);
+ 	eye[2] += ps->viewheight;
+ 	ETA_WorldRead();
+ 	for (i = 0; i < eta_mapItemCount; i++)
+@@ -10095,7 +10095,7 @@ static qboolean ETA_BossHealth(const vec3_t boss, vec3_t out)
+ 		{
+ 			continue;
+ 		}
+-		d = Distance(ps->origin, eta_mapItems[i].at);
++		d = Distance(from, eta_mapItems[i].at);
+ 		/* Heinrich's arena is eighty metres across, and its only health
+ 		   lies on its west edge. */
+ 		if (d > ( bossNear == AICHAR_HEINRICH ? 80.0f : 40.0f ) / ETA_QU_TO_METERS)
+@@ -10138,8 +10138,8 @@ static qboolean ETA_BossHealth(const vec3_t boss, vec3_t out)
+ 			vec3_t toPack, toBoss;
+ 			float  len, along, off;
+ 
+-			VectorSubtract(eta_mapItems[i].at, ps->origin, toPack);
+-			VectorSubtract(boss, ps->origin, toBoss);
++			VectorSubtract(eta_mapItems[i].at, from, toPack);
++			VectorSubtract(boss, from, toBoss);
+ 			toPack[2] = toBoss[2] = 0.0f;
+ 			len = VectorNormalize(toPack);
+ 			along = DotProduct(toBoss, toPack);
+@@ -10163,12 +10163,28 @@ static qboolean ETA_BossHealth(const vec3_t boss, vec3_t out)
+ 		}
+ 		nearBoss = Distance(boss, eta_mapItems[i].at);
+ 		score    = d + ( nearBoss < 10.0f / ETA_QU_TO_METERS ? ( 10.0f / ETA_QU_TO_METERS - nearBoss ) * 3.0f : 0.0f );
++		/* On this floor first: above the Super Soldier's glass a room
++		   holds two packs, nearer than the five on the hall's floor,
++		   but reached only by a locked door far round; O led the test
++		   player up to it. */
++		if (fabsf(eta_mapItems[i].at[2] - from[2]) < 3.0f / ETA_QU_TO_METERS)
++		{
++			if (score < bestLevel)
++			{
++				bestLevel  = score;
++				foundLevel = i;
++			}
++		}
+ 		if (score < best)
+ 		{
+ 			best  = score;
+ 			found = i;
+ 		}
+ 	}
++	if (foundLevel >= 0)
++	{
++		found = foundLevel;
++	}
+ 	if (found < 0)
+ 	{
+ 		return qfalse;
+@@ -10177,8 +10193,15 @@ static qboolean ETA_BossHealth(const vec3_t boss, vec3_t out)
+ 	return qtrue;
+ }
+ 
+-/* The same, for the health said as it falls: whether O has health to
+-   lead to. */
++/* From where the player stands. Or from somewhere else: behind the
++   Super Soldier's glass, with him between the player and the packs, the
++   way to them from there. Also for the health said as it falls: whether
++   O has health to lead to. */
++static qboolean ETA_BossHealth(const vec3_t boss, vec3_t out)
++{
++	return ETA_BossHealthFrom(boss, cg.predictedPlayerState.origin, out);
++}
++
+ qboolean CG_AccessibilityBossHealth(const vec3_t boss, vec3_t out)
+ {
+ 	return ETA_BossHealth(boss, out);
+@@ -11225,12 +11248,39 @@ static void ETA_WayOutInner(void)
+ 		{
+ 			vec3_t   health, toBoss, cover;
+ 			qboolean haveHealth = ETA_BossHealth(point, health);
++			qboolean behind     = ETA_PlayerBehindGlass(point);
++			qboolean coverFound = qfalse;
+ 
+ 			/* Glass on the way, out of his fire: behind it first, then on
+-			   to the health; with no health left, behind it to wait for
+-			   him at its ends. Once behind it, on to the health. */
+-			if (!ETA_PlayerBehindGlass(point)
+-			    && ETA_BossGlassCover(point, haveHealth ? (const vec3_t *)&health : NULL, cover))
++			   to the health. With him between you and the health, the
++			   glass may be the way past him: the health as it lies from
++			   behind it. With none even from there, behind it to wait for
++			   him at its ends. Once behind it, on to the health. The test
++			   player, hurt west of the Super Soldier's glass with him
++			   seven metres off, between them and the packs, was told
++			   there was no health clear of him. */
++			if (!behind)
++			{
++				coverFound = ETA_BossGlassCover(point, haveHealth ? (const vec3_t *)&health : NULL, cover);
++				if (coverFound && !haveHealth)
++				{
++					haveHealth = ETA_BossHealthFrom(point, cover, health);
++				}
++			}
++			/* Behind it already, and no health clear of him from here:
++			   stay, not led out to him. */
++			if (behind && !haveHealth)
++			{
++				VectorSubtract(point, ps->origin, toBoss);
++				meters = (int)(VectorLength(toBoss) * ETA_QU_TO_METERS + 0.5f);
++				ETA_Speech_Say(va("Hurt, %d health: behind the glass, stay. No health clear of him now. %s, %d %s, %s: "
++				                  "fire as he comes round its ends",
++				                  ps->stats[STAT_HEALTH], CG_AccessibilityAiCharName(bossChar), meters < 1 ? 1 : meters,
++				                  meters == 1 ? "meter" : "meters",
++				                  ETA_HudNarrator_RelativeDirection(AngleNormalize180(vectoyaw(toBoss) - ps->viewangles[YAW]))));
++				return;
++			}
++			if (coverFound)
+ 			{
+ 				const char *who   = CG_AccessibilityAiCharName(bossChar);
+ 				qboolean    again = ETA_MarkerIsO() && CG_AccessibilityMarkerInfo(markerAt, &ledTo) && ledTo
+@@ -11256,7 +11306,8 @@ static void ETA_WayOutInner(void)
+ 				                  ps->stats[STAT_HEALTH], meters < 1 ? 1 : meters, meters == 1 ? "meter" : "meters",
+ 				                  ETA_HudNarrator_RelativeDirection(AngleNormalize180(vectoyaw(delta) - ps->viewangles[YAW])),
+ 				                  haveHealth ? va("Then the health, %d meters on: O again leads there", onMeters < 1 ? 1 : onMeters)
+-				                  : "No health clear of him now: wait there, and fire as he comes round its ends",
++				                  : "There, O again for the health, if any is clear of him. If not, wait there, and fire as "
++				                    "he comes round its ends",
+ 				                  who, bossMeters < 1 ? 1 : bossMeters, bossMeters == 1 ? "meter" : "meters",
+ 				                  ETA_HudNarrator_RelativeDirection(AngleNormalize180(vectoyaw(toBoss) - ps->viewangles[YAW]))));
+ 				return;
+diff --git a/SP/code/game/g_cmds.c b/SP/code/game/g_cmds.c
+index fd93436e..97a71de3 100644
+--- a/SP/code/game/g_cmds.c
++++ b/SP/code/game/g_cmds.c
+@@ -2262,6 +2262,26 @@ void ClientCommand( int clientNum ) {
+ 		}
+ 		return;
+ 	}
++	/* A test's: the player's health set, with cheats on. In the Super
++	   Soldier's hall a test player got from full to dead in four seconds,
++	   too fast to see where O leads the hurt. */
++	if ( Q_stricmp( cmd, "eta_sethealth" ) == 0 ) {
++		char arg[16];
++		int  health;
++
++		if ( !CheatsOk( ent ) ) {
++			return;
++		}
++		trap_Argv( 1, arg, sizeof( arg ) );
++		health = atoi( arg );
++		if ( health < 1 || health > 999 ) {
++			G_Printf( "eta_sethealth: 1 to 999\n" );
++			return;
++		}
++		ent->health = ent->client->ps.stats[STAT_HEALTH] = health;
++		G_Printf( "eta_sethealth: %d\n", health );
++		return;
++	}
+ #endif
+ 
+ 	// RF, client damage commands
+-- 
+2.43.0
+

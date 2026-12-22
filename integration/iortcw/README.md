@@ -8683,3 +8683,33 @@ proto soldiers and the Super Soldier without dying in those fights.
   in multiplayer, and the Mac's compiler refuses that: test build 306
   stopped on it. Multiplayer now has stand-ins that say no boss is
   alive, so nothing changes there.
+
+## 0497 - glass-way-past-boss-health-same-floor
+
+Tested by placing a hurt test player on the Super Soldier's hall floor
+during the fight.
+
+- **The glass as the way past him.** With the Super Soldier standing
+  between you and the health, O ruled the packs out and said "No health
+  clear of him now". The glass is the covered way past him, so O now
+  also looks for health from behind it. Hurt west of the glass with him
+  8 metres off, the test player heard "Hurt, 57 health: behind the
+  glass first, 10 meters, right: he can't hit you through it. Then the
+  health, 14 meters on: O again leads there". Behind the glass, O led
+  on to the five packs on the hall's floor.
+- **Health on your floor first.** A room above the glass holds two
+  packs, nearer than the five on the hall's floor, but reached only by a
+  locked door far round, and O led the test player up toward it. O now
+  picks a pack within 3 metres of your height when there is one.
+- **Behind the glass with no health clear: stay.** "Hurt, 40 health:
+  behind the glass, stay. No health clear of him now", where he is, and
+  "fire as he comes round its ends", not led out to him.
+- **U while he is out of sight.** "No enemy in sight. Super soldier
+  still alive, out of sight, 10 meters, behind left". 0495 had U lead
+  to him then, and the test player was walked out from behind the
+  glass to him; U now only says where he is.
+- **When he falls**, a lead to the glass drops with "He is down: no
+  need for the glass now. O leads on".
+- **A test command,** `eta_sethealth N`, with cheats on only, sets the
+  player's health: a test player in the hall went from full health to
+  dead in four seconds, too fast to see where O leads the hurt.
