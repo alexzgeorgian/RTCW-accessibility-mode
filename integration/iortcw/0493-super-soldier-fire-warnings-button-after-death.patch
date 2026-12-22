@@ -1,0 +1,206 @@
+From 100e816dbea68612c819213355ea2458edc609f5 Mon Sep 17 00:00:00 2001
+From: alexzgeorgian <alexzgeorgian@icloud.com>
+Date: Tue, 22 Dec 2026 18:42:17 +0000
+Subject: [PATCH] Super Soldier: rocket and lightning warnings, the start
+ button pressed again after a death, no pack past the boss
+
+---
+ SP/code/cgame/cg_accessibility_plan.c  | 25 ++++++++++-
+ SP/code/cgame/cg_accessibility_world.c | 58 ++++++++++++++++++++++++++
+ SP/code/cgame/cg_local.h               |  1 +
+ SP/code/cgame/cg_servercmds.c          |  5 +++
+ SP/code/game/g_weapon.c                | 24 +++++++++++
+ 5 files changed, 112 insertions(+), 1 deletion(-)
+
+diff --git a/SP/code/cgame/cg_accessibility_plan.c b/SP/code/cgame/cg_accessibility_plan.c
+index 14bc67c8..a74b0bea 100644
+--- a/SP/code/cgame/cg_accessibility_plan.c
++++ b/SP/code/cgame/cg_accessibility_plan.c
+@@ -493,6 +493,21 @@ float CG_AccessibilityPlanSwimNext(void)
+ 	return CG_AccessibilityPlanAirAfter(eta_plan.done - 1);
+ }
+ 
++/* A button step whose scripted mover is back at home: not pressed, in
++   the level as it is now. Unlike a door, such a mover stays where the
++   script left it, so it is a sure sign. The Super Soldier's level: the
++   tester's player died after pressing the button by the great door; the
++   game went back to the start, the door down again, and the plan still
++   had the button pressed - O never led back to it, and said for seven
++   minutes there was no way to the door. */
++static qboolean ETA_PlanPressUndone(const etaPlanStep_t *s)
++{
++	const char *state = CG_ConfigString(CS_ETA_TRIGGERS);
++
++	return (qboolean)( !Q_stricmp(s->kind, "press") && s->door > 0 && state[0] == '!' && s->door < (int)strlen(state)
++	                   && state[s->door] == 'm' );
++}
++
+ /* The first step the level as it is now shows not done, before done:
+    its trigger still there and on, its objective not met, its barrier
+    still on, or its enemy alive. Doors are no sign either way: many shut
+@@ -525,6 +540,10 @@ static int ETA_PlanFirstUndone(int done)
+ 		{
+ 			return i;
+ 		}
++		if (ETA_PlanPressUndone(s))
++		{
++			return i;
++		}
+ 	}
+ 	return done;
+ }
+@@ -592,7 +611,11 @@ void CG_AccessibilityPlanFrame(void)
+ 			char keep[8];
+ 
+ 			trap_Cvar_VariableStringBuffer("eta_planKeep", keep, sizeof(keep));
+-			if (!atoi(keep) && ETA_PlanFirstUndone(done) < done - 1)
++			/* A button whose mover is back home is sure, even the step
++			   just before: the Super Soldier's start room. */
++			if (( !atoi(keep) && ETA_PlanFirstUndone(done) < done - 1 )
++			    || ( done > 0 && ETA_PlanFirstUndone(done) < done
++			         && ETA_PlanPressUndone(&eta_plan.steps[ETA_PlanFirstUndone(done)]) ))
+ 			{
+ 				done = ETA_PlanFirstUndone(done);
+ 				ETA_PlanSetDone(done);
+diff --git a/SP/code/cgame/cg_accessibility_world.c b/SP/code/cgame/cg_accessibility_world.c
+index 2172544d..12303cd7 100644
+--- a/SP/code/cgame/cg_accessibility_world.c
++++ b/SP/code/cgame/cg_accessibility_world.c
+@@ -3999,6 +3999,38 @@ void CG_AccessibilityStomp(int distance)
+ 	ETA_Speech_Say("Stomp, jump!");
+ }
+ 
++/*
++ * The Super Soldier firing: his rocket, or a burst of his Tesla gun begun.
++ * Said at once and short, with where he is: the rocket is slow enough to
++ * step aside from; the lightning reaches about 20 metres, so back away or
++ * put a wall between. The test player, blind, went from 100 health to
++ * none in twelve seconds and never heard what hit it.
++ */
++void CG_AccessibilityBossFire(char kind, int distance, vec3_t from, int proto)
++{
++	const playerState_t *ps  = &cg.predictedPlayerState;
++	const char          *who = proto ? "Proto soldier" : "Super soldier";
++	const char          *dir;
++	int                 m    = (int)( distance * ETA_QU_TO_METERS + 0.5f );
++
++	if (ps->stats[STAT_HEALTH] <= 0)
++	{
++		return;
++	}
++	/* From where he stood when he fired, so each warning says where:
++	   some came without one, the proto soldiers firing too. */
++	dir = ETA_HudNarrator_RelativeDirection(CG_AccessibilityLeftOfView(from));
++	ETA_HudNarrator_HoldPassive(cg.time);
++	if (kind == 'r')
++	{
++		ETA_Speech_Say(va("Rocket! %s %s, %d meters: aside, A or D", who, dir, m));
++	}
++	else if (distance <= TESLA_SUPERSOLDIER_RANGE)
++	{
++		ETA_Speech_Say(va("Lightning! %s %s, %d meters: behind cover", who, dir, m));
++	}
++}
++
+ void CG_AccessibilityBossHurt(int aiChar, int percent)
+ {
+ 	const char *who = CG_AccessibilityAiCharName(aiChar);
+@@ -9795,6 +9827,32 @@ static qboolean ETA_BossHealth(const vec3_t boss, vec3_t out)
+ 				continue;
+ 			}
+ 		}
++		/* Not past him: a pack with the boss on the way to it, nearer
++		   than it and within six metres of the straight line there, is
++		   left. The test player, at 37 health against the Super Soldier,
++		   was led to a pack 25 metres on with him 15 metres ahead, in
++		   between, and died on the way. */
++		{
++			vec3_t toPack, toBoss;
++			float  len, along, off;
++
++			VectorSubtract(eta_mapItems[i].at, ps->origin, toPack);
++			VectorSubtract(boss, ps->origin, toBoss);
++			toPack[2] = toBoss[2] = 0.0f;
++			len = VectorNormalize(toPack);
++			along = DotProduct(toBoss, toPack);
++			if (len > 1.0f && along > 0.0f && along < len)
++			{
++				vec3_t side;
++
++				VectorMA(toBoss, -along, toPack, side);
++				off = VectorLength(side);
++				if (off < 6.0f / ETA_QU_TO_METERS)
++				{
++					continue;
++				}
++			}
++		}
+ 		nearBoss = Distance(boss, eta_mapItems[i].at);
+ 		score    = d + ( nearBoss < 10.0f / ETA_QU_TO_METERS ? ( 10.0f / ETA_QU_TO_METERS - nearBoss ) * 3.0f : 0.0f );
+ 		if (score < best)
+diff --git a/SP/code/cgame/cg_local.h b/SP/code/cgame/cg_local.h
+index ff917447..ed84d30e 100644
+--- a/SP/code/cgame/cg_local.h
++++ b/SP/code/cgame/cg_local.h
+@@ -2443,6 +2443,7 @@ qboolean CG_AccessibilityItemUsedUp( const entityState_t *es );
+ void CG_AccessibilityGameSaved( void );
+ void CG_AccessibilityWatchers( void );
+ void CG_AccessibilityBossHurt( int aiChar, int percent );
++void CG_AccessibilityBossFire(char kind, int distance, vec3_t from, int proto);
+ void CG_AccessibilityStomp( int distance );
+ qboolean CG_AccessibilityByWeakRailing( const vec3_t at );
+ qboolean CG_AccessibilityPostNear( const vec3_t at, float across, float up );
+diff --git a/SP/code/cgame/cg_servercmds.c b/SP/code/cgame/cg_servercmds.c
+index af098dd1..c1bd6dfb 100644
+--- a/SP/code/cgame/cg_servercmds.c
++++ b/SP/code/cgame/cg_servercmds.c
+@@ -833,6 +833,11 @@ static void CG_ServerCommand( void ) {
+ 		CG_AccessibilityWatchers();
+ 		return;
+ 	}
++	if ( !strcmp( cmd, "etabossfire" ) ) {
++		vec3_t from = { atof( CG_Argv( 3 ) ), atof( CG_Argv( 4 ) ), atof( CG_Argv( 5 ) ) };
++		CG_AccessibilityBossFire( CG_Argv( 1 )[0], atoi( CG_Argv( 2 ) ), from, atoi( CG_Argv( 6 ) ) );
++		return;
++	}
+ 	if ( !strcmp( cmd, "etastomp" ) ) {
+ 		CG_AccessibilityStomp( atoi( CG_Argv( 1 ) ) );
+ 		return;
+diff --git a/SP/code/game/g_weapon.c b/SP/code/game/g_weapon.c
+index e2057756..badfd808 100644
+--- a/SP/code/game/g_weapon.c
++++ b/SP/code/game/g_weapon.c
+@@ -1686,6 +1686,30 @@ void FireWeapon( gentity_t *ent ) {
+ 	// Ridah, need to call this for AI prediction also
+ 	CalcMuzzlePoints( ent, ent->s.weapon );
+ 
++#ifdef FEATURE_ACCESSIBILITY
++	// The Super Soldier's rocket, or his Tesla gun starting a burst: told
++	// to the player at once, from how far, to step aside or into cover.
++	// The test player, blind, lost all its health to him in twelve
++	// seconds and never knew what came.
++	if ( ( ent->aiCharacter == AICHAR_SUPERSOLDIER || ent->aiCharacter == AICHAR_PROTOSOLDIER )
++	     && ( ent->s.weapon == WP_PANZERFAUST || ent->s.weapon == WP_TESLA ) ) {
++		static int teslaSaidAt[MAX_GENTITIES];
++		gentity_t *player = &g_entities[0];
++
++		if ( player->client && player->health > 0 && VectorDistance( ent->r.currentOrigin, player->r.currentOrigin ) < 2000
++		     && ( ent->s.weapon == WP_PANZERFAUST || level.time - teslaSaidAt[ent->s.number] > 2500
++		          || level.time < teslaSaidAt[ent->s.number] ) ) {
++			if ( ent->s.weapon == WP_TESLA ) {
++				teslaSaidAt[ent->s.number] = level.time;
++			}
++			trap_SendServerCommand( 0, va( "etabossfire %c %d %d %d %d %d", ent->s.weapon == WP_PANZERFAUST ? 'r' : 't',
++				(int)VectorDistance( ent->r.currentOrigin, player->r.currentOrigin ),
++				(int)ent->r.currentOrigin[0], (int)ent->r.currentOrigin[1], (int)ent->r.currentOrigin[2],
++				ent->aiCharacter == AICHAR_PROTOSOLDIER ) );
++		}
++	}
++#endif
++
+ 	if ( g_userAim.integer ) {
+ 		aimSpreadScale = ent->client->currentAimSpreadScale;
+ 		// Ridah, add accuracy factor for AI
+-- 
+2.43.0
+

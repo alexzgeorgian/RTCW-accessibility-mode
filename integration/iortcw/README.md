@@ -8611,3 +8611,26 @@ Castle Wolfenstein, after The Dig, has a plan
 
 Played through in one run from the level's start, about 31 minutes:
 the objective, and the next level loads.
+
+## 0493 - super-soldier-fire-warnings-button-after-death
+
+- **Rocket and lightning warnings.** When the Super Soldier or a proto
+  soldier fires his Panzerfaust within 50 metres, the game says at once
+  "Rocket!", who, where and how far, then "aside, A or D": the rocket is
+  slow enough to step out of its way. When one starts a burst of his
+  Tesla gun within its reach, about 50 metres, it says "Lightning!" and
+  "behind cover", at most once every two and a half seconds. The test
+  player had lost all its health to him in twelve seconds, never knowing
+  what came.
+- **The start button again after a death.** In the Super Soldier's level,
+  after a death the game goes back to the start with the great door down
+  again. The plan had the button by it still pressed, and O said for
+  seven minutes there was no way on. Now a button whose door is back
+  down counts as not pressed, and O leads to it again.
+- **No health pack past the boss.** In the boss fight, O no longer leads
+  to a health pack with the boss on the way to it, within 6 metres of
+  the line there. At 37 health the test player was led toward a pack 25
+  metres on, with the Super Soldier in between, and died on the way.
+
+With these, the test player (blind, by the speech alone) killed both
+proto soldiers and the Super Soldier without dying in those fights.
