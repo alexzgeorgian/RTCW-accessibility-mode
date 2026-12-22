@@ -8453,6 +8453,23 @@ road to Paderborn, and the switch at its end.
   back and forth from the barn. A boss now gets the objective's way
   finding, on through the openings toward him.
 
+## 0490 - cutscene-voice-ducking
+
+In the Super Soldier's cutscene, Deathshead's words were covered by the
+lab's alarms, the doors, the Super Soldier's breathing and the music.
+Recorded from the game, his first line was 7 dB quieter than the rest.
+
+- **Other sounds turn down while a cutscene voice speaks.** During a
+  cutscene, while a scripted line plays, every sound from a place in the
+  world, and the music, drops to about a third (`s_etaDuck` 0.3). The
+  drop takes a fifth of a second, and everything comes back up over
+  eight tenths of a second after the line.
+- **Only in cutscenes.** Outside them nothing changes, so Deathshead's
+  taunts during the fight don't hide the fight.
+- Recorded again, the other sounds under his first line are 7.6 dB
+  quieter than just before it, and the line is now as loud as the rest
+  instead of 7 dB under it.
+
 ## Paderborn village's plan
 
 Paderborn village, the level after the Bramburg Dam, has a plan

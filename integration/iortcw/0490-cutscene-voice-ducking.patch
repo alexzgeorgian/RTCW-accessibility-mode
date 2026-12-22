@@ -1,0 +1,150 @@
+From 9e5666ab240bedba5e5ae3f48349ce58b152e33a Mon Sep 17 00:00:00 2001
+From: alexzgeorgian <alexzgeorgian@icloud.com>
+Date: Tue, 22 Dec 2026 06:20:12 +0000
+Subject: [PATCH] Cutscene voices over the rest: other sounds turned down while
+ one speaks
+
+In the Super Soldier's cutscene, Deathshead's words were covered by the
+lab's alarms, the doors, the Super Soldier's breathing and the music:
+recorded from the game, his first line sat 7 dB under the rest.
+
+- While a cutscene camera runs, the cgame sets s_etaDuck to 0.3. While
+  a scripted voice plays then (a sound started on its own, not from a
+  place, on the voice channel, as the game plays its cutscene lines),
+  the OpenAL sound turns every sound from a place in the world, and the
+  music, down to that: in 0.2 s, and back up over 0.8 s after the line.
+  Outside cutscenes s_etaDuck is 1 and nothing changes, so Deathshead's
+  taunts in the fight do not hide the fight.
+- The turn-down runs after the music's own gain is set each frame.
+- With developer 1, what was turned down and what kept is logged.
+
+Recorded again from the game, the rest under his first line is 7.6 dB
+lower than before it, and the line now stands level with the rest
+instead of 7 dB under it.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Pct3fLVr63DaiYFrUJ3EpA
+---
+ SP/code/cgame/cg_accessibility.c |  3 ++
+ SP/code/client/snd_openal.c      | 84 ++++++++++++++++++++++++++++++++
+ 2 files changed, 87 insertions(+)
+
+diff --git a/SP/code/cgame/cg_accessibility.c b/SP/code/cgame/cg_accessibility.c
+index f863e903..6a793a1b 100644
+--- a/SP/code/cgame/cg_accessibility.c
++++ b/SP/code/cgame/cg_accessibility.c
+@@ -1827,6 +1827,9 @@ void CG_AccessibilityFrame( void ) {
+ 	/* A cutscene: the game takes every key but the three that skip it. */
+ 	if ( cg.cameraMode != eta.camera ) {
+ 		eta.camera = cg.cameraMode;
++		/* Its scripted voices over the rest of its sounds: the game's
++		   sound turns the rest down while one speaks (s_etaDuck). */
++		trap_Cvar_Set( "s_etaDuck", eta.camera ? "0.3" : "1" );
+ 		if ( eta.camera ) {
+ 			eta.announceCutscene = qtrue;
+ 			eta.cutsceneStarted = cg.time;
+diff --git a/SP/code/client/snd_openal.c b/SP/code/client/snd_openal.c
+index 490b9cb5..f5ad7588 100644
+--- a/SP/code/client/snd_openal.c
++++ b/SP/code/client/snd_openal.c
+@@ -2432,6 +2432,86 @@ void S_AL_Respatialize( int entityNum, const vec3_t origin, vec3_t axis[3], int
+ 	qalListenerfv(AL_ORIENTATION, orientation);
+ }
+ 
++#ifdef FEATURE_ACCESSIBILITY
++/*
++=================
++S_AL_EtaDuck
++
++A scripted voice in a cutscene over the rest: while one plays - a sound
++started on its own, not from a place, on the voice channel, as the game
++plays the lines of its cutscenes - every sound from a place in the world,
++and the music, is turned down to s_etaDuck (the cgame sets it in a
++cutscene, 1 outside one). In the Super Soldier's cutscene the doors, his
++breathing and the music covered Deathshead's words, and the tester, blind,
++lost what he said. Down quickly, back up slowly after the line.
++=================
++*/
++static void S_AL_EtaDuck( void )
++{
++	static float duck = 1.0f;
++	static int   lastTime;
++	static cvar_t *s_etaDuck;
++	float  target = 1.0f, was = duck;
++	int    i, now = Sys_Milliseconds(), ms;
++
++	if ( !s_etaDuck ) {
++		s_etaDuck = Cvar_Get( "s_etaDuck", "1", CVAR_TEMP );
++	}
++	ms = lastTime ? now - lastTime : 0;
++	lastTime = now;
++	if ( ms < 0 || ms > 500 ) {
++		ms = 0;
++	}
++	if ( s_etaDuck->value > 0.0f && s_etaDuck->value < 1.0f ) {
++		for ( i = 0; i < srcCount; i++ ) {
++			if ( srcList[i].isActive && srcList[i].isPlaying && srcList[i].local && srcList[i].entity < 0
++				 && srcList[i].channel == CHAN_VOICE ) {
++				target = s_etaDuck->value;
++				break;
++			}
++		}
++	}
++	{
++		static float lastTarget = 1.0f;
++
++		if ( target != lastTarget ) {
++			Com_DPrintf( "eta duck: %s\n", target < 1.0f ? "a cutscene voice, the rest down" : "voice over, the rest back up" );
++			if ( com_developer->integer && target < 1.0f ) {
++				for ( i = 0; i < srcCount; i++ ) {
++					if ( srcList[i].isActive && srcList[i].sfx >= 0 ) {
++						Com_DPrintf( "eta duck:   %s %s, channel %d, gain %.2f\n", srcList[i].local ? "kept" : "down",
++									 knownSfx[srcList[i].sfx].filename, srcList[i].channel, srcList[i].scaleGain );
++					}
++				}
++			}
++			lastTarget = target;
++		}
++	}
++	if ( duck > target ) {
++		duck -= ms / 200.0f;
++		if ( duck < target ) {
++			duck = target;
++		}
++	} else if ( duck < target ) {
++		duck += ms / 800.0f;
++		if ( duck > target ) {
++			duck = target;
++		}
++	}
++	if ( duck >= 1.0f && was >= 1.0f ) {
++		return;
++	}
++	for ( i = 0; i < srcCount; i++ ) {
++		if ( srcList[i].isActive && !srcList[i].local && !srcList[i].isStream ) {
++			S_AL_Gain( srcList[i].alSource, srcList[i].scaleGain * duck );
++		}
++	}
++	if ( musicPlaying ) {
++		S_AL_Gain( musicSource, s_alGain->value * s_musicVolume->value * duck );
++	}
++}
++#endif
++
+ /*
+ =================
+ S_AL_Update
+@@ -2461,6 +2541,10 @@ void S_AL_Update( void )
+ 	for (i = 0; i < MAX_RAW_STREAMS; i++)
+ 		S_AL_StreamUpdate(i);
+ 	S_AL_MusicUpdate();
++#ifdef FEATURE_ACCESSIBILITY
++	// After the music's own gain, set each frame, so it is turned down too.
++	S_AL_EtaDuck();
++#endif
+ 
+ 	// Doppler
+ 	if(s_doppler->modified)
+-- 
+2.43.0
+
