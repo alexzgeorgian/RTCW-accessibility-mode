@@ -8647,3 +8647,30 @@ proto soldiers and the Super Soldier without dying in those fights.
   does 500 or more.
 - **O keeps away from them.** O leads to no health pack within 5 metres
   of a live tank, and backs you off onto no spot near one.
+
+## 0495 - glass-cover-boss-fight
+
+- **Behind the glass.** In a boss fight, stepping where the level's own
+  glass (and the wall under it) stands between the boss and you, the
+  game says "Behind the glass: he can't hit you through it. Super
+  soldier, 17 meters, ahead right. He comes round by its open ends".
+  Said once on coming in, not again for ten seconds. The Super
+  Soldier's hall has such a room along its east wall, open at both
+  ends; his lightning and rockets stop on the glass. Found from the
+  level's data: unbreakable world glass between his eyes and your legs,
+  middle and eyes, within 30 metres.
+- **O leads there when hurt.** Hurt in a boss fight, O leads behind the
+  glass first when it is on the way to the health (no more than 8
+  metres round, and nearer the health than where you are): "Hurt, 70
+  health: behind the glass first, 9 meters, ahead: he can't hit you
+  through it. Then the health, 12 meters on". With no health clear of
+  him, O leads there to wait, and to fire as he comes round its ends.
+  Only ground a body's width in from the glass's ends, on your floor,
+  within 20 metres, and not by a live gas tank. Behind the glass
+  already, O leads on to the health. If the boss falls on the way, the
+  lead drops: "No need for the glass now".
+- **The fight goes on while a boss lives.** "Fight over" is not said
+  while a boss is alive: behind the glass he is out of sight, and the
+  test player heard "Fight over" with him 13 metres off. U, with no
+  enemy in sight, names the Super Soldier still alive, as it did
+  Heinrich and Helga.

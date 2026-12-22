@@ -1,0 +1,353 @@
+From 8d2beb4e48b001c459db1fb37f596a2dfce6ad98 Mon Sep 17 00:00:00 2001
+From: alexzgeorgian <alexzgeorgian@icloud.com>
+Date: Tue, 22 Dec 2026 22:23:52 +0000
+Subject: [PATCH] Cover behind glass in a boss fight
+
+Behind the Super Soldier's east glass: said on coming in, and O leads
+there first when hurt (on the way to the health, or to wait with none).
+The fight is not over while a boss lives; U counts the Super Soldier.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Pct3fLVr63DaiYFrUJ3EpA
+---
+ SP/code/cgame/cg_accessibility.c        |   1 +
+ SP/code/cgame/cg_accessibility_keys.c   |   2 +-
+ SP/code/cgame/cg_accessibility_things.c |   8 +-
+ SP/code/cgame/cg_accessibility_world.c  | 249 +++++++++++++++++++++++-
+ SP/code/cgame/cg_local.h                |   1 +
+ 5 files changed, 257 insertions(+), 4 deletions(-)
+
+diff --git a/SP/code/cgame/cg_accessibility.c b/SP/code/cgame/cg_accessibility.c
+index 21bcbb50..683044a2 100644
+--- a/SP/code/cgame/cg_accessibility.c
++++ b/SP/code/cgame/cg_accessibility.c
+@@ -1886,6 +1886,7 @@ void CG_AccessibilityFrame( void ) {
+ 		CG_AccessibilityFightsGoOn();
+ 	}
+ 	CG_AccessibilityBlastWarnFrame();
++	CG_AccessibilityGlassCoverFrame();
+ 	if ( eta.health > 0 && health < eta.health ) {
+ 		static const int marks[] = { 75, 50, 25 };
+ 		int i;
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index bb1dc051..15a37798 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -2191,7 +2191,7 @@ static qboolean ETA_EnemiesElsewhere(const char *first)
+ 		vec3_t at;
+ 
+ 		if (sscanf(list, "%d %f %f %f", &c, &at[0], &at[1], &at[2]) == 4
+-		    && ( first || c == AICHAR_HELGA || c == AICHAR_HEINRICH ))
++		    && ( first || c == AICHAR_HELGA || c == AICHAR_HEINRICH || c == AICHAR_SUPERSOLDIER ))
+ 		{
+ 			for (i = 0; i < nk && kinds[i] != c; i++)
+ 			{
+diff --git a/SP/code/cgame/cg_accessibility_things.c b/SP/code/cgame/cg_accessibility_things.c
+index d56d4d7e..95cee52c 100644
+--- a/SP/code/cgame/cg_accessibility_things.c
++++ b/SP/code/cgame/cg_accessibility_things.c
+@@ -2104,6 +2104,8 @@ void CG_AccessibilityThingsFrame(void)
+ 		   over when none has been in sight for a few seconds. */
+ 		{
+ 			etaAimTarget_t enemies[4];
++			vec3_t         bossAt;
++			int            bossChar;
+ 
+ 			if (CG_AccessibilityFightsHeld())
+ 			{
+@@ -2119,7 +2121,11 @@ void CG_AccessibilityThingsFrame(void)
+ 				}
+ 				eta_things.lastEnemyAt = cg.time;
+ 			}
+-			else if (eta_things.fighting && cg.time - eta_things.lastEnemyAt >= ETA_FIGHT_QUIET_MS)
++			/* Not over while a boss lives: behind the Super Soldier's glass
++			   he is out of sight, and comes round its ends to find you; the
++			   test player heard "Fight over" there, with him 13 metres off. */
++			else if (eta_things.fighting && cg.time - eta_things.lastEnemyAt >= ETA_FIGHT_QUIET_MS
++			         && !CG_AccessibilityBossAlive(bossAt, &bossChar))
+ 			{
+ 				eta_things.fighting = qfalse;
+ 				if (!ETA_ThingNear(ps->origin, eta_things.fightFrom, ETA_FIGHT_AWAY))
+diff --git a/SP/code/cgame/cg_accessibility_world.c b/SP/code/cgame/cg_accessibility_world.c
+index 3e9a05dd..f17708f5 100644
+--- a/SP/code/cgame/cg_accessibility_world.c
++++ b/SP/code/cgame/cg_accessibility_world.c
+@@ -5964,6 +5964,215 @@ void CG_AccessibilityBlastWarnFrame(void)
+ 	                  ETA_HudNarrator_RelativeDirection(AngleNormalize180(vectoyaw(delta) - ps->viewangles[YAW]))));
+ }
+ 
++/*
++ * Glass between a boss and a place: what a shot from him there meets is
++ * the level itself - its glass, a solid the eye goes through, and the wall
++ * under it - part of the world, so nothing breaks it. The Super Soldier's hall has a room behind
++ * such glass along its east wall, open at both ends: his lightning and
++ * rockets stop on the glass, and the tester remembered ducking in there.
++ */
++static qboolean ETA_WorldBetween(const vec3_t from, const vec3_t at, qboolean *glass)
++{
++	trace_t trace;
++
++	CG_Trace(&trace, from, NULL, NULL, at, -1, MASK_SOLID);
++	if (trace.startsolid || trace.fraction >= 1.0f || trace.entityNum != ENTITYNUM_WORLD)
++	{
++		return qfalse;
++	}
++	if (trace.contents & CONTENTS_TRANSLUCENT)
++	{
++		*glass = qtrue;
++	}
++	return qtrue;
++}
++
++/* A body standing at origin: from his eyes, its legs, middle and eyes all
++   walled off by the level itself, the glass among what stops them. The
++   Super Soldier's glass starts at a standing player's eyes, a solid wall
++   below it; his own eyes are higher, so his line down to yours meets the
++   glass. Within thirty metres only: from his cell beyond the hall's north
++   wall before the fight, nothing. */
++static qboolean ETA_BehindGlass(const vec3_t boss, const vec3_t origin, float viewheight)
++{
++	vec3_t   eyes, legs, eye;
++	qboolean glass = qfalse;
++
++	if (Distance(boss, origin) > 30.0f / ETA_QU_TO_METERS)
++	{
++		return qfalse;
++	}
++	VectorCopy(boss, eyes);
++	eyes[2] += 48.0f;
++	VectorCopy(origin, legs);
++	legs[2] -= 16.0f;
++	VectorCopy(origin, eye);
++	eye[2] += viewheight;
++	return (qboolean)( ETA_WorldBetween(eyes, legs, &glass) && ETA_WorldBetween(eyes, origin, &glass)
++	                   && ETA_WorldBetween(eyes, eye, &glass) && glass );
++}
++
++/*
++ * Ground behind glass from the boss, within twenty metres on this floor,
++ * and a body's width in from the glass's ends each way. With the health
++ * given, only where the glass is on the way there: no farther from the
++ * health than here and no more than eight metres round. Without, the
++ * nearest. Not by a gas tank still standing, and only where the way goes.
++ */
++static qboolean ETA_BossGlassCover(const vec3_t boss, const vec3_t *health, vec3_t out)
++{
++	static const vec3_t pmins = { -16.0f, -16.0f, -24.0f + 18.0f }, pmaxs = { 16.0f, 16.0f, 40.0f };
++	static const float  sides[4][2] = { { 64.0f, 0.0f }, { -64.0f, 0.0f }, { 0.0f, 64.0f }, { 0.0f, -64.0f } };
++	const playerState_t *ps    = &cg.predictedPlayerState;
++	const float         reach  = 20.0f / ETA_QU_TO_METERS;
++	float               direct = health ? Distance(ps->origin, *health) : 0.0f;
++	float               best   = 1.0e9f;
++	vec3_t              bestAt;
++	int                 dx, dy, s;
++
++	for (dx = -(int)reach; dx <= (int)reach; dx += 48)
++	{
++		for (dy = -(int)reach; dy <= (int)reach; dy += 48)
++		{
++			vec3_t  to, down, stand, tank;
++			trace_t trace;
++			float   score;
++
++			if ((float)( dx * dx + dy * dy ) > reach * reach)
++			{
++				continue;
++			}
++			VectorSet(to, ps->origin[0] + dx, ps->origin[1] + dy, ps->origin[2]);
++			CG_Trace(&trace, to, pmins, pmaxs, to, ps->clientNum, MASK_PLAYERSOLID);
++			if (trace.startsolid || trace.allsolid)
++			{
++				continue;
++			}
++			VectorCopy(to, down);
++			down[2] -= 24.0f + 30.0f;
++			CG_Trace(&trace, to, NULL, NULL, down, ps->clientNum, MASK_PLAYERSOLID);
++			if (trace.startsolid || trace.fraction >= 1.0f || trace.plane.normal[2] < 0.7f)
++			{
++				continue;
++			}
++			VectorCopy(trace.endpos, stand);
++			stand[2] += 24.0f;
++			if (!ETA_BehindGlass(boss, stand, DEFAULT_VIEWHEIGHT))
++			{
++				continue;
++			}
++			for (s = 0; s < 4; s++)
++			{
++				vec3_t side;
++
++				VectorSet(side, stand[0] + sides[s][0], stand[1] + sides[s][1], stand[2]);
++				if (!ETA_BehindGlass(boss, side, DEFAULT_VIEWHEIGHT))
++				{
++					break;
++				}
++			}
++			if (s < 4 || ETA_LiveBlastNear(stand, 5.0f / ETA_QU_TO_METERS, tank, NULL))
++			{
++				continue;
++			}
++			score = Distance(ps->origin, stand);
++			if (health)
++			{
++				float on = Distance(stand, *health);
++
++				if (on > direct - 3.0f / ETA_QU_TO_METERS)
++				{
++					continue;
++				}
++				score += on;
++				if (score > direct + 8.0f / ETA_QU_TO_METERS)
++				{
++					continue;
++				}
++			}
++			if (score < best)
++			{
++				best = score;
++				VectorCopy(stand, bestAt);
++			}
++		}
++	}
++	if (best >= 1.0e9f || CG_AccessibilityRouteReaches(bestAt) == 0)
++	{
++		return qfalse;
++	}
++	VectorCopy(bestAt, out);
++	return qtrue;
++}
++
++/* Whether the player stands behind glass from the boss now. */
++static qboolean ETA_PlayerBehindGlass(const vec3_t boss)
++{
++	const playerState_t *ps = &cg.predictedPlayerState;
++
++	return ETA_BehindGlass(boss, ps->origin, (float)ps->viewheight);
++}
++
++/*
++ * Behind glass in a boss fight: said once on coming in, with where he is,
++ * and not again for ten seconds. He comes round by the glass's open ends;
++ * nothing told a blind player the glass was there, or that it holds.
++ */
++void CG_AccessibilityGlassCoverFrame(void)
++{
++	static int          coveredSince, saidAt, checkedAt;
++	static qboolean     said;
++	const playerState_t *ps = &cg.predictedPlayerState;
++	vec3_t              boss, delta;
++	int                 bossChar, m;
++
++	if (!cg.snap || ps->stats[STAT_HEALTH] <= 0 || ps->pm_type != PM_NORMAL || !CG_AccessibilityBossAlive(boss, &bossChar))
++	{
++		vec3_t      markerAt;
++		const char *ledTo = NULL;
++
++		coveredSince = 0;
++		said         = qfalse;
++		/* The boss down while O led behind the glass: that way dropped.
++		   The test player, led there, saw the Super Soldier fall on the
++		   way, and O went on leading to the glass from nothing. */
++		if (cg.snap && ps->stats[STAT_HEALTH] > 0 && CG_AccessibilityMarkerInfo(markerAt, &ledTo) && ledTo
++		    && !Q_stricmp(ledTo, "behind the glass"))
++		{
++			CG_AccessibilityMarkerForget();
++			ETA_Speech_Say("No need for the glass now: the way there dropped. O leads on");
++		}
++		return;
++	}
++	if (cg.time >= checkedAt && cg.time - checkedAt < 250)
++	{
++		return;
++	}
++	checkedAt = cg.time;
++	if (!ETA_PlayerBehindGlass(boss))
++	{
++		coveredSince = 0;
++		said         = qfalse;
++		return;
++	}
++	if (!coveredSince)
++	{
++		coveredSince = cg.time;
++	}
++	if (said || cg.time - coveredSince < 500 || ( cg.time >= saidAt && saidAt && cg.time - saidAt < 10000 ))
++	{
++		return;
++	}
++	said   = qtrue;
++	saidAt = cg.time;
++	VectorSubtract(boss, ps->origin, delta);
++	m = (int)( VectorLength(delta) * ETA_QU_TO_METERS + 0.5f );
++	ETA_HudNarrator_HoldPassive(cg.time);
++	ETA_Speech_Say(va("Behind the glass: he can't hit you through it. %s, %d %s, %s. He comes round by its open ends",
++	                  CG_AccessibilityAiCharName(bossChar), m < 1 ? 1 : m, m == 1 ? "meter" : "meters",
++	                  ETA_HudNarrator_RelativeDirection(AngleNormalize180(vectoyaw(delta) - ps->viewangles[YAW]))));
++}
++
+ /* The map's breakables with no health: parts of a scene the level breaks
+    itself - X-Labs' metal door, blown open by a creature once the player
+    comes by - and never by a shot. Walls to the way, not something to
+@@ -11014,9 +11223,45 @@ static void ETA_WayOutInner(void)
+ 		   again to it while hurt; the boss said too, where he is. */
+ 		if (CG_AccessibilityBossAlive(point, &bossChar) && ps->stats[STAT_HEALTH] > 0 && ps->stats[STAT_HEALTH] <= 75)
+ 		{
+-			vec3_t health, toBoss;
++			vec3_t   health, toBoss, cover;
++			qboolean haveHealth = ETA_BossHealth(point, health);
++
++			/* Glass on the way, out of his fire: behind it first, then on
++			   to the health; with no health left, behind it to wait for
++			   him at its ends. Once behind it, on to the health. */
++			if (!ETA_PlayerBehindGlass(point)
++			    && ETA_BossGlassCover(point, haveHealth ? (const vec3_t *)&health : NULL, cover))
++			{
++				const char *who   = CG_AccessibilityAiCharName(bossChar);
++				qboolean    again = ETA_MarkerIsO() && CG_AccessibilityMarkerInfo(markerAt, &ledTo) && ledTo
++				                    && !Q_stricmp(ledTo, "behind the glass") && Distance(markerAt, cover) < 96.0f;
++				int         bossMeters, onMeters = 0;
+ 
+-			if (ETA_BossHealth(point, health))
++				ETA_MarkerSetByO(cover, "behind the glass");
++				if (again)
++				{
++					CG_AccessibilityFaceTheWay();
++					return;
++				}
++				VectorSubtract(cover, ps->origin, delta);
++				VectorSubtract(point, ps->origin, toBoss);
++				meters     = (int)(VectorLength(delta) * ETA_QU_TO_METERS + 0.5f);
++				bossMeters = (int)(VectorLength(toBoss) * ETA_QU_TO_METERS + 0.5f);
++				if (haveHealth)
++				{
++					onMeters = (int)(Distance(cover, health) * ETA_QU_TO_METERS + 0.5f);
++				}
++				ETA_Speech_Say(va("Hurt, %d health: behind the glass first, %d %s, %s: he can't hit you through it. %s. "
++				                  "%s, %d %s, %s",
++				                  ps->stats[STAT_HEALTH], meters < 1 ? 1 : meters, meters == 1 ? "meter" : "meters",
++				                  ETA_HudNarrator_RelativeDirection(AngleNormalize180(vectoyaw(delta) - ps->viewangles[YAW])),
++				                  haveHealth ? va("Then the health, %d meters on: O again leads there", onMeters < 1 ? 1 : onMeters)
++				                  : "No health clear of him now: wait there, and fire as he comes round its ends",
++				                  who, bossMeters < 1 ? 1 : bossMeters, bossMeters == 1 ? "meter" : "meters",
++				                  ETA_HudNarrator_RelativeDirection(AngleNormalize180(vectoyaw(toBoss) - ps->viewangles[YAW]))));
++				return;
++			}
++			if (haveHealth)
+ 			{
+ 				const char *who   = CG_AccessibilityAiCharName(bossChar);
+ 				qboolean    again = ETA_MarkerIsO() && CG_AccessibilityMarkerInfo(markerAt, &ledTo) && ledTo
+diff --git a/SP/code/cgame/cg_local.h b/SP/code/cgame/cg_local.h
+index 4d8d108b..1a82da20 100644
+--- a/SP/code/cgame/cg_local.h
++++ b/SP/code/cgame/cg_local.h
+@@ -2445,6 +2445,7 @@ void CG_AccessibilityWatchers( void );
+ void CG_AccessibilityBossHurt( int aiChar, int percent );
+ void CG_AccessibilityBossFire(char kind, int distance, vec3_t from, int proto);
+ void CG_AccessibilityBlastWarnFrame(void);
++void CG_AccessibilityGlassCoverFrame(void);
+ void CG_AccessibilityStomp( int distance );
+ qboolean CG_AccessibilityByWeakRailing( const vec3_t at );
+ qboolean CG_AccessibilityPostNear( const vec3_t at, float across, float up );
+-- 
+2.43.0
+
