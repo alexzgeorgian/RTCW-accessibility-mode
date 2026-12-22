@@ -1,0 +1,385 @@
+From 06629d6fd5e1dbd7fc78375625e65978d6a39155 Mon Sep 17 00:00:00 2001
+From: alexzgeorgian <alexzgeorgian@icloud.com>
+Date: Tue, 22 Dec 2026 05:22:33 +0000
+Subject: [PATCH] Heinrich: O keeps you at range, his health told, loaded
+ weapons named
+
+- O never leads on to Heinrich. Closer than 13 metres (his stomp
+  reaches 12), O turns the player to open ground away from him. At 13
+  to 30 metres, in sight, O locks on to him to fire from there. A
+  zombie knight nearer than he is comes first: O locks on to it. With a
+  Panzerfaust or grenade launcher and the knight within 6 metres, O
+  says the blast hurts you too and names the Venom.
+- A boss's health is told as the player hurts him: "Hit Heinrich",
+  then each tenth gone ("Heinrich, 70 percent left"). Also for Helga,
+  the Super Soldier and the proto soldier.
+- Out of ammo, the keys for weapons still loaded are said, strongest
+  first: "Out of ammo. Loaded still: 0 Tesla Gun, 9 Flamethrower...".
+  The test player's Venom ran dry and the game put the knife in hand.
+- A boss to reach gets the objective's way finding. Reloaded at the end
+  level's start, O said "No way to Heinrich: a locked door" and went
+  back and forth; now it leads on through the openings toward him.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Pct3fLVr63DaiYFrUJ3EpA
+---
+ SP/code/cgame/cg_accessibility.c       |  24 ++++-
+ SP/code/cgame/cg_accessibility_keys.c  |  70 ++++++++++++++-
+ SP/code/cgame/cg_accessibility_world.c | 120 ++++++++++++++++++++++++-
+ SP/code/cgame/cg_local.h               |   3 +
+ SP/code/cgame/cg_servercmds.c          |   4 +
+ SP/code/game/g_combat.c                |  19 ++++
+ 6 files changed, 237 insertions(+), 3 deletions(-)
+
+diff --git a/SP/code/cgame/cg_accessibility.c b/SP/code/cgame/cg_accessibility.c
+index 008d3d21..f863e903 100644
+--- a/SP/code/cgame/cg_accessibility.c
++++ b/SP/code/cgame/cg_accessibility.c
+@@ -1694,7 +1694,29 @@ static void CG_AccessibilityHudFrame( playerState_t *ps ) {
+ 			ammo += ps->ammoclip[BG_FindClipForWeapon( WP_COLT )];
+ 		}
+ 		if ( etaHud.read && etaHud.ammo > 0 && ammo == 0 ) {
+-			CG_AccessibilitySay( "Out of ammo" );
++			/* And the keys for the weapons still loaded, the strongest
++			   first. The test player's Venom ran dry at Heinrich's last
++			   fifth; the game put the knife in hand, and they stood
++			   stabbing at the air fifteen metres from him. */
++			extern int weapBanks[MAX_WEAP_BANKS][MAX_WEAPS_IN_BANK];
++			char loaded[160];
++			int  bank, slot, said = 0;
++
++			loaded[0] = '\0';
++			for ( bank = MAX_WEAP_BANKS - 1; bank >= 2 && said < 3; bank-- ) {
++				for ( slot = 0; slot < MAX_WEAPS_IN_BANK && said < 3; slot++ ) {
++					int w = weapBanks[bank][slot];
++
++					if ( w <= WP_NONE || w >= WP_NUM_WEAPONS || w == ps->weapon || !COM_BitCheck( ps->weapons, w )
++						 || ps->ammoclip[BG_FindClipForWeapon( w )] + ps->ammo[BG_FindAmmoForWeapon( w )] <= 0 ) {
++						continue;
++					}
++					Q_strcat( loaded, sizeof( loaded ), va( "%s%d %s", said ? ", " : "", bank % 10, CG_AccessibilityWeaponName( w ) ) );
++					said++;
++					break;  /* one a key */
++				}
++			}
++			CG_AccessibilitySay( loaded[0] ? va( "Out of ammo. Loaded still: %s", loaded ) : "Out of ammo, and nothing else loaded" );
+ 		}
+ 	}
+ 	etaHud.ammo = ammo;
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index 4ff6296f..bd2ba1b9 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -4199,6 +4199,59 @@ static void ETA_EnemyShiftU(void)
+ 	}
+ }
+ 
++/* The boss locked on to, as Shift+U does: for O, at range from Heinrich. */
++void CG_AccessibilityBossLock(void)
++{
++	ETA_EnemyShiftU();
++}
++
++/* The nearest enemy other than the boss, in sight within a few metres,
++   locked on to: a zombie warrior's blade at your side comes before the
++   boss across the square. The test player, locked on Heinrich sixteen
++   metres off, was cut down by the knight beside it. Its name and metres
++   in who and meters. */
++qboolean CG_AccessibilityLockNearThreat(int bossChar, float withinMeters, const char **who, int *meters)
++{
++	etaAimTarget_t list[ETA_AIM_MAX_TARGETS];
++	int            count, i, best = -1;
++	float          bestDist = withinMeters / ETA_QU_TO_METERS;
++
++	count = CG_AccessibilityEnemyTargets(list, ETA_AIM_MAX_TARGETS, qtrue);
++	for (i = 0; i < count; i++)
++	{
++		int   ent = list[i].entityNum;
++		float d;
++
++		if (ent < 0 || ent >= MAX_GENTITIES || cg_entities[ent].currentState.aiChar == bossChar)
++		{
++			continue;
++		}
++		d = Distance(cg_entities[ent].lerpOrigin, cg.predictedPlayerState.origin);
++		if (d < bestDist)
++		{
++			bestDist = d;
++			best     = ent;
++		}
++	}
++	if (best < 0)
++	{
++		return qfalse;
++	}
++	eta_enemyChoose.held      = qtrue;
++	eta_enemyChoose.entityNum = best;
++	eta_enemyChoose.at        = cg.time;
++	ETA_AimStop();
++	CG_AccessibilityAimLockDown_f();
++	if (eta_aim.mode == ETA_AIM_LOCK)
++	{
++		eta_aim.automatic = qfalse;
++		eta_aim.toggled   = qtrue;
++	}
++	*who    = CG_AccessibilityAiCharName(cg_entities[best].currentState.aiChar);
++	*meters = (int)(bestDist * ETA_QU_TO_METERS + 0.5f);
++	return qtrue;
++}
++
+ void CG_AccessibilityEnemyLock_f(void)
+ {
+ 	if (trap_Key_IsDown(K_SHIFT))
+@@ -11260,6 +11313,16 @@ static qboolean ETA_ScriptedWallBetween(const vec3_t from, const vec3_t to)
+ 	}
+ 	return qfalse;
+ }
++/* Whether what O was asked the way to is a boss still alive. */
++static qboolean ETA_IsBossName(const char *what)
++{
++	vec3_t at;
++	int    bossChar;
++
++	return (qboolean)( what && CG_AccessibilityBossAlive(at, &bossChar)
++	                   && !Q_stricmp(what, CG_AccessibilityAiCharName(bossChar)) );
++}
++
+ 
+ static void ETA_FaceTheWayUnreachable(void)
+ {
+@@ -11984,8 +12047,13 @@ static void ETA_FaceTheWayUnreachable(void)
+ 	   tries first, from wherever the player goes next. */
+ 	/* The foot of a ladder the script lowers, led to before the step at
+ 	   its top: as the way on, never traded for the way out. */
++	/* A boss to reach is the level's objective too: the way on through
++	   the openings toward him, as for it. Reloaded at the end level's
++	   start, the test player heard "No way to Heinrich: a locked door is
++	   in between" and went back and forth from the barn, though the way
++	   down off the crates was the one walked the first time. */
+ 	if (!Q_stricmp(what, "your next objective") || !Q_stricmp(what, "the way on")
+-	    || !Q_stricmp(what, "the foot of the lowered ladder"))
++	    || !Q_stricmp(what, "the foot of the lowered ladder") || ETA_IsBossName(what))
+ 	{
+ 		char   name[64], text[128];
+ 		vec3_t lead;
+diff --git a/SP/code/cgame/cg_accessibility_world.c b/SP/code/cgame/cg_accessibility_world.c
+index dc5afd45..2a445d6a 100644
+--- a/SP/code/cgame/cg_accessibility_world.c
++++ b/SP/code/cgame/cg_accessibility_world.c
+@@ -3969,6 +3969,23 @@ static void ETA_AwareSeenWatch(void)
+ 	}
+ }
+ 
++/*
++ * A boss's health, as the game tells it while the player hurts him: the
++ * first hit, then each tenth gone. Heinrich has two thousand; the test
++ * player fired at him for a minute and never heard whether a shot landed.
++ */
++void CG_AccessibilityBossHurt(int aiChar, int percent)
++{
++	const char *who = CG_AccessibilityAiCharName(aiChar);
++
++	if (percent >= 100)
++	{
++		ETA_Speech_Say(va("Hit %s", who));
++		return;
++	}
++	ETA_Speech_Say(va(percent <= 30 ? "%s, %d percent left: nearly down" : "%s, %d percent left", who, percent));
++}
++
+ /*
+  * A guard looking the player's way: "Soldier looking your way, ahead
+  * left, 52 meters, 18 meters above you". The game tells which soldiers
+@@ -10591,6 +10608,57 @@ void CG_AccessibilityWayOut(void)
+ 	ETA_WayOutInner();
+ }
+ 
++/*
++ * Open ground to back off to from Heinrich: from where the player stands,
++ * away from him - straight away first, then wider either side - eight,
++ * six or four metres off, with room for the body all the way, a floor
++ * under it no more than a step below, and farther from him than here.
++ * His stomp reaches some twelve metres and his blade finishes it; the
++ * test player, led on to him by O, was stamped down three times.
++ */
++static qboolean ETA_BossBackOff(const vec3_t boss, vec3_t out)
++{
++	static const vec3_t pmins = { -16.0f, -16.0f, -24.0f + 18.0f }, pmaxs = { 16.0f, 16.0f, 40.0f };
++	static const float  turns[] = { 0.0f, 30.0f, -30.0f, 60.0f, -60.0f, 90.0f, -90.0f, 120.0f, -120.0f };
++	static const float  reach[] = { 320.0f, 240.0f, 160.0f };
++	const playerState_t *ps     = &cg.predictedPlayerState;
++	float               away    = vectoyaw(tv(ps->origin[0] - boss[0], ps->origin[1] - boss[1], 0.0f));
++	float               now     = Distance(ps->origin, boss);
++	int                 r, t;
++
++	for (r = 0; r < 3; r++)
++	{
++		for (t = 0; t < (int)( sizeof(turns) / sizeof(turns[0]) ); t++)
++		{
++			float   yaw = DEG2RAD(away + turns[t]);
++			vec3_t  to, down;
++			trace_t trace;
++
++			VectorSet(to, ps->origin[0] + cosf(yaw) * reach[r], ps->origin[1] + sinf(yaw) * reach[r], ps->origin[2]);
++			if (Distance(to, boss) < now + reach[r] * 0.5f)
++			{
++				continue;
++			}
++			CG_Trace(&trace, ps->origin, pmins, pmaxs, to, ps->clientNum, MASK_PLAYERSOLID);
++			if (trace.startsolid || trace.fraction < 1.0f)
++			{
++				continue;
++			}
++			VectorCopy(to, down);
++			down[2] -= 24.0f + 30.0f;
++			CG_Trace(&trace, to, NULL, NULL, down, ps->clientNum, MASK_PLAYERSOLID);
++			if (trace.fraction >= 1.0f || trace.plane.normal[2] < 0.7f)
++			{
++				continue;
++			}
++			VectorCopy(to, out);
++			return qtrue;
++		}
++	}
++	return qfalse;
++}
++
++
+ static void ETA_WayOutInner(void)
+ {
+ 	const playerState_t *ps = &cg.predictedPlayerState;
+@@ -10691,6 +10759,56 @@ static void ETA_WayOutInner(void)
+ 		const char *ledTo = NULL;
+ 		vec3_t      markerAt;
+ 
++		/* Heinrich: never led on to him. His stomp reaches some twelve
++		   metres, his blade the rest; the test player, led to him by O,
++		   was stamped down three times running. Closer than thirteen
++		   metres, O backs you off onto open ground away from him; in
++		   sight within thirty, it locks you on to him to fire, where you
++		   stand. Further, or out of sight, the way to him as before. */
++		if (CG_AccessibilityBossAlive(point, &bossChar) && bossChar == AICHAR_HEINRICH && ps->stats[STAT_HEALTH] > 0)
++		{
++			int         near = (int)(Distance(point, ps->origin) * ETA_QU_TO_METERS + 0.5f);
++			vec3_t      back, pack;
++			const char *threat;
++			int         threatMeters;
++
++			if (near < 13 && ETA_BossBackOff(point, back))
++			{
++				int backMeters;
++
++				ETA_MarkerSetByO(back, "back from Heinrich");
++				CG_AccessibilityFaceTheWay();
++				backMeters = (int)(Distance(back, ps->origin) * ETA_QU_TO_METERS + 0.5f);
++				ETA_Speech_Say(va("Heinrich, %d %s: too close, his stomp reaches 12. Back off: turned to open ground %d "
++				                  "meters away from him, W. Then Shift U turns you back on him",
++				                  near < 1 ? 1 : near, near == 1 ? "meter" : "meters", backMeters));
++				return;
++			}
++			/* One of his knights nearer than he is first: locked on to
++			   it. A zombie warrior's blade at your side, or its ghosts
++			   thrown from across the square, killed the test player
++			   locked on Heinrich behind them - thirty health a ghost. */
++			if (CG_AccessibilityLockNearThreat(bossChar, MIN(near - 2, 20), &threat, &threatMeters))
++			{
++				ETA_Speech_Say(va("%s, %d %s, nearer than Heinrich: locked on to it first, fire%s. Heinrich, %d meters",
++				                  threat, threatMeters < 1 ? 1 : threatMeters, threatMeters == 1 ? "meter" : "meters",
++				                  threatMeters < 6 && ( ps->weapon == WP_PANZERFAUST || ps->weapon == WP_GRENADE_LAUNCHER )
++				                  ? ". Too close for that blast, it hurts you too: 8 for the Venom, or 3" : "",
++				                  near));
++				return;
++			}
++
++			/* Hurt, at range: to the health, below, as in any boss fight. */
++			if (near >= 13 && near <= 30 && ( ps->stats[STAT_HEALTH] > 75 || !ETA_BossHealth(point, pack) )
++			    && CG_AccessibilityInSight(point))
++			{
++				CG_AccessibilityBossLock();
++				ETA_Speech_Say(va("Heinrich, %d meters, at range: locked on, fire from here. Keep over 12 meters: "
++				                  "his stomp reaches that far", near));
++				return;
++			}
++		}
++
+ 		/* Hurt in a boss fight: to the health first, away from him, and
+ 		   again to it while hurt; the boss said too, where he is. */
+ 		if (CG_AccessibilityBossAlive(point, &bossChar) && ps->stats[STAT_HEALTH] > 0 && ps->stats[STAT_HEALTH] <= 75)
+@@ -11670,7 +11788,7 @@ qboolean CG_AccessibilityLeadBusy(void)
+ 		return qfalse;
+ 	}
+ 	if (!Q_stricmp(name, "the way out") || !Q_stricmpn(name, "the nearest ", 12) || !Q_stricmp(name, "the soldiers to beat")
+-	    || !Q_stricmp(name, "the health"))
++	    || !Q_stricmp(name, "the health") || !Q_stricmp(name, "back from Heinrich"))
+ 	{
+ 		return qfalse;
+ 	}
+diff --git a/SP/code/cgame/cg_local.h b/SP/code/cgame/cg_local.h
+index b1a97ff6..aaede07a 100644
+--- a/SP/code/cgame/cg_local.h
++++ b/SP/code/cgame/cg_local.h
+@@ -2231,6 +2231,8 @@ void CG_AccessibilityWaypointPrev( void );
+ void CG_AccessibilityWaypointTop( void );
+ void CG_AccessibilityWaypointList( void );
+ qboolean CG_AccessibilityBossAlive( vec3_t at, int *aichar );
++void CG_AccessibilityBossLock(void);
++qboolean CG_AccessibilityLockNearThreat(int bossChar, float withinMeters, const char **who, int *meters);
+ qboolean CG_AccessibilityBossHealth( const vec3_t boss, vec3_t out );
+ qboolean CG_AccessibilityCountedEnemy( vec3_t at, int *aichar, int *objective, int *alive );
+ qboolean CG_AccessibilityEnemyCountedAt( const vec3_t origin );
+@@ -2440,6 +2442,7 @@ qboolean CG_AccessibilityDoorHalfOpens( int model );
+ qboolean CG_AccessibilityItemUsedUp( const entityState_t *es );
+ void CG_AccessibilityGameSaved( void );
+ void CG_AccessibilityWatchers( void );
++void CG_AccessibilityBossHurt( int aiChar, int percent );
+ qboolean CG_AccessibilityByWeakRailing( const vec3_t at );
+ qboolean CG_AccessibilityPostNear( const vec3_t at, float across, float up );
+ int CG_AccessibilityLockedEntity( void );
+diff --git a/SP/code/cgame/cg_servercmds.c b/SP/code/cgame/cg_servercmds.c
+index 49e1d850..8286120c 100644
+--- a/SP/code/cgame/cg_servercmds.c
++++ b/SP/code/cgame/cg_servercmds.c
+@@ -833,6 +833,10 @@ static void CG_ServerCommand( void ) {
+ 		CG_AccessibilityWatchers();
+ 		return;
+ 	}
++	if ( !strcmp( cmd, "etaboss" ) ) {
++		CG_AccessibilityBossHurt( atoi( CG_Argv( 1 ) ), atoi( CG_Argv( 2 ) ) );
++		return;
++	}
+ #endif
+ 
+ 	if ( !strcmp( cmd, "cp" ) ) {
+diff --git a/SP/code/game/g_combat.c b/SP/code/game/g_combat.c
+index 5a341ba1..65f919b4 100644
+--- a/SP/code/game/g_combat.c
++++ b/SP/code/game/g_combat.c
+@@ -1295,6 +1295,25 @@ void G_Damage( gentity_t *targ, gentity_t *inflictor, gentity_t *attacker,
+ 	// do the damage
+ 	if ( take ) {
+ 		targ->health = targ->health - take;
++#ifdef FEATURE_ACCESSIBILITY
++		// A boss's health, a tenth at a time, told to the player who hurts
++		// him: Heinrich's two thousand fell unheard, and the test player,
++		// blind, could not tell whether a shot of theirs had landed.
++		if ( targ->client && attacker && attacker->client && !( attacker->r.svFlags & SVF_CASTAI )
++		     && ( targ->aiCharacter == AICHAR_HEINRICH || targ->aiCharacter == AICHAR_HELGA
++		          || targ->aiCharacter == AICHAR_SUPERSOLDIER || targ->aiCharacter == AICHAR_PROTOSOLDIER ) ) {
++			int maxHealth = targ->client->ps.stats[STAT_MAX_HEALTH] > 0 ? targ->client->ps.stats[STAT_MAX_HEALTH] : 1;
++			int was = targ->health + take;
++			int before = ( was * 10 + maxHealth - 1 ) / maxHealth;
++			int now = targ->health > 0 ? ( targ->health * 10 + maxHealth - 1 ) / maxHealth : 0;
++
++			if ( was >= maxHealth ) {
++				trap_SendServerCommand( attacker->s.number, va( "etaboss %d 100", targ->aiCharacter ) );
++			} else if ( now < before && targ->health > 0 ) {
++				trap_SendServerCommand( attacker->s.number, va( "etaboss %d %d", targ->aiCharacter, now * 10 ) );
++			}
++		}
++#endif
+ 
+ 		// Ridah, can't gib with bullet weapons (except VENOM)
+ 		if ( targ->client ) {
+-- 
+2.43.0
+

@@ -8432,6 +8432,27 @@ road to Paderborn, and the switch at its end.
   no plan, or the plan's next step is near the lift; otherwise the lift is
   only announced.
 
+## 0489 - heinrich-range-boss-health-loaded-weapons
+
+- **O keeps you at range from Heinrich.** O used to lead straight to
+  him, and the test player was stamped down three times running. Now,
+  closer than 13 metres (his stomp reaches 12), O turns you to open
+  ground away from him. At 13 to 30 metres, in sight, O locks you on to
+  him to fire from where you stand. A zombie knight nearer than he is
+  comes first: O locks on to it. If you hold a Panzerfaust or grenade
+  launcher with the knight within 6 metres, O says the blast hurts you
+  too and names the Venom.
+- **A boss's health is told as you hurt him.** "Hit Heinrich" first,
+  then each tenth gone: "Heinrich, 70 percent left". Also for Helga,
+  the Super Soldier and the proto soldier.
+- **Out of ammo names the weapons still loaded.** "Out of ammo. Loaded
+  still: 0 Tesla Gun, 9 Flamethrower, 8 Venom". The test player's Venom
+  ran dry and the game put the knife in hand.
+- **The way back to a boss after a reload.** Reloaded at the end
+  level's start, O said "No way to Heinrich: a locked door" and went
+  back and forth from the barn. A boss now gets the objective's way
+  finding, on through the openings toward him.
+
 ## Paderborn village's plan
 
 Paderborn village, the level after the Bramburg Dam, has a plan
