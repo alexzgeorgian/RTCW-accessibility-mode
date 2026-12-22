@@ -8470,6 +8470,14 @@ Recorded from the game, his first line was 7 dB quieter than the rest.
   quieter than just before it, and the line is now as loud as the rest
   instead of 7 dB under it.
 
+## 0491 - super-soldier-tesla-panzerfaust
+
+- **The Super Soldier's weapons, told right.** The description after his
+  cutscene said he had a Venom gun and a rocket launcher. The level's
+  script gives him the Tesla gun and the Panzerfaust (three rockets).
+  It now says: "a Tesla gun that throws lightning at you close up, and a
+  Panzerfaust". The tester, who fought him sighted, corrected it.
+
 ## Paderborn village's plan
 
 Paderborn village, the level after the Bramburg Dam, has a plan

@@ -1,0 +1,33 @@
+From c5f22658f7538dd2a7fcb54ab2e9f68d7711693f Mon Sep 17 00:00:00 2001
+From: alexzgeorgian <alexzgeorgian@icloud.com>
+Date: Tue, 22 Dec 2026 06:26:22 +0000
+Subject: [PATCH] The super soldier is described with his Tesla gun and
+ Panzerfaust
+
+The level's script gives him the Tesla gun, and the Panzerfaust with
+three rockets; the description after his cutscene said a Venom gun and a
+rocket launcher. The tester, who fought him sighted, corrected it.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Pct3fLVr63DaiYFrUJ3EpA
+---
+ SP/code/cgame/cg_accessibility_world.c | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/SP/code/cgame/cg_accessibility_world.c b/SP/code/cgame/cg_accessibility_world.c
+index 2a445d6a..581fb694 100644
+--- a/SP/code/cgame/cg_accessibility_world.c
++++ b/SP/code/cgame/cg_accessibility_world.c
+@@ -14907,7 +14907,8 @@ static const char *ETA_EnemyLooks(int aiChar)
+ 	case AICHAR_PROTOSOLDIER:
+ 		return "Proto soldiers are the first super soldiers: men sealed in heavy plates of armour, slow, with a Venom gun";
+ 	case AICHAR_SUPERSOLDIER:
+-		return "The super soldier is a giant in armour, built in the laboratories, with a Venom gun and a rocket launcher";
++		return "The super soldier is a giant in armour, built in the laboratories, with a Tesla gun that throws lightning at "
++		       "you close up, and a Panzerfaust";
+ 	case AICHAR_FROGMAN:
+ 		return "Frogmen are German divers in black rubber suits and masks, with spear guns";
+ 	case AICHAR_HELGA:
+-- 
+2.43.0
+
