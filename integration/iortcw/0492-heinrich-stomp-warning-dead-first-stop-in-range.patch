@@ -1,0 +1,325 @@
+From 43b928154507c26025c2c1896d9e8695f19b07ce Mon Sep 17 00:00:00 2001
+From: alexzgeorgian <alexzgeorgian@icloud.com>
+Date: Tue, 22 Dec 2026 14:53:48 +0000
+Subject: [PATCH] Heinrich: stomp warning, his dead taken first, O stops you in
+ range
+
+When Heinrich starts a stomp the game says "Stomp, jump!" and where he
+is, within 26 metres. O takes the zombie woman first, then any knight
+within 6 metres, and says how many knights are up. O leads toward him and
+stops you 20 metres short, in sight of him, locked on: led on to him, the
+test player walked into his stomp and blade. A knight or zombie that hits
+you within 4 metres while you are locked on Heinrich takes the lock.
+Health is looked for within 80 metres in his fight.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Pct3fLVr63DaiYFrUJ3EpA
+---
+ SP/code/cgame/cg_accessibility_keys.c  | 49 ++++++++++++++++++--
+ SP/code/cgame/cg_accessibility_route.c | 29 ++++++++++++
+ SP/code/cgame/cg_accessibility_world.c | 63 ++++++++++++++++++++++----
+ SP/code/cgame/cg_local.h               |  3 +-
+ SP/code/cgame/cg_servercmds.c          |  4 ++
+ SP/code/game/ai_cast_func_boss1.c      | 10 ++++
+ 6 files changed, 143 insertions(+), 15 deletions(-)
+
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index bd2ba1b9..bb1dc051 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -4210,24 +4210,37 @@ void CG_AccessibilityBossLock(void)
+    boss across the square. The test player, locked on Heinrich sixteen
+    metres off, was cut down by the knight beside it. Its name and metres
+    in who and meters. */
+-qboolean CG_AccessibilityLockNearThreat(int bossChar, float withinMeters, const char **who, int *meters)
++qboolean CG_AccessibilityLockNearThreat(int bossChar, float withinMeters, const char **who, int *meters, int *knights)
+ {
+ 	etaAimTarget_t list[ETA_AIM_MAX_TARGETS];
+ 	int            count, i, best = -1;
+-	float          bestDist = withinMeters / ETA_QU_TO_METERS;
++	float          bestDist = withinMeters / ETA_QU_TO_METERS, zombieDist = 25.0f / ETA_QU_TO_METERS;
+ 
++	*knights = 0;
+ 	count = CG_AccessibilityEnemyTargets(list, ETA_AIM_MAX_TARGETS, qtrue);
+ 	for (i = 0; i < count; i++)
+ 	{
+-		int   ent = list[i].entityNum;
++		int   ent = list[i].entityNum, ch;
+ 		float d;
+ 
+-		if (ent < 0 || ent >= MAX_GENTITIES || cg_entities[ent].currentState.aiChar == bossChar)
++		if (ent < 0 || ent >= MAX_GENTITIES || ( ch = cg_entities[ent].currentState.aiChar ) == bossChar)
+ 		{
+ 			continue;
+ 		}
++		if (ch == AICHAR_WARZOMBIE)
++		{
++			( *knights )++;
++		}
+ 		d = Distance(cg_entities[ent].lerpOrigin, cg.predictedPlayerState.origin);
+-		if (d < bestDist)
++		/* The ghost thrower first, from further. */
++		if (ch == AICHAR_ZOMBIE && d < zombieDist)
++		{
++			zombieDist = d;
++			best       = ent;
++			bestDist   = -1.0f;
++			continue;
++		}
++		if (bestDist >= 0.0f && d < bestDist)
+ 		{
+ 			bestDist = d;
+ 			best     = ent;
+@@ -4237,6 +4250,7 @@ qboolean CG_AccessibilityLockNearThreat(int bossChar, float withinMeters, const
+ 	{
+ 		return qfalse;
+ 	}
++	bestDist = Distance(cg_entities[best].lerpOrigin, cg.predictedPlayerState.origin);
+ 	eta_enemyChoose.held      = qtrue;
+ 	eta_enemyChoose.entityNum = best;
+ 	eta_enemyChoose.at        = cg.time;
+@@ -12651,6 +12665,31 @@ static void ETA_HitFrame(void)
+ 		           cg_entities[attacker].lerpOrigin);
+ 	}
+ 
++	/* Locked on Heinrich, hit by one of his dead within four metres:
++	   the lock to it, the aim with it. In range of him, stood still and
++	   firing as told, the test player was cut down by a knight at one
++	   metre, still locked on Heinrich seventeen metres off. */
++	if (!focused && !eta_climb.active && !cg.cameraMode && eta_aim.mode == ETA_AIM_LOCK
++	    && eta_aim.entityNum >= 0 && eta_aim.entityNum < MAX_GENTITIES && eta_aim.entityNum != attacker
++	    && cg_entities[eta_aim.entityNum].currentState.aiChar == AICHAR_HEINRICH
++	    && cg_entities[attacker].currentState.aiChar != AICHAR_HEINRICH
++	    && Distance(cg_entities[attacker].lerpOrigin, ps->origin) * ETA_QU_TO_METERS < 4.0f)
++	{
++		eta_enemyChoose.held      = qtrue;
++		eta_enemyChoose.entityNum = attacker;
++		eta_enemyChoose.at        = cg.time;
++		ETA_AimStop();
++		CG_AccessibilityAimLockDown_f();
++		if (eta_aim.mode == ETA_AIM_LOCK)
++		{
++			eta_aim.automatic = qfalse;
++			eta_aim.toggled   = qtrue;
++		}
++		ETA_Speech_Say(va("%s on you: locked on to it, fire. O turns you back to Heinrich",
++		                  CG_AccessibilityCharacterName(attacker)));
++		return;
++	}
++
+ 	/* On a thing the player chose: said, but the aim stays theirs. */
+ 	if (focused || !eta_autoLock.integer || eta_climb.active || cg.cameraMode
+ 	    || (eta_aim.mode == ETA_AIM_LOCK && (!eta_aim.automatic || eta_aim.entityNum == attacker))
+diff --git a/SP/code/cgame/cg_accessibility_route.c b/SP/code/cgame/cg_accessibility_route.c
+index 7ffff3ae..fc871d5a 100644
+--- a/SP/code/cgame/cg_accessibility_route.c
++++ b/SP/code/cgame/cg_accessibility_route.c
+@@ -5926,6 +5926,35 @@ void CG_AccessibilityMarkerFrame(void)
+ 		arrived = qfalse;
+ 	}
+ 
++	/* Led by O to Heinrich: arrived at twenty metres, in sight of him,
++	   not on top of him. Led on to him, the test player walked from
++	   forty metres to one, into his stomp and his blade, and died five
++	   times running; a spot set twenty metres short of him, on the line
++	   to the player, lay in the walls, and the way there was never
++	   found. */
++	if (!arrived && !Q_stricmp(eta_marker.name, "Heinrich"))
++	{
++		vec3_t boss;
++		int    bossChar;
++
++		if (CG_AccessibilityBossAlive(boss, &bossChar) && bossChar == AICHAR_HEINRICH
++		    && Distance(boss, cg.predictedPlayerState.origin) * ETA_QU_TO_METERS <= 20.0f
++		    && fabsf(boss[2] - cg.predictedPlayerState.origin[2]) * ETA_QU_TO_METERS < 3.0f
++		    && CG_AccessibilityInSight(boss))
++		{
++			int meters = (int)(Distance(boss, cg.predictedPlayerState.origin) * ETA_QU_TO_METERS + 0.5f);
++
++			ETA_Speech_BeginReport();
++			CG_AccessibilityBossLock();
++			ETA_Speech_Say(va("Marker reached, Heinrich, %d meters. Stand still: aimed at him, fire. Keep over 12 "
++			                  "meters: his stomp reaches that far", meters));
++			ETA_Speech_EndReport();
++			eta_marker.active = qfalse;
++			ETA_RouteForget();
++			return;
++		}
++	}
++
+ 	if (arrived)
+ 	{
+ 		char       name[32];
+diff --git a/SP/code/cgame/cg_accessibility_world.c b/SP/code/cgame/cg_accessibility_world.c
+index 581fb694..2172544d 100644
+--- a/SP/code/cgame/cg_accessibility_world.c
++++ b/SP/code/cgame/cg_accessibility_world.c
+@@ -3974,6 +3974,31 @@ static void ETA_AwareSeenWatch(void)
+  * first hit, then each tenth gone. Heinrich has two thousand; the test
+  * player fired at him for a minute and never heard whether a shot landed.
+  */
++/*
++ * Heinrich's stomp begun: it lands 0.9 s on and throws whoever stands on
++ * the ground toward him, as far as 26 metres, for his sword. Said at
++ * once, short, to jump to: in the air, the player is not thrown. The
++ * test player, blind, was thrown in and cut down time after time.
++ */
++void CG_AccessibilityStomp(int distance)
++{
++	const playerState_t *ps = &cg.predictedPlayerState;
++	vec3_t boss;
++	int    bossChar;
++
++	if (ps->stats[STAT_HEALTH] <= 0 || distance * ETA_QU_TO_METERS > 26.0f)
++	{
++		return;
++	}
++	ETA_HudNarrator_HoldPassive(cg.time);
++	if (CG_AccessibilityBossAlive(boss, &bossChar))
++	{
++		ETA_Speech_Say(va("Stomp, jump! %s", ETA_HudNarrator_RelativeDirection(CG_AccessibilityLeftOfView(boss))));
++		return;
++	}
++	ETA_Speech_Say("Stomp, jump!");
++}
++
+ void CG_AccessibilityBossHurt(int aiChar, int percent)
+ {
+ 	const char *who = CG_AccessibilityAiCharName(aiChar);
+@@ -9716,6 +9741,13 @@ static qboolean ETA_BossHealth(const vec3_t boss, vec3_t out)
+ 	int                 found = -1, i, j;
+ 	vec3_t              eye;
+ 
++	vec3_t              bossAt;
++	int                 bossNear = 0;
++
++	if (!CG_AccessibilityBossAlive(bossAt, &bossNear))
++	{
++		bossNear = 0;
++	}
+ 	VectorCopy(ps->origin, eye);
+ 	eye[2] += ps->viewheight;
+ 	ETA_WorldRead();
+@@ -9730,7 +9762,9 @@ static qboolean ETA_BossHealth(const vec3_t boss, vec3_t out)
+ 			continue;
+ 		}
+ 		d = Distance(ps->origin, eta_mapItems[i].at);
+-		if (d > 40.0f / ETA_QU_TO_METERS)
++		/* Heinrich's arena is eighty metres across, and its only health
++		   lies on its west edge. */
++		if (d > ( bossNear == AICHAR_HEINRICH ? 80.0f : 40.0f ) / ETA_QU_TO_METERS)
+ 		{
+ 			continue;
+ 		}
+@@ -10770,7 +10804,7 @@ static void ETA_WayOutInner(void)
+ 			int         near = (int)(Distance(point, ps->origin) * ETA_QU_TO_METERS + 0.5f);
+ 			vec3_t      back, pack;
+ 			const char *threat;
+-			int         threatMeters;
++			int         threatMeters, knights = 0;
+ 
+ 			if (near < 13 && ETA_BossBackOff(point, back))
+ 			{
+@@ -10784,17 +10818,19 @@ static void ETA_WayOutInner(void)
+ 				                  near < 1 ? 1 : near, near == 1 ? "meter" : "meters", backMeters));
+ 				return;
+ 			}
+-			/* One of his knights nearer than he is first: locked on to
+-			   it. A zombie warrior's blade at your side, or its ghosts
+-			   thrown from across the square, killed the test player
+-			   locked on Heinrich behind them - thirty health a ghost. */
+-			if (CG_AccessibilityLockNearThreat(bossChar, MIN(near - 2, 20), &threat, &threatMeters))
++			/* The zombie woman first, wherever she is in sight within 25
++			   metres: she throws ghosts, thirty health each, from as far.
++			   His knights only once one is within 6 metres: each three
++			   killed lets him raise three more from the ring of dead
++			   about the arena, so they never run out. The test player,
++			   locked on the knights first, fed him knight after knight. */
++			if (CG_AccessibilityLockNearThreat(bossChar, 6.0f, &threat, &threatMeters, &knights))
+ 			{
+-				ETA_Speech_Say(va("%s, %d %s, nearer than Heinrich: locked on to it first, fire%s. Heinrich, %d meters",
++				ETA_Speech_Say(va("%s, %d %s: locked on to it first, fire%s. Heinrich, %d meters%s",
+ 				                  threat, threatMeters < 1 ? 1 : threatMeters, threatMeters == 1 ? "meter" : "meters",
+ 				                  threatMeters < 6 && ( ps->weapon == WP_PANZERFAUST || ps->weapon == WP_GRENADE_LAUNCHER )
+ 				                  ? ". Too close for that blast, it hurts you too: 8 for the Venom, or 3" : "",
+-				                  near));
++				                  near, knights > 1 ? va(". %d knights up", knights) : ""));
+ 				return;
+ 			}
+ 
+@@ -10858,6 +10894,15 @@ static void ETA_WayOutInner(void)
+ 			VectorSubtract(point, ps->origin, delta);
+ 			meters = (int)(VectorLength(delta) * ETA_QU_TO_METERS + 0.5f);
+ 			ETA_HudNarrator_HeightText(delta[2] * ETA_QU_TO_METERS, height, sizeof(height));
++			if (bossChar == AICHAR_HEINRICH)
++			{
++				ETA_Speech_Say(va("%s, %d %s, %s%s%s. O leads toward him and stops you 20 meters short, in sight of him: there, fire. "
++				                  "U locks on to the nearest enemy", who,
++				                  meters < 1 ? 1 : meters, meters == 1 ? "meter" : "meters",
++				                  ETA_HudNarrator_RelativeDirection(AngleNormalize180(vectoyaw(delta) - ps->viewangles[YAW])),
++				                  height[0] ? ", " : "", height));
++				return;
++			}
+ 			ETA_Speech_Say(va("%s, %d %s, %s%s%s. O again turns you toward %s, U locks on to the nearest enemy", who,
+ 			                  meters < 1 ? 1 : meters, meters == 1 ? "meter" : "meters",
+ 			                  ETA_HudNarrator_RelativeDirection(AngleNormalize180(vectoyaw(delta) - ps->viewangles[YAW])),
+diff --git a/SP/code/cgame/cg_local.h b/SP/code/cgame/cg_local.h
+index aaede07a..ff917447 100644
+--- a/SP/code/cgame/cg_local.h
++++ b/SP/code/cgame/cg_local.h
+@@ -2232,7 +2232,7 @@ void CG_AccessibilityWaypointTop( void );
+ void CG_AccessibilityWaypointList( void );
+ qboolean CG_AccessibilityBossAlive( vec3_t at, int *aichar );
+ void CG_AccessibilityBossLock(void);
+-qboolean CG_AccessibilityLockNearThreat(int bossChar, float withinMeters, const char **who, int *meters);
++qboolean CG_AccessibilityLockNearThreat(int bossChar, float withinMeters, const char **who, int *meters, int *knights);
+ qboolean CG_AccessibilityBossHealth( const vec3_t boss, vec3_t out );
+ qboolean CG_AccessibilityCountedEnemy( vec3_t at, int *aichar, int *objective, int *alive );
+ qboolean CG_AccessibilityEnemyCountedAt( const vec3_t origin );
+@@ -2443,6 +2443,7 @@ qboolean CG_AccessibilityItemUsedUp( const entityState_t *es );
+ void CG_AccessibilityGameSaved( void );
+ void CG_AccessibilityWatchers( void );
+ void CG_AccessibilityBossHurt( int aiChar, int percent );
++void CG_AccessibilityStomp( int distance );
+ qboolean CG_AccessibilityByWeakRailing( const vec3_t at );
+ qboolean CG_AccessibilityPostNear( const vec3_t at, float across, float up );
+ int CG_AccessibilityLockedEntity( void );
+diff --git a/SP/code/cgame/cg_servercmds.c b/SP/code/cgame/cg_servercmds.c
+index 8286120c..af098dd1 100644
+--- a/SP/code/cgame/cg_servercmds.c
++++ b/SP/code/cgame/cg_servercmds.c
+@@ -833,6 +833,10 @@ static void CG_ServerCommand( void ) {
+ 		CG_AccessibilityWatchers();
+ 		return;
+ 	}
++	if ( !strcmp( cmd, "etastomp" ) ) {
++		CG_AccessibilityStomp( atoi( CG_Argv( 1 ) ) );
++		return;
++	}
+ 	if ( !strcmp( cmd, "etaboss" ) ) {
+ 		CG_AccessibilityBossHurt( atoi( CG_Argv( 1 ) ), atoi( CG_Argv( 2 ) ) );
+ 		return;
+diff --git a/SP/code/game/ai_cast_func_boss1.c b/SP/code/game/ai_cast_func_boss1.c
+index d0920269..0f049b64 100644
+--- a/SP/code/game/ai_cast_func_boss1.c
++++ b/SP/code/game/ai_cast_func_boss1.c
+@@ -818,6 +818,16 @@ char *AIFunc_Heinrich_MeleeStart( cast_state_t *cs ) {
+ 		cs->aiFlags |= AIFL_SPECIAL_FUNC;
+ 		// sound
+ 		G_AddEvent( ent, EV_GENERAL_SOUND, heinrichSoundIndex[HEINRICH_EARTHQUAKE_START] );
++#ifdef FEATURE_ACCESSIBILITY
++		// The stomp begun, to the player he stamps at: it lands 0.9 s on,
++		// and throws them, feet on the ground, toward him and his sword.
++		// The test player, blind, was thrown in and cut down time after
++		// time; in the air, they are not thrown.
++		if ( enemy->client && !( enemy->r.svFlags & SVF_CASTAI ) ) {
++			trap_SendServerCommand( enemy->s.number, va( "etastomp %d",
++				(int)VectorDistance( ent->r.currentOrigin, enemy->r.currentOrigin ) ) );
++		}
++#endif
+ 		// play the anim
+ 		BG_PlayAnimName( &ent->client->ps, "attack7", ANIM_BP_BOTH, qtrue, qfalse, qtrue );
+ 		// start the func
+-- 
+2.43.0
+

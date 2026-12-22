@@ -8478,6 +8478,30 @@ Recorded from the game, his first line was 7 dB quieter than the rest.
   It now says: "a Tesla gun that throws lightning at you close up, and a
   Panzerfaust". The tester, who fought him sighted, corrected it.
 
+## 0492 - heinrich-stomp-warning-dead-first-stop-in-range
+
+- **Stomp warning.** When Heinrich starts a stomp, within 26 metres, the
+  game says "Stomp, jump!" and where he is. A jump as he lands clears it.
+- **His dead first.** O locks on the zombie woman first, wherever she is
+  in sight within 25 metres: she throws ghosts from afar. Then a knight
+  within 6 metres, and says how many knights are up. Knights further off
+  are left: each three killed, he raises three more.
+- **O stops you in range.** O leads toward Heinrich and stops you 20
+  metres short, in sight of him, aimed at him: "Stand still: aimed at
+  him, fire. Keep over 12 meters". Led on to him, the test player walked
+  from 40 metres to 1, into his stomp and his blade, and died six times.
+  A spot set 20 metres short of him lay in the walls, so arriving is
+  counted by distance and sight instead.
+- **A knight on you takes the lock.** Locked on Heinrich, a knight or
+  zombie that hits you within 4 metres takes the lock: "Zombie warrior on
+  you: locked on to it, fire. O turns you back to Heinrich".
+- **Health further off.** In his fight O looks for health within 80
+  metres, not 40: the west health is past that.
+
+The test player still loses this fight: it never brought Heinrich below
+full health. It holds fire in short bursts and walks again every few
+seconds, so the run tests the help, not a win.
+
 ## Paderborn village's plan
 
 Paderborn village, the level after the Bramburg Dam, has a plan
