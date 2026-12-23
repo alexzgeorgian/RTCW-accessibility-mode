@@ -1,0 +1,214 @@
+From 4a30342da031cdb40fc47fb7de2dca21470bffd9 Mon Sep 17 00:00:00 2001
+From: alexzgeorgian <alexzgeorgian@icloud.com>
+Date: Wed, 23 Dec 2026 12:15:07 +0000
+Subject: [PATCH] Heinrich: hurt, with the health past him, O leads round him
+ first
+
+When the way to the health passes Heinrich, the hurt lead names a spot
+wide of his stomp, to one side of him, and the marker goes there first:
+"Round Heinrich, then O for the health". The boss-in-the-way clearance
+is 13 metres for Heinrich (his stomp reaches 12), 6 for the others.
+eta_besideboss METERS (cheats only) puts the player that far east of a
+living Heinrich, facing him, for the test.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Pct3fLVr63DaiYFrUJ3EpA
+---
+ SP/code/cgame/cg_accessibility_world.c | 114 ++++++++++++++++++++++++-
+ SP/code/game/g_cmds.c                  |  41 +++++++++
+ 2 files changed, 154 insertions(+), 1 deletion(-)
+
+diff --git a/SP/code/cgame/cg_accessibility_world.c b/SP/code/cgame/cg_accessibility_world.c
+index 16d8971d..c2f79d4d 100644
+--- a/SP/code/cgame/cg_accessibility_world.c
++++ b/SP/code/cgame/cg_accessibility_world.c
+@@ -10149,7 +10149,11 @@ static qboolean ETA_BossHealthFrom(const vec3_t boss, const vec3_t from, vec3_t
+ 
+ 				VectorMA(toBoss, -along, toPack, side);
+ 				off = VectorLength(side);
+-				if (off < 6.0f / ETA_QU_TO_METERS)
++				/* Heinrich's stomp reaches twelve metres: a pack whose
++				   way passes nearer him than thirteen is past him too.
++				   The test player, hurt, was led to a pack 54 metres
++				   off with him 17 metres ahead, 6 from the way. */
++				if (off < ( bossNear == AICHAR_HEINRICH ? 13.0f : 6.0f ) / ETA_QU_TO_METERS)
+ 				{
+ 					continue;
+ 				}
+@@ -11090,6 +11094,83 @@ static qboolean ETA_BossBackOff(const vec3_t boss, vec3_t out)
+ }
+ 
+ 
++/*
++ * Round Heinrich to the health past him. His arena's only health lies on
++ * its west edge, and the test player, backed off east of him and hurt,
++ * heard "fire from here": every pack had him on the way to it. A spot
++ * beside him, sixteen metres off to one side of the line to the packs -
++ * clear of his stomp's twelve - from where a pack is clear of him, on
++ * open floor O's route reaches. The nearer side first.
++ */
++static qboolean ETA_BossRound(const vec3_t boss, vec3_t round, vec3_t health)
++{
++	static const vec3_t pmins = { -16.0f, -16.0f, -24.0f + 18.0f }, pmaxs = { 16.0f, 16.0f, 40.0f };
++	static const float  wide[] = { 16.0f, 20.0f, 24.0f };
++	const playerState_t *ps    = &cg.predictedPlayerState;
++	vec3_t              toBoss, side, best, bestHealth;
++	float               bestScore = 1.0e9f;
++	int                 w, k;
++
++	VectorSubtract(boss, ps->origin, toBoss);
++	toBoss[2] = 0.0f;
++	if (VectorNormalize(toBoss) < 1.0f)
++	{
++		return qfalse;
++	}
++	VectorSet(side, -toBoss[1], toBoss[0], 0.0f);
++	for (w = 0; w < (int)( sizeof(wide) / sizeof(wide[0]) ); w++)
++	{
++		for (k = -1; k <= 1; k += 2)
++		{
++			vec3_t  at, down, pack;
++			trace_t trace;
++			float   score;
++
++			VectorMA(boss, k * wide[w] / ETA_QU_TO_METERS, side, at);
++			at[2] = ps->origin[2];
++			CG_Trace(&trace, at, pmins, pmaxs, at, ps->clientNum, MASK_PLAYERSOLID);
++			if (trace.startsolid || trace.allsolid)
++			{
++				continue;
++			}
++			VectorCopy(at, down);
++			down[2] -= 24.0f + 54.0f;
++			CG_Trace(&trace, at, NULL, NULL, down, ps->clientNum, MASK_PLAYERSOLID);
++			if (trace.fraction >= 1.0f || trace.plane.normal[2] < 0.7f)
++			{
++				continue;
++			}
++			at[2] = trace.endpos[2] + 24.0f;
++			{
++				vec3_t tank;
++
++				if (ETA_LiveBlastNear(at, 5.0f / ETA_QU_TO_METERS, tank, NULL))
++				{
++					continue;
++				}
++			}
++			if (!ETA_BossHealthFrom(boss, at, pack))
++			{
++				continue;
++			}
++			score = Distance(ps->origin, at) + Distance(at, pack);
++			if (score < bestScore && CG_AccessibilityRouteReaches(at) != 0)
++			{
++				bestScore = score;
++				VectorCopy(at, best);
++				VectorCopy(pack, bestHealth);
++			}
++		}
++		if (bestScore < 1.0e9f)
++		{
++			VectorCopy(best, round);
++			VectorCopy(bestHealth, health);
++			return qtrue;
++		}
++	}
++	return qfalse;
++}
++
+ static void ETA_WayOutInner(void)
+ {
+ 	const playerState_t *ps = &cg.predictedPlayerState;
+@@ -11231,6 +11312,37 @@ static void ETA_WayOutInner(void)
+ 				return;
+ 			}
+ 
++			/* Hurt, with every pack past him: round him first, clear of
++			   his stomp, then on to the health. */
++			if (near >= 13 && ps->stats[STAT_HEALTH] <= 75 && !ETA_BossHealth(point, pack))
++			{
++				vec3_t round, toRound;
++				int    roundMeters, onMeters;
++
++				if (ETA_BossRound(point, round, pack))
++				{
++					qboolean again = ETA_MarkerIsO() && CG_AccessibilityMarkerInfo(markerAt, &ledTo) && ledTo
++					                 && !Q_stricmp(ledTo, "round Heinrich, then O for the health") && Distance(markerAt, round) < 96.0f;
++
++					ETA_MarkerSetByO(round, "round Heinrich, then O for the health");
++					if (again)
++					{
++						CG_AccessibilityFaceTheWay();
++						return;
++					}
++					VectorSubtract(round, ps->origin, toRound);
++					roundMeters = (int)(VectorLength(toRound) * ETA_QU_TO_METERS + 0.5f);
++					onMeters    = (int)(Distance(round, pack) * ETA_QU_TO_METERS + 0.5f);
++					ETA_Speech_Say(va("Hurt, %d health: the health is past Heinrich. Round him first, %d %s, %s, wide of "
++					                  "his stomp. Then the health, %d meters on: O again leads there. Heinrich, %d meters",
++					                  ps->stats[STAT_HEALTH], roundMeters < 1 ? 1 : roundMeters,
++					                  roundMeters == 1 ? "meter" : "meters",
++					                  ETA_HudNarrator_RelativeDirection(AngleNormalize180(vectoyaw(toRound) - ps->viewangles[YAW])),
++					                  onMeters < 1 ? 1 : onMeters, near));
++					return;
++				}
++			}
++
+ 			/* Hurt, at range: to the health, below, as in any boss fight. */
+ 			if (near >= 13 && near <= 30 && ( ps->stats[STAT_HEALTH] > 75 || !ETA_BossHealth(point, pack) )
+ 			    && CG_AccessibilityInSight(point))
+diff --git a/SP/code/game/g_cmds.c b/SP/code/game/g_cmds.c
+index 97a71de3..55056e38 100644
+--- a/SP/code/game/g_cmds.c
++++ b/SP/code/game/g_cmds.c
+@@ -2282,6 +2282,47 @@ void ClientCommand( int clientNum ) {
+ 		G_Printf( "eta_sethealth: %d\n", health );
+ 		return;
+ 	}
++	/* A test's: "eta_besideboss METERS" puts the player that far east of
++	   Heinrich, wherever he has walked, facing west past him, with cheats
++	   on. His arena's health lies on its west edge: from there every pack
++	   is past him, the case O must lead round. */
++	if ( Q_stricmp( cmd, "eta_besideboss" ) == 0 ) {
++		char      arg[16];
++		int       i;
++		float     meters;
++		gentity_t *boss = NULL;
++		vec3_t    at, angles;
++
++		if ( !CheatsOk( ent ) ) {
++			return;
++		}
++		trap_Argv( 1, arg, sizeof( arg ) );
++		meters = atof( arg );
++		if ( meters < 1.0f || meters > 100.0f ) {
++			G_Printf( "eta_besideboss: 1 to 100 meters\n" );
++			return;
++		}
++		for ( i = 0; i < level.num_entities; i++ ) {
++			gentity_t *e = &g_entities[i];
++
++			if ( e->inuse && e->aiCharacter == AICHAR_HEINRICH && e->health > 0 ) {
++				boss = e;
++				break;
++			}
++		}
++		if ( !boss ) {
++			G_Printf( "eta_besideboss: no Heinrich standing\n" );
++			return;
++		}
++		VectorCopy( boss->r.currentOrigin, at );
++		at[0] += meters / 0.0254f;
++		at[2] += 24.0f;
++		VectorSet( angles, 0.0f, 180.0f, 0.0f );
++		TeleportPlayer( ent, at, angles );
++		G_Printf( "eta_besideboss: %.0f %.0f %.0f, Heinrich at %.0f %.0f\n", at[0], at[1], at[2],
++		          boss->r.currentOrigin[0], boss->r.currentOrigin[1] );
++		return;
++	}
+ #endif
+ 
+ 	// RF, client damage commands
+-- 
+2.43.0
+

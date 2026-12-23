@@ -8713,3 +8713,28 @@ during the fight.
 - **A test command,** `eta_sethealth N`, with cheats on only, sets the
   player's health: a test player in the hall went from full health to
   dead in four seconds, too fast to see where O leads the hurt.
+
+## 0498 - heinrich-round-him-to-the-health
+
+Tested by putting a hurt test player beside Heinrich, with the health
+on the far side of him.
+
+- **Round him, then the health.** When the way to the health passed
+  Heinrich, O led straight through his stomp. O now finds a spot 16 to
+  24 metres to one side of him, clear of the stomp, and leads there
+  first. The test player heard "Hurt, 60 health: the health is past
+  Heinrich. Round him first, 29 meters, ahead left, wide of his stomp.
+  Then the health, 64 meters on: O again leads there. Heinrich, 16
+  meters", and the marker said "Round Heinrich, then O for the health".
+- **Wider clearance for him.** Health counts as in his way within 13
+  metres of Heinrich (his stomp reaches 12); the other bosses keep 6.
+- **When the way does not pass him,** O leads to the health as before,
+  and names where he is.
+- **A test command,** `eta_besideboss METERS`, with cheats on only, puts
+  the player that many metres east of a living Heinrich, facing him.
+- **In an ordinary run,** hurt to 60 by the fight's own blows, the
+  test player heard the same round-him lead, followed the marker round
+  him, took the health and beat Heinrich: "Mission complete".
+- The old boss tests still pass: the Super Soldier is beaten, the glass
+  lead still says "Behind the glass first", and Heinrich is beaten from
+  the level's start with the mission complete.
