@@ -1,0 +1,300 @@
+From 6098be5537a848af9095fdfcec0b8c9ebc8410d3 Mon Sep 17 00:00:00 2001
+From: alexzgeorgian <alexzgeorgian@icloud.com>
+Date: Wed, 23 Dec 2026 21:49:24 +0000
+Subject: [PATCH] Rockets dodged for the player; hurt near a proto soldier, O
+ leads to the health
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Pct3fLVr63DaiYFrUJ3EpA
+---
+ SP/code/cgame/cg_accessibility.c          |  4 +-
+ SP/code/cgame/cg_accessibility_keys.c     | 38 ++++++++++++
+ SP/code/cgame/cg_accessibility_settings.h |  3 +
+ SP/code/cgame/cg_accessibility_world.c    | 30 +++++++++-
+ SP/code/cgame/cg_local.h                  |  4 +-
+ SP/code/cgame/cg_servercmds.c             |  2 +-
+ SP/code/game/g_weapon.c                   | 70 ++++++++++++++++++++++-
+ 7 files changed, 143 insertions(+), 8 deletions(-)
+
+diff --git a/SP/code/cgame/cg_accessibility.c b/SP/code/cgame/cg_accessibility.c
+index 683044a2..9b9b99c9 100644
+--- a/SP/code/cgame/cg_accessibility.c
++++ b/SP/code/cgame/cg_accessibility.c
+@@ -67,6 +67,8 @@ vmCvar_t eta_alarmVolume;
+ vmCvar_t eta_air;
+ /* The swim steered (0471). */
+ vmCvar_t eta_swimGuide;
++/* Rockets dodged for the player (0499). */
++vmCvar_t eta_rocketDodge;
+ 
+ static const struct {
+ 	vmCvar_t *cvar;
+@@ -1899,7 +1901,7 @@ void CG_AccessibilityFrame( void ) {
+ 				/* In a boss fight, with health to go to: said that O
+ 				   leads there. Against the Super Soldier the tester was
+ 				   led round him, not to the packs by his lab's walls. */
+-				if ( CG_AccessibilityBossAlive( boss, &bossChar ) && CG_AccessibilityBossHealth( boss, pack ) ) {
++				if ( CG_AccessibilityHurtFoe( boss, &bossChar ) && CG_AccessibilityBossHealth( boss, pack ) ) {
+ 					CG_AccessibilitySay( va( "Health %i. O leads to the health", health ) );
+ 				} else {
+ 					CG_AccessibilitySay( va( "Health %i", health ) );
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index 82c1f5ef..f8444dfe 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -10593,6 +10593,44 @@ qboolean CG_AccessibilityBossAlive(vec3_t at, int *aichar)
+ 	return *aichar != 0;
+ }
+ 
++/*
++ * Who to keep clear of when hurt: a boss, as above, or else a proto
++ * soldier within forty metres, whose rockets hit for 100. The tester,
++ * hurt in the Super Soldier's level with soldiers about him, was not led
++ * to the health. Only for the hurt lead and its warnings: O does not
++ * lead to a proto soldier for this.
++ */
++qboolean CG_AccessibilityHurtFoe(vec3_t at, int *aichar)
++{
++	const char          *list = CG_ConfigString(CS_ETA_ENEMIES);
++	const playerState_t *ps   = &cg.predictedPlayerState;
++	float               best  = 40.0f / ETA_QU_TO_METERS;
++
++	if (CG_AccessibilityBossAlive(at, aichar))
++	{
++		return qtrue;
++	}
++	while (list && *list)
++	{
++		int    c;
++		vec3_t there;
++
++		if (sscanf(list, "%d %f %f %f", &c, &there[0], &there[1], &there[2]) == 4
++		    && c == AICHAR_PROTOSOLDIER && Distance(there, ps->origin) < best)
++		{
++			best    = Distance(there, ps->origin);
++			*aichar = c;
++			VectorCopy(there, at);
++		}
++		list = strchr(list, ';');
++		if (list)
++		{
++			list++;
++		}
++	}
++	return *aichar != 0;
++}
++
+ /*
+  * The nearest enemy alive that an objective not met yet counts beaten,
+  * from the server's list of the living, which names each as the script
+diff --git a/SP/code/cgame/cg_accessibility_settings.h b/SP/code/cgame/cg_accessibility_settings.h
+index b04d8834..aa76dd05 100644
+--- a/SP/code/cgame/cg_accessibility_settings.h
++++ b/SP/code/cgame/cg_accessibility_settings.h
+@@ -43,3 +43,6 @@ ETA_SETTING( eta_alarmVolume,         "50" )
+ ETA_SETTING( eta_air,                 "60" )
+ /* Swimming with W, the view kept on the way, up and down too (0471). */
+ ETA_SETTING( eta_swimGuide,           "1" )
++/* Stepped aside at once from a rocket fired at you (qagame reads it,
++   g_weapon.c): too fast to dodge by ear. */
++ETA_SETTING( eta_rocketDodge,         "1" )
+diff --git a/SP/code/cgame/cg_accessibility_world.c b/SP/code/cgame/cg_accessibility_world.c
+index c2f79d4d..28e4cd3e 100644
+--- a/SP/code/cgame/cg_accessibility_world.c
++++ b/SP/code/cgame/cg_accessibility_world.c
+@@ -4006,7 +4006,7 @@ void CG_AccessibilityStomp(int distance)
+  * put a wall between. The test player, blind, went from 100 health to
+  * none in twelve seconds and never heard what hit it.
+  */
+-void CG_AccessibilityBossFire(char kind, int distance, vec3_t from, int proto)
++void CG_AccessibilityBossFire(char kind, int distance, vec3_t from, int proto, int dodged)
+ {
+ 	const playerState_t *ps  = &cg.predictedPlayerState;
+ 	const char          *who = proto ? "Proto soldier" : "Super soldier";
+@@ -4021,7 +4021,13 @@ void CG_AccessibilityBossFire(char kind, int distance, vec3_t from, int proto)
+ 	   some came without one, the proto soldiers firing too. */
+ 	dir = ETA_HudNarrator_RelativeDirection(CG_AccessibilityLeftOfView(from));
+ 	ETA_HudNarrator_HoldPassive(cg.time);
+-	if (kind == 'r')
++	/* Stepped aside already (eta_rocketDodge): said short, after the
++	   fact, so the player knows which way they moved and where he is. */
++	if (kind == 'r' && dodged)
++	{
++		ETA_Speech_Say(va("Rocket, dodged %s. %s %s, %d", dodged < 0 ? "left" : "right", who, dir, m));
++	}
++	else if (kind == 'r')
+ 	{
+ 		ETA_Speech_Say(va("Rocket! %s %s, %d meters: aside, A or D", who, dir, m));
+ 	}
+@@ -11356,7 +11362,7 @@ static void ETA_WayOutInner(void)
+ 
+ 		/* Hurt in a boss fight: to the health first, away from him, and
+ 		   again to it while hurt; the boss said too, where he is. */
+-		if (CG_AccessibilityBossAlive(point, &bossChar) && ps->stats[STAT_HEALTH] > 0 && ps->stats[STAT_HEALTH] <= 75)
++		if (CG_AccessibilityHurtFoe(point, &bossChar) && ps->stats[STAT_HEALTH] > 0 && ps->stats[STAT_HEALTH] <= 75)
+ 		{
+ 			vec3_t   health, toBoss, cover;
+ 			qboolean haveHealth = ETA_BossHealth(point, health);
+@@ -11451,6 +11457,24 @@ static void ETA_WayOutInner(void)
+ 				                  ETA_HudNarrator_RelativeDirection(AngleNormalize180(vectoyaw(toBoss) - ps->viewangles[YAW]))));
+ 				return;
+ 			}
++			/* A proto soldier between you and the only health near: said,
++			   and locked on to, not led on past him. The test player, hurt
++			   by the first one, with the start room's wall health behind
++			   him, was led on along the way into his fire. */
++			if (bossChar == AICHAR_PROTOSOLDIER)
++			{
++				int protoMeters;
++
++				VectorSubtract(point, ps->origin, toBoss);
++				protoMeters = (int)(VectorLength(toBoss) * ETA_QU_TO_METERS + 0.5f);
++				CG_AccessibilityBossLock();
++				ETA_Speech_Say(va("Hurt, %d health: no health clear of the proto soldier. He is %d %s, %s: locked on, "
++				                  "fire. O again once he is down",
++				                  ps->stats[STAT_HEALTH], protoMeters < 1 ? 1 : protoMeters,
++				                  protoMeters == 1 ? "meter" : "meters",
++				                  ETA_HudNarrator_RelativeDirection(AngleNormalize180(vectoyaw(toBoss) - ps->viewangles[YAW]))));
++				return;
++			}
+ 		}
+ 		if (CG_AccessibilityBossAlive(point, &bossChar))
+ 		{
+diff --git a/SP/code/cgame/cg_local.h b/SP/code/cgame/cg_local.h
+index 1a82da20..06197b1c 100644
+--- a/SP/code/cgame/cg_local.h
++++ b/SP/code/cgame/cg_local.h
+@@ -2231,6 +2231,7 @@ void CG_AccessibilityWaypointPrev( void );
+ void CG_AccessibilityWaypointTop( void );
+ void CG_AccessibilityWaypointList( void );
+ qboolean CG_AccessibilityBossAlive( vec3_t at, int *aichar );
++qboolean CG_AccessibilityHurtFoe( vec3_t at, int *aichar );
+ void CG_AccessibilityBossLock(void);
+ qboolean CG_AccessibilityLockNearThreat(int bossChar, float withinMeters, const char **who, int *meters, int *knights);
+ qboolean CG_AccessibilityBossHealth( const vec3_t boss, vec3_t out );
+@@ -2443,7 +2444,7 @@ qboolean CG_AccessibilityItemUsedUp( const entityState_t *es );
+ void CG_AccessibilityGameSaved( void );
+ void CG_AccessibilityWatchers( void );
+ void CG_AccessibilityBossHurt( int aiChar, int percent );
+-void CG_AccessibilityBossFire(char kind, int distance, vec3_t from, int proto);
++void CG_AccessibilityBossFire(char kind, int distance, vec3_t from, int proto, int dodged);
+ void CG_AccessibilityBlastWarnFrame(void);
+ void CG_AccessibilityGlassCoverFrame(void);
+ void CG_AccessibilityStomp( int distance );
+@@ -2665,6 +2666,7 @@ extern vmCvar_t eta_stairKeeper;
+ extern vmCvar_t eta_edgeGuard;
+ extern vmCvar_t eta_alarmVolume;
+ extern vmCvar_t eta_air;
++extern vmCvar_t eta_rocketDodge;
+ extern vmCvar_t eta_swimGuide;
+ int CG_AccessibilitySpeakerVolume( int loopSound );
+ qboolean CG_AccessibilityAlarmLoud( int sound );
+diff --git a/SP/code/cgame/cg_servercmds.c b/SP/code/cgame/cg_servercmds.c
+index c1bd6dfb..d5efed42 100644
+--- a/SP/code/cgame/cg_servercmds.c
++++ b/SP/code/cgame/cg_servercmds.c
+@@ -835,7 +835,7 @@ static void CG_ServerCommand( void ) {
+ 	}
+ 	if ( !strcmp( cmd, "etabossfire" ) ) {
+ 		vec3_t from = { atof( CG_Argv( 3 ) ), atof( CG_Argv( 4 ) ), atof( CG_Argv( 5 ) ) };
+-		CG_AccessibilityBossFire( CG_Argv( 1 )[0], atoi( CG_Argv( 2 ) ), from, atoi( CG_Argv( 6 ) ) );
++		CG_AccessibilityBossFire( CG_Argv( 1 )[0], atoi( CG_Argv( 2 ) ), from, atoi( CG_Argv( 6 ) ), atoi( CG_Argv( 7 ) ) );
+ 		return;
+ 	}
+ 	if ( !strcmp( cmd, "etastomp" ) ) {
+diff --git a/SP/code/game/g_weapon.c b/SP/code/game/g_weapon.c
+index badfd808..8140e967 100644
+--- a/SP/code/game/g_weapon.c
++++ b/SP/code/game/g_weapon.c
+@@ -1660,6 +1660,68 @@ void CalcMuzzlePoints( gentity_t *ent, int weapon ) {
+ FireWeapon
+ ===============
+ */
++#ifdef FEATURE_ACCESSIBILITY
++/*
++ * A rocket fired at the player by the Super Soldier or a proto soldier:
++ * the player stepped aside from it at once, as a sighted player would,
++ * to the side with room. The rocket flies at 1000 units a second, 25
++ * metres; said aloud, its warning took three seconds, and the tester,
++ * blind, could not dodge one. Its blast reaches 120 units, so the step
++ * clears some 160, the faster the nearer he is. eta_rocketDodge 0 leaves
++ * it to the player. Returns -1 stepped left, 1 right, 0 not at all.
++ */
++static int G_AccessibilityRocketDodge( gentity_t *shooter, gentity_t *player ) {
++	char     value[16];
++	vec3_t   dir, side, end, best;
++	float    seconds, speed, room[2];
++	int      i, pick;
++	trace_t  tr;
++
++	trap_Cvar_VariableStringBuffer( "eta_rocketDodge", value, sizeof( value ) );
++	if ( value[0] && !atoi( value ) ) {
++		return 0;
++	}
++	if ( !player->client || player->client->ps.pm_type != PM_NORMAL
++	     || player->client->ps.groundEntityNum == ENTITYNUM_NONE ) {
++		return 0;
++	}
++	VectorSubtract( player->r.currentOrigin, shooter->r.currentOrigin, dir );
++	dir[2] = 0.0f;
++	if ( VectorNormalize( dir ) < 1.0f ) {
++		return 0;
++	}
++	side[0] = -dir[1];
++	side[1] = dir[0];
++	side[2] = 0.0f;
++	/* Room each way: open floor, no wall, no drop. */
++	for ( i = 0; i < 2; i++ ) {
++		vec3_t down;
++
++		VectorMA( player->r.currentOrigin, i ? 176.0f : -176.0f, side, end );
++		trap_Trace( &tr, player->r.currentOrigin, player->r.mins, player->r.maxs, end, player->s.number, MASK_PLAYERSOLID );
++		room[i] = tr.fraction * 176.0f;
++		VectorCopy( tr.endpos, best );
++		VectorCopy( best, down );
++		down[2] -= 72.0f;
++		trap_Trace( &tr, best, player->r.mins, player->r.maxs, down, player->s.number, MASK_PLAYERSOLID );
++		if ( tr.fraction >= 1.0f ) {
++			room[i] *= 0.25f;
++		}
++	}
++	pick = room[1] >= room[0] ? 1 : 0;
++	if ( room[pick] < 48.0f ) {
++		return 0;
++	}
++	seconds = VectorDistance( shooter->r.currentOrigin, player->r.currentOrigin ) / 1000.0f;
++	speed   = 170.0f / ( seconds > 0.2f ? seconds : 0.2f );
++	speed   = speed < 450.0f ? 450.0f : speed > 850.0f ? 850.0f : speed;
++	VectorMA( player->client->ps.velocity, pick ? speed : -speed, side, player->client->ps.velocity );
++	player->client->ps.pm_time   = 320;
++	player->client->ps.pm_flags |= PMF_TIME_KNOCKBACK;
++	return pick ? 1 : -1;
++}
++#endif
++
+ void FireWeapon( gentity_t *ent ) {
+ 	float aimSpreadScale;
+ 	vec3_t viewang;  // JPW NERVE
+@@ -1699,13 +1761,17 @@ void FireWeapon( gentity_t *ent ) {
+ 		if ( player->client && player->health > 0 && VectorDistance( ent->r.currentOrigin, player->r.currentOrigin ) < 2000
+ 		     && ( ent->s.weapon == WP_PANZERFAUST || level.time - teslaSaidAt[ent->s.number] > 2500
+ 		          || level.time < teslaSaidAt[ent->s.number] ) ) {
++			int dodged = 0;
++
+ 			if ( ent->s.weapon == WP_TESLA ) {
+ 				teslaSaidAt[ent->s.number] = level.time;
++			} else {
++				dodged = G_AccessibilityRocketDodge( ent, player );
+ 			}
+-			trap_SendServerCommand( 0, va( "etabossfire %c %d %d %d %d %d", ent->s.weapon == WP_PANZERFAUST ? 'r' : 't',
++			trap_SendServerCommand( 0, va( "etabossfire %c %d %d %d %d %d %d", ent->s.weapon == WP_PANZERFAUST ? 'r' : 't',
+ 				(int)VectorDistance( ent->r.currentOrigin, player->r.currentOrigin ),
+ 				(int)ent->r.currentOrigin[0], (int)ent->r.currentOrigin[1], (int)ent->r.currentOrigin[2],
+-				ent->aiCharacter == AICHAR_PROTOSOLDIER ) );
++				ent->aiCharacter == AICHAR_PROTOSOLDIER, dodged ) );
+ 		}
+ 	}
+ #endif
+-- 
+2.43.0
+

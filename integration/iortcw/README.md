@@ -8738,3 +8738,23 @@ on the far side of him.
 - The old boss tests still pass: the Super Soldier is beaten, the glass
   lead still says "Behind the glass first", and Heinrich is beaten from
   the level's start with the mission complete.
+
+## 0499 - rocket-dodge-hurt-near-proto
+
+Asked for after the Super Soldier's level: his rockets, and the proto
+soldiers', come too fast to dodge by ear.
+
+- **Rockets dodged for you.** When the Super Soldier or a proto soldier
+  fires a rocket at you, you step aside at once, to the side with open
+  floor (no wall, no drop), far enough to clear the blast. Then you hear
+  "Rocket, dodged left" or "right", and where he is. In the air, or with
+  no room either side, there is no step and the old warning is said.
+- **A setting:** "Stepped aside from rockets by itself", on the Moving
+  page (`eta_rocketDodge`, on by default). Off leaves dodging to you.
+- **Hurt near a proto soldier,** O now leads to the health the way it
+  does near a boss: round him, not past him, and it names where he is.
+  It does not lead you to a proto soldier for this.
+- The old boss tests were rerun: the Super Soldier is beaten, the glass
+  lead still says "Behind the glass first", Heinrich is beaten from the
+  level's start with the objective done, and the hurt-beside-Heinrich
+  test still leads round him to the health with no deaths.
