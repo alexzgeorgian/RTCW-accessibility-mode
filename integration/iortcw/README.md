@@ -8758,3 +8758,126 @@ soldiers', come too fast to dodge by ear.
   lead still says "Behind the glass first", Heinrich is beaten from the
   level's start with the objective done, and the hurt-beside-Heinrich
   test still leads round him to the health with no deaths.
+
+## 0500 - rocket-dodge-any-way-hurt-lead-first
+
+The tester, build rtcw-test-410: "I almost reached the health packs,
+but even though I was dodging the rockets from the Super Soldier, he
+blew them up with me altogether." In tests the step failed at the
+packs: at the bench's two end packs there was no room either side, he
+walked up to three metres and his rockets landed before the step moved
+you, and a rocket by a gas tank killed at any health.
+
+- **The step goes any of seven ways:** the two sides, back, the back and
+  front diagonals; never straight at him. The way that ends furthest
+  from the rocket's line wins, clear of its 3-metre blast if there is
+  room, never toward a gas tank within 4 metres. You hear the way from
+  where you face: "Rocket, dodged back left. Super soldier behind, 4".
+- **The step is not undone.** Its speed is set and held till it is done,
+  so walking cannot cancel it, then it slows to a walk. It works on
+  stairs and in the air too.
+- **From under five metres** the rocket lands in a twentieth of a
+  second, so the first part of the step is made at once.
+- **Fired wide of you, no step:** "Rocket, wide of you. Super soldier
+  ahead, 12". The step follows the rocket's own path, known as he fires,
+  not a guess at his aim. A rocket wide of you that lands by a gas tank
+  whose blast reaches you still makes you step.
+- **In cover, no step:** with the glass or a wall between you and him,
+  now and where your walking takes you, "Rocket, you are in cover:
+  stay". With no room any way: "Rocket! No room to step".
+- **"Rockets next: Super soldier ahead, 9 meters"** when he takes out
+  his rocket launcher within 15 metres, in sight. The first rocket
+  comes about half a second later.
+- **Hurt, the health comes first.** In a fight with the Super Soldier
+  or near a proto soldier, from 75 health down, O leads to the health and cover
+  before the level's next step and before a lead O set earlier. O named
+  "the switch that opens the door" 325 times in the tests before, 65
+  after.
+- **Kept off him.** Led to the health or cover with him within 6 metres,
+  you are turned away at once, not only on O: "Too close: Super
+  soldier, 4 meters, ahead. Back, W: turned away from him. The health
+  after". At 8 metres, or at the spot, O leads on to the health. Not
+  with the health in reach (one F takes it), nor with the glass within
+  6 metres, and no more than twice in 30 seconds: then "Proto soldier
+  keeps by the way to the health: straight on to it, W".
+- **Out from the glass between his volleys.** Behind the glass, with
+  health to go to, O waits while he holds the rocket launcher, a rocket
+  came in the last 2.5 seconds, or he is within 8 metres: "Hurt, 50
+  health: behind the glass, wait". When it is safe: "Now, go. Hurt, 50
+  health: to the health, 6 meters, left".
+- **Middle packs first.** A pack taken standing in a corner, as at the
+  bench's two ends, counts as further off. A pack on another floor is
+  chosen only if O's way reaches it: O led under the two packs above
+  the glass, behind a locked door.
+- **Gas tanks.** Waiting behind the glass by a tank, O leads along the
+  glass away from it, then "stay". Within 4 metres of one: "Gas tank,
+  2 meters, ahead: its blast kills. Move on, W".
+- **"In his sight now"** and "Out of his sight" while O leads you to the
+  health.
+- **The setting** (`eta_rocketDodge`) still works: off, no step is made
+  and the old "Rocket! aside, A or D" is said.
+
+Tested with the boss test from the diagnosis: 30 fights from 9 starting
+spots, hurt and led to the health by O, W held with auto steer, with
+logging added to a test copy only. Before (0499) and after:
+
+| Rockets | Before: fired, would hurt, would kill at 50 | After |
+|---|---|---|
+| All | 427, 140, 101 | 582, 23, 14 |
+| At a floor pack (within 3.75 m) | 74, 38, 32 | 120, 2, 0 |
+| Fired from under 4 m | 190, 80, 61 | 86, 6, 2 |
+| Gas tank blast on you | 8 | 3 |
+
+- You reach the packs more: at one in 23 of the 24 test fights (before
+  18), 113 times (before 74).
+- The six real fights at 60 health: before, all six died to his
+  lightning gun; after, five did, and one lived the whole 150 seconds.
+  No rocket killed in them either way. The lightning is for later.
+- What still kills, 14 rockets: 6 with no room any way, 4 of them with
+  the test player standing in the hall's south-west corner; 5 that hit
+  after a step, aimed ahead of a walking player; 3 by a gas tank.
+- With `eta_rocketDodge 0`, 2 fights, 33 rockets: no step, the old
+  warning each time.
+
+### Checked again before release
+
+Found and fixed:
+
+- **Heinrich:** the hurt lead first counted Heinrich and Olaric, who
+  count as alive anywhere in their level. Hurt beside Heinrich, O led
+  straight at him ("The nearest Heinrich still alive") 39 times and the
+  test player died. Now only the Super Soldier and proto soldiers: the
+  same test said "Round Heinrich" 8 times, no deaths, Heinrich beaten.
+- **The step went by a guess at his aim**, so a rocket led ahead of a
+  walking player hit after the step. Now by the rocket's real path.
+- **Rockets not at you** (a door blast) still stepped you off a pack or
+  out of cover. Now "wide of you", no step: 18 such rockets, none hurt.
+- **Backed off from the pack in reach**, and out from behind the glass.
+- **Back and forth:** a proto soldier standing by the way to the health
+  sent the test player back and forth 8 times, the health never
+  reached.
+- **"He is down: no need for the glass now"** was said beside a living
+  proto soldier.
+
+Tests, with the same logging and starting spots: 36 fights, 509
+rockets. All: 20 would hurt, 15 kill at 50 health. At a floor pack:
+113, none hurt. Fired from under 4 m: 127, 6 hurt, 3 kill. Wide of you:
+18, none hurt. In cover: 39, none hurt. What still kills: 9 with no
+room to step (6 at one corner spot), 5 gas tank blasts after a step (a
+tank's blast reaches some 13 metres, past any step), 1 hit after a
+step. Six real fights at 60 health: five died, four to the lightning
+gun, one to a gas tank. With `eta_rocketDodge 0`: 36 rockets, no step,
+the old warning each time.
+
+The old boss tests: the Super Soldier beaten in three runs, Heinrich
+beaten from the level's start ("Mission complete"), and the
+hurt-beside-Heinrich test as above. The whole-level run died once
+early, before and after these fixes alike, and ran out of time before
+the boss. "Behind the glass first" was not said in these runs:
+the Super Soldier was beaten before the test hurt the player; the
+glass lead itself is unchanged, and was said 3 times in the run before
+these fixes.
+
+Still open: after "Marker reached, the health: in reach. F uses it",
+O's next press can name "the switch that opens the door"; packs were
+taken in 3 of 36 fights. And the gas tanks.

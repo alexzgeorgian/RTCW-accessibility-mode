@@ -1,0 +1,1061 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: alexzgeorgian <alexzgeorgian@icloud.com>
+Date: Sun, 27 Dec 2026 10:00:00 +0000
+Subject: [PATCH] Super Soldier: rockets dodged any way, the hurt lead first,
+ kept off him at the health
+
+The rocket step tries seven ways, not two, with the player's own
+capsule, never toward a gas tank, and is set and held, not added to the
+player's speed; in the air too; none in cover; from under five metres
+its first stretch is made at once. Hurt in a boss or proto soldier
+fight, O's lead to the health and cover comes before the level's next
+step; within six metres of him the player is backed away at once; at
+the glass the way to the health waits for his volley to end ("Now,
+go"); end packs in a corner come last; off-floor packs only where the
+way goes; a wait spot is never by a gas tank. "Rockets next" when he
+takes out the launcher; "In his sight now" while led to the health.
+
+Checked again: the rocket's own path, known as he fires, decides the
+step, not a guess at his aim; a rocket fired wide of the player makes
+no step ("Rocket, wide of you"), unless it lands by a gas tank whose
+blast reaches them. The hurt lead comes first only against the Super
+Soldier and proto soldiers, not Heinrich or Olaric, who count as alive
+level-wide. No backing off with the health in reach or the glass
+within six metres, and no more than twice in thirty seconds. "He is
+down" only once he is.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Pct3fLVr63DaiYFrUJ3EpA
+---
+ SP/code/cgame/cg_accessibility.c       |   1 +
+ SP/code/cgame/cg_accessibility_world.c | 446 ++++++++++++++++++++++++-
+ SP/code/cgame/cg_local.h               |   1 +
+ SP/code/game/g_active.c                |   4 +
+ SP/code/game/g_local.h                 |   1 +
+ SP/code/game/g_weapon.c                | 350 ++++++++++++++++---
+ 6 files changed, 749 insertions(+), 54 deletions(-)
+
+diff --git a/SP/code/cgame/cg_accessibility.c b/SP/code/cgame/cg_accessibility.c
+index 9b9b99c9..976a91d8 100644
+--- a/SP/code/cgame/cg_accessibility.c
++++ b/SP/code/cgame/cg_accessibility.c
+@@ -1889,6 +1889,7 @@ void CG_AccessibilityFrame( void ) {
+ 	}
+ 	CG_AccessibilityBlastWarnFrame();
+ 	CG_AccessibilityGlassCoverFrame();
++	CG_AccessibilityHurtLeadFrame();
+ 	if ( eta.health > 0 && health < eta.health ) {
+ 		static const int marks[] = { 75, 50, 25 };
+ 		int i;
+diff --git a/SP/code/cgame/cg_accessibility_world.c b/SP/code/cgame/cg_accessibility_world.c
+index 28e4cd3e..5f43356d 100644
+--- a/SP/code/cgame/cg_accessibility_world.c
++++ b/SP/code/cgame/cg_accessibility_world.c
+@@ -4006,6 +4006,10 @@ void CG_AccessibilityStomp(int distance)
+  * put a wall between. The test player, blind, went from 100 health to
+  * none in twelve seconds and never heard what hit it.
+  */
++/* When his last rocket was fired: a volley's rockets come two seconds
++   apart, so the way to the health waits till one is over (0500). */
++static int eta_rocketAt = -100000;
++
+ void CG_AccessibilityBossFire(char kind, int distance, vec3_t from, int proto, int dodged)
+ {
+ 	const playerState_t *ps  = &cg.predictedPlayerState;
+@@ -4021,11 +4025,35 @@ void CG_AccessibilityBossFire(char kind, int distance, vec3_t from, int proto, i
+ 	   some came without one, the proto soldiers firing too. */
+ 	dir = ETA_HudNarrator_RelativeDirection(CG_AccessibilityLeftOfView(from));
+ 	ETA_HudNarrator_HoldPassive(cg.time);
++	if (kind == 'r')
++	{
++		eta_rocketAt = cg.time;
++	}
+ 	/* Stepped aside already (eta_rocketDodge): said short, after the
+-	   fact, so the player knows which way they moved and where he is. */
+-	if (kind == 'r' && dodged)
++	   fact, so the player knows which way they moved and where he is.
++	   The step goes any of seven ways now, said from the player's view
++	   (g_weapon.c); none in cover, where it only took the player out
++	   of it (0500). */
++	if (kind == 'r' && dodged >= 1 && dodged <= 8)
++	{
++		static const char *ways[] = { "ahead", "ahead left", "left", "back left", "back", "back right", "right",
++		                              "ahead right" };
++
++		ETA_Speech_Say(va("Rocket, dodged %s. %s %s, %d", ways[dodged - 1], who, dir, m));
++	}
++	else if (kind == 'r' && dodged == 9)
+ 	{
+-		ETA_Speech_Say(va("Rocket, dodged %s. %s %s, %d", dodged < 0 ? "left" : "right", who, dir, m));
++		ETA_Speech_Say(va("Rocket, you are in cover: stay. %s %s, %d", who, dir, m));
++	}
++	/* Fired wide of the player: no step, which would only take the
++	   player off a pack or out of cover (0500). */
++	else if (kind == 'r' && dodged == 10)
++	{
++		ETA_Speech_Say(va("Rocket, wide of you. %s %s, %d", who, dir, m));
++	}
++	else if (kind == 'r' && dodged < 0)
++	{
++		ETA_Speech_Say(va("Rocket! No room to step. %s %s, %d meters", who, dir, m));
+ 	}
+ 	else if (kind == 'r')
+ 	{
+@@ -5965,8 +5993,11 @@ void CG_AccessibilityBlastWarnFrame(void)
+ 	VectorSubtract(tank, ps->origin, delta);
+ 	m = (int)( VectorLength(delta) * ETA_QU_TO_METERS + 0.5f );
+ 	ETA_HudNarrator_HoldPassive(cg.time);
+-	ETA_Speech_Say(va("Gas tank, %d %s, %s: he shoots it, its blast kills. Get away from it", m < 1 ? 1 : m,
+-	                  m == 1 ? "meter" : "meters",
++	/* Within four metres: what to do, short. The test player, left to
++	   wait by one, heard "get away from it" and stayed (0500). */
++	ETA_Speech_Say(va(m <= 4 ? "Gas tank, %d %s, %s: its blast kills. Move on, W"
++	                         : "Gas tank, %d %s, %s: he shoots it, its blast kills. Get away from it",
++	                  m < 1 ? 1 : m, m == 1 ? "meter" : "meters",
+ 	                  ETA_HudNarrator_RelativeDirection(AngleNormalize180(vectoyaw(delta) - ps->viewangles[YAW]))));
+ }
+ 
+@@ -6111,6 +6142,29 @@ static qboolean ETA_BossGlassCover(const vec3_t boss, const vec3_t *health, vec3
+ 	return qtrue;
+ }
+ 
++/* The Super Soldier alive anywhere in the level, from the server's list
++   of the living (CS_ETA_ENEMIES). */
++static qboolean ETA_SuperSoldierListed(void)
++{
++	const char *list = CG_ConfigString(CS_ETA_ENEMIES);
++
++	while (list && *list)
++	{
++		int c;
++
++		if (sscanf(list, "%d", &c) == 1 && c == AICHAR_SUPERSOLDIER)
++		{
++			return qtrue;
++		}
++		list = strchr(list, ';');
++		if (list)
++		{
++			list++;
++		}
++	}
++	return qfalse;
++}
++
+ /* Whether the player stands behind glass from the boss now. */
+ static qboolean ETA_PlayerBehindGlass(const vec3_t boss)
+ {
+@@ -6142,11 +6196,19 @@ void CG_AccessibilityGlassCoverFrame(void)
+ 		/* The boss down while O led behind the glass: that lead dropped.
+ 		   The test player, led there, saw the Super Soldier fall on the
+ 		   way, and O went on leading to the glass from nothing. */
+-		if (cg.snap && ps->stats[STAT_HEALTH] > 0 && CG_AccessibilityMarkerInfo(markerAt, &ledTo) && ledTo
+-		    && !Q_stricmp(ledTo, "behind the glass"))
++		/* Only when he is down: not while a proto soldier backed from is
++		   alive, nor the Super Soldier further than the sixty metres he
++		   counts as a boss from - "He is down" was said beside a living
++		   proto soldier, and the lead back from him dropped (0500 check). */
++		if (cg.snap && ps->stats[STAT_HEALTH] > 0 && ps->pm_type == PM_NORMAL && CG_AccessibilityMarkerInfo(markerAt, &ledTo)
++		    && ledTo && ( Q_stristr(ledTo, "behind the glass") || !Q_stricmp(ledTo, "back from him") )
++		    && !CG_AccessibilityHurtFoe(boss, &bossChar) && !ETA_SuperSoldierListed())
+ 		{
++			const char *said = Q_stricmp(ledTo, "back from him") ? "He is down: no need for the glass now. O leads on"
++			                                                     : "He is down. O leads on";
++
+ 			CG_AccessibilityMarkerForget();
+-			ETA_Speech_Say("He is down: no need for the glass now. O leads on");
++			ETA_Speech_Say(said);
+ 		}
+ 		return;
+ 	}
+@@ -10067,6 +10129,54 @@ static qboolean ETA_ChoiceByRules(const char *name)
+ 	return qfalse;
+ }
+ 
++/*
++ * A pack taken standing in a corner: of eight ways from where the player
++ * stands to take it - a step in front of it, on the player's floor - how
++ * many are shut within some two and a half metres. The Super Soldier's
++ * five packs lie on a bench; at its two end ones the bench in front and
++ * the room's wall at the side left no way to step from a rocket, and all
++ * 31 fired at the test player there would have hit (0500). Penalized in
++ * units, nothing for open ground.
++ */
++static float ETA_PackCornered(const vec3_t pack, const vec3_t from)
++{
++	static const vec3_t pmins = { -16.0f, -16.0f, -24.0f + 18.0f }, pmaxs = { 16.0f, 16.0f, 40.0f };
++	vec3_t              to, stand;
++	trace_t             trace;
++	int                 k, open = 0;
++
++	if (fabsf(pack[2] - from[2]) > 3.0f / ETA_QU_TO_METERS)
++	{
++		return 0.0f;
++	}
++	VectorSubtract(from, pack, to);
++	to[2] = 0.0f;
++	if (VectorNormalize(to) < 48.0f)
++	{
++		return 0.0f;
++	}
++	VectorMA(pack, 44.0f, to, stand);
++	stand[2] = from[2];
++	CG_Trace(&trace, stand, pmins, pmaxs, stand, cg.predictedPlayerState.clientNum, MASK_PLAYERSOLID);
++	if (trace.startsolid || trace.allsolid)
++	{
++		return 0.0f;
++	}
++	for (k = 0; k < 8; k++)
++	{
++		float  yaw = DEG2RAD(k * 45.0f);
++		vec3_t end;
++
++		VectorSet(end, stand[0] + cosf(yaw) * 96.0f, stand[1] + sinf(yaw) * 96.0f, stand[2]);
++		CG_Trace(&trace, stand, pmins, pmaxs, end, cg.predictedPlayerState.clientNum, MASK_PLAYERSOLID);
++		if (!trace.startsolid && trace.fraction >= 1.0f)
++		{
++			open++;
++		}
++	}
++	return open < 5 ? ( 5 - open ) * 80.0f : 0.0f;
++}
++
+ /* A health pack or cabinet the map lays out, still there, for O in a
+    boss fight: the nearest within forty metres, one by the boss counted
+    further off by how close to him it lies. Gone when its spot is in
+@@ -10173,6 +10283,8 @@ static qboolean ETA_BossHealthFrom(const vec3_t boss, const vec3_t from, vec3_t
+ 		}
+ 		nearBoss = Distance(boss, eta_mapItems[i].at);
+ 		score    = d + ( nearBoss < 10.0f / ETA_QU_TO_METERS ? ( 10.0f / ETA_QU_TO_METERS - nearBoss ) * 3.0f : 0.0f );
++		/* A pack in a corner last: the middle ones of a row first. */
++		score += ETA_PackCornered(eta_mapItems[i].at, from);
+ 		/* On this floor first: above the Super Soldier's glass a room
+ 		   holds two packs, nearer than the five on the hall's floor,
+ 		   but reached only by a locked door far round; O led the test
+@@ -10199,6 +10311,14 @@ static qboolean ETA_BossHealthFrom(const vec3_t boss, const vec3_t from, vec3_t
+ 	{
+ 		return qfalse;
+ 	}
++	/* Off this floor, only where the way goes: the two packs above the
++	   Super Soldier's glass are behind a locked door, and with the five
++	   on the hall's floor ruled out, O led the hurt test player under
++	   them, "in reach. F uses it", to no health (0500). */
++	if (foundLevel < 0 && CG_AccessibilityRouteReaches(eta_mapItems[found].at) != 1)
++	{
++		return qfalse;
++	}
+ 	VectorCopy(eta_mapItems[found].at, out);
+ 	return qtrue;
+ }
+@@ -11177,6 +11297,78 @@ static qboolean ETA_BossRound(const vec3_t boss, vec3_t round, vec3_t health)
+ 	return qfalse;
+ }
+ 
++/* The weapon a boss or proto soldier holds now: the one of his kind in
++   the snapshot nearest where the server's list puts him. 0 unseen. */
++static int ETA_BossWeapon(const vec3_t at, int aiChar)
++{
++	float best = 256.0f;
++	int   j, weapon = 0;
++
++	for (j = 0; cg.snap && j < cg.snap->numEntities; j++)
++	{
++		const entityState_t *es = &cg.snap->entities[j];
++
++		if (es->aiChar == aiChar && !( es->eFlags & EF_DEAD ) && Distance(es->pos.trBase, at) < best)
++		{
++			best   = Distance(es->pos.trBase, at);
++			weapon = es->weapon;
++		}
++	}
++	return weapon;
++}
++
++/*
++ * Too soon to go from cover to the health: he holds his rocket launcher,
++ * or a rocket came within two and a half seconds - a volley's rockets
++ * come two seconds apart - or he is within eight metres. In tests every
++ * rocket that killed at the packs came while the test player stood at
++ * them, back to him; between his volleys he has the lightning gun, six to
++ * sixteen seconds (0500).
++ */
++static qboolean ETA_RocketDanger(const vec3_t boss, int bossChar)
++{
++	const playerState_t *ps = &cg.predictedPlayerState;
++
++	return (qboolean)( ETA_BossWeapon(boss, bossChar) == WP_PANZERFAUST
++	                   || ( cg.time >= eta_rocketAt && cg.time - eta_rocketAt < 2500 )
++	                   || Distance(boss, ps->origin) < 8.0f / ETA_QU_TO_METERS );
++}
++
++/*
++ * Hurt, with him within six metres: backed away first, to open ground
++ * away from him. With his lightning gun he walks up to three metres, then
++ * fires rockets from there, which land in a twentieth of a second, before
++ * any step moves the player: in tests the most hurt of all (0500).
++ */
++/* Backed off from him twice in the last thirty seconds: no more, for
++   now. Standing by the way to the health, a proto soldier sent the test
++   player back and forth eight times, the health never reached (0500
++   check). Said once: the health straight on. */
++static int eta_backOffs[2];
++
++static qboolean ETA_BackOffSpent(void)
++{
++	return (qboolean)( eta_backOffs[0] && cg.time >= eta_backOffs[0] && cg.time - eta_backOffs[0] < 30000 );
++}
++
++static void ETA_HurtBackOff(const vec3_t boss, int bossChar, const vec3_t back)
++{
++	const playerState_t *ps = &cg.predictedPlayerState;
++	vec3_t              toBoss;
++	int                 near;
++
++	eta_backOffs[0] = eta_backOffs[1];
++	eta_backOffs[1] = cg.time;
++	VectorSubtract(boss, ps->origin, toBoss);
++	near = (int)( VectorLength(toBoss) * ETA_QU_TO_METERS + 0.5f );
++	ETA_MarkerSetByO(back, "back from him");
++	CG_AccessibilityFaceTheWay();
++	ETA_HudNarrator_HoldPassive(cg.time);
++	ETA_Speech_Say(va("Too close: %s, %d %s, %s. Back, W: turned away from him. The health after", CG_AccessibilityAiCharName(bossChar),
++	                  near < 1 ? 1 : near, near == 1 ? "meter" : "meters",
++	                  ETA_HudNarrator_RelativeDirection(AngleNormalize180(vectoyaw(toBoss) - ps->viewangles[YAW]))));
++}
++
+ static void ETA_WayOutInner(void)
+ {
+ 	const playerState_t *ps = &cg.predictedPlayerState;
+@@ -11184,6 +11376,7 @@ static void ETA_WayOutInner(void)
+ 	float               bestDistance = 0.0f;
+ 	char                height[64];
+ 	int                 i, model = 0, meters;
++	qboolean            hurtFirst;
+ 
+ 	if (!cg.snap)
+ 	{
+@@ -11213,10 +11406,33 @@ static void ETA_WayOutInner(void)
+ 		return;
+ 	}
+ 
++	/* Hurt, in a fight with a boss or near a proto soldier: the health and
++	   cover first, before the recorded way and the level's next step, and
++	   over a lead O set before. Hurt against the Super Soldier, O's
++	   answers named "the switch that opens the door" 324 times in tests,
++	   against 410 leads to the health (0500). */
++	{
++		vec3_t foeAt;
++		int    foeChar;
++
++		hurtFirst = (qboolean)( ps->stats[STAT_HEALTH] > 0 && ps->stats[STAT_HEALTH] <= 75
++		                        && CG_AccessibilityHurtFoe(foeAt, &foeChar) );
++		/* Only the Super Soldier, within the sixty metres he counts as a
++		   boss from, and the proto soldiers. Olaric and Heinrich count as
++		   alive anywhere in their level: hurt beside Heinrich, O led
++		   straight at him again and again, "the nearest Heinrich still
++		   alive", not round him to the health, and the test player died
++		   (0500 check). */
++		if (hurtFirst && foeChar != AICHAR_PROTOSOLDIER && foeChar != AICHAR_SUPERSOLDIER)
++		{
++			hurtFirst = qfalse;
++		}
++	}
++
+ 	/* A route recorded as the level is really played: O follows it, a few
+ 	   metres at a time, to each jump, crouch, ladder and press of F on it.
+ 	   What a player did is the way; the rules below only guess it. */
+-	if (!CG_AccessibilityLeadBusy())
++	if (!hurtFirst && !CG_AccessibilityLeadBusy())
+ 	{
+ 		vec3_t recAt;
+ 		char   recName[64];
+@@ -11233,7 +11449,7 @@ static void ETA_WayOutInner(void)
+ 	   before every rule below and every detour O's way-finding would take
+ 	   - a lever, a locked door's opener, the way out. Pressed again with
+ 	   the marker on that step: turned toward the way to it. */
+-	if (!( eta_userLed && ETA_MarkerIsO() ))
++	if (!hurtFirst && !( eta_userLed && ETA_MarkerIsO() ))
+ 	{
+ 		vec3_t      step, at, place;
+ 		const char  *planKind, *planText, *ledTo = NULL;
+@@ -11271,7 +11487,7 @@ static void ETA_WayOutInner(void)
+ 	   leads somewhere the player chose - the waypoint on top first: the
+ 	   tester, on the way down to the ammo, pressed O again and was led
+ 	   back to the fight. */
+-	if (!CG_AccessibilityLeadBusy())
++	if (hurtFirst || !CG_AccessibilityLeadBusy())
+ 	{
+ 		int         bossChar;
+ 		const char *ledTo = NULL;
+@@ -11364,7 +11580,7 @@ static void ETA_WayOutInner(void)
+ 		   again to it while hurt; the boss said too, where he is. */
+ 		if (CG_AccessibilityHurtFoe(point, &bossChar) && ps->stats[STAT_HEALTH] > 0 && ps->stats[STAT_HEALTH] <= 75)
+ 		{
+-			vec3_t   health, toBoss, cover;
++			vec3_t   health, toBoss, cover, back;
+ 			qboolean haveHealth = ETA_BossHealth(point, health);
+ 			qboolean behind     = ETA_PlayerBehindGlass(point);
+ 			qboolean coverFound = qfalse;
+@@ -11385,10 +11601,39 @@ static void ETA_WayOutInner(void)
+ 					haveHealth = ETA_BossHealthFrom(point, cover, health);
+ 				}
+ 			}
++			/* He is within six metres: back from him first (0500). Not
++			   behind the glass, or with the glass within six metres - there
++			   he cannot hit you - nor with the health in reach: one F takes
++			   it, and backing off leaves it untaken with him beside it. */
++			if (bossChar != AICHAR_HEINRICH && Distance(point, ps->origin) < 6.0f / ETA_QU_TO_METERS && !behind && !ETA_BackOffSpent()
++			    && !( coverFound && Distance(cover, ps->origin) < 6.0f / ETA_QU_TO_METERS )
++			    && !( haveHealth && Distance(health, ps->origin) < 2.5f / ETA_QU_TO_METERS ) && ETA_BossBackOff(point, back))
++			{
++				ETA_HurtBackOff(point, bossChar, back);
++				return;
++			}
+ 			/* Behind it already, and no health clear of him from here:
+ 			   stay, not led out to him. */
+ 			if (behind && !haveHealth)
+ 			{
++				vec3_t tank, wait;
++
++				/* Not by a gas tank: the test player, left to wait at the
++				   glass's south end, a metre from one, died with it.
++				   Led to wait along the glass instead, clear of it (0500). */
++				if (ETA_LiveBlastNear(ps->origin, 4.0f / ETA_QU_TO_METERS, tank, NULL) && ETA_BossGlassCover(point, NULL, wait))
++				{
++					VectorSubtract(wait, ps->origin, delta);
++					meters = (int)(VectorLength(delta) * ETA_QU_TO_METERS + 0.5f);
++					ETA_MarkerSetByO(wait, "stay behind the glass");
++					CG_AccessibilityFaceTheWay();
++					ETA_Speech_Say(va("Hurt, %d health: a gas tank by you. Along the glass, %d %s, %s, then stay there. "
++					                  "No health clear of him now",
++					                  ps->stats[STAT_HEALTH], meters < 1 ? 1 : meters, meters == 1 ? "meter" : "meters",
++					                  ETA_HudNarrator_RelativeDirection(AngleNormalize180(vectoyaw(delta) - ps->viewangles[YAW]))));
++					return;
++				}
++				ETA_MarkerSetByO(ps->origin, "stay behind the glass");
+ 				VectorSubtract(point, ps->origin, toBoss);
+ 				meters = (int)(VectorLength(toBoss) * ETA_QU_TO_METERS + 0.5f);
+ 				ETA_Speech_Say(va("Hurt, %d health: behind the glass, stay. No health clear of him now. %s, %d %s, %s: "
+@@ -11398,6 +11643,28 @@ static void ETA_WayOutInner(void)
+ 				                  ETA_HudNarrator_RelativeDirection(AngleNormalize180(vectoyaw(toBoss) - ps->viewangles[YAW]))));
+ 				return;
+ 			}
++			/* Behind it, with the health to go to: out between his volleys
++			   only. Waited for here; "Now" said when to go (0500). */
++			if (behind && haveHealth && bossChar == AICHAR_SUPERSOLDIER && ETA_RocketDanger(point, bossChar))
++			{
++				vec3_t tank, wait;
++				int    bossMeters;
++
++				VectorCopy(ps->origin, wait);
++				if (ETA_LiveBlastNear(ps->origin, 4.0f / ETA_QU_TO_METERS, tank, NULL))
++				{
++					ETA_BossGlassCover(point, NULL, wait);
++				}
++				ETA_MarkerSetByO(wait, "wait behind the glass");
++				VectorSubtract(point, ps->origin, toBoss);
++				bossMeters = (int)(VectorLength(toBoss) * ETA_QU_TO_METERS + 0.5f);
++				ETA_Speech_Say(va("Hurt, %d health: behind the glass, wait. %s, %d %s, %s%s. Now is said when to go to the health",
++				                  ps->stats[STAT_HEALTH], CG_AccessibilityAiCharName(bossChar), bossMeters < 1 ? 1 : bossMeters,
++				                  bossMeters == 1 ? "meter" : "meters",
++				                  ETA_HudNarrator_RelativeDirection(AngleNormalize180(vectoyaw(toBoss) - ps->viewangles[YAW])),
++				                  ETA_BossWeapon(point, bossChar) == WP_PANZERFAUST ? ", rockets out" : ""));
++				return;
++			}
+ 			if (coverFound)
+ 			{
+ 				const char *who   = CG_AccessibilityAiCharName(bossChar);
+@@ -11448,8 +11715,9 @@ static void ETA_WayOutInner(void)
+ 				meters     = (int)(VectorLength(delta) * ETA_QU_TO_METERS + 0.5f);
+ 				bossMeters = (int)(VectorLength(toBoss) * ETA_QU_TO_METERS + 0.5f);
+ 				ETA_HudNarrator_HeightText(delta[2] * ETA_QU_TO_METERS, height, sizeof(height));
+-				ETA_Speech_Say(va("Hurt, %d health: to the health, %d %s, %s%s%s. %s, %d %s, %s. O again turns you toward "
++				ETA_Speech_Say(va("%s, %d health: to the health, %d %s, %s%s%s. %s, %d %s, %s. O again turns you toward "
+ 				                  "the health",
++				                  behind ? "Now, go. Hurt" : "Hurt",
+ 				                  ps->stats[STAT_HEALTH], meters < 1 ? 1 : meters, meters == 1 ? "meter" : "meters",
+ 				                  ETA_HudNarrator_RelativeDirection(AngleNormalize180(vectoyaw(delta) - ps->viewangles[YAW])),
+ 				                  height[0] ? ", " : "", height, who, bossMeters < 1 ? 1 : bossMeters,
+@@ -12413,6 +12681,155 @@ void CG_AccessibilityWaypointNext(void)
+ 	ETA_DestinationStep(1);
+ }
+ 
++/*
++ * The fight with the Super Soldier or a proto soldier, each frame (0500):
++ * - He takes out his rocket launcher within fifteen metres, in sight:
++ *   said at once. His first rocket comes half a second after, at most two.
++ * - Hurt and led to the health or cover, with him within six metres:
++ *   backed away from him at once, not only on O. Backed off far enough,
++ *   or eight metres clear: on to the health again.
++ * - Waiting behind the glass for a volley to end: "Now" and on to the
++ *   health once it has.
++ * - Led to the health: said on coming into his sight, and out of it.
++ */
++void CG_AccessibilityHurtLeadFrame(void)
++{
++	static int          checkedAt, backAt, ledAt, warnAt, sightSince, sightSaidAt;
++	static int          lastWeapon[MAX_GENTITIES];
++	static qboolean     sightKnown, inSight, sightSaid, spentSaid;
++	const playerState_t *ps = &cg.predictedPlayerState;
++	vec3_t              boss, markerAt, back;
++	const char          *ledTo = NULL;
++	int                 bossChar, j;
++	float               near;
++
++	if (!cg.snap || ps->stats[STAT_HEALTH] <= 0 || ps->pm_type != PM_NORMAL)
++	{
++		sightKnown = qfalse;
++		return;
++	}
++	if (cg.time >= checkedAt && cg.time - checkedAt < 200)
++	{
++		return;
++	}
++	checkedAt = cg.time;
++
++	for (j = 0; j < cg.snap->numEntities; j++)
++	{
++		const entityState_t *es = &cg.snap->entities[j];
++		int                 was;
++
++		if (( es->aiChar != AICHAR_SUPERSOLDIER && es->aiChar != AICHAR_PROTOSOLDIER ) || ( es->eFlags & EF_DEAD )
++		    || es->number < 0 || es->number >= MAX_GENTITIES)
++		{
++			continue;
++		}
++		was                     = lastWeapon[es->number];
++		lastWeapon[es->number] = es->weapon;
++		if (es->weapon != WP_PANZERFAUST || was == WP_PANZERFAUST || ( cg.time >= warnAt && cg.time - warnAt < 3000 )
++		    || Distance(es->pos.trBase, ps->origin) > 15.0f / ETA_QU_TO_METERS || !CG_AccessibilityInSight(es->pos.trBase))
++		{
++			continue;
++		}
++		{
++			vec3_t delta;
++			int    m;
++
++			warnAt = cg.time;
++			VectorSubtract(es->pos.trBase, ps->origin, delta);
++			m = (int)( VectorLength(delta) * ETA_QU_TO_METERS + 0.5f );
++			ETA_HudNarrator_HoldPassive(cg.time);
++			ETA_Speech_Say(va("Rockets next: %s %s, %d %s%s", CG_AccessibilityAiCharName(es->aiChar),
++			                  ETA_HudNarrator_RelativeDirection(AngleNormalize180(vectoyaw(delta) - ps->viewangles[YAW])),
++			                  m < 1 ? 1 : m, m == 1 ? "meter" : "meters",
++			                  eta_rocketDodge.integer ? "" : ". Ready, A or D"));
++		}
++	}
++
++	if (ps->stats[STAT_HEALTH] > 75 || !CG_AccessibilityHurtFoe(boss, &bossChar) || bossChar == AICHAR_HEINRICH
++	    || !ETA_MarkerIsO() || !CG_AccessibilityMarkerInfo(markerAt, &ledTo) || !ledTo)
++	{
++		sightKnown = qfalse;
++		return;
++	}
++	near = Distance(boss, ps->origin);
++	/* Not with the health in reach: one F there gives 25, and turning
++	   away leaves the pack untaken with him beside it all the same. Nor
++	   on the way to the glass with it within six metres, nor waiting
++	   behind it: there he cannot hit you, and backing off would take the
++	   player out from behind it. */
++	if (( ( !Q_stricmp(ledTo, "the health") && Distance(markerAt, ps->origin) > 2.5f / ETA_QU_TO_METERS )
++	      || ( !Q_stricmp(ledTo, "behind the glass") && Distance(markerAt, ps->origin) > 6.0f / ETA_QU_TO_METERS ) )
++	    && near < 6.0f / ETA_QU_TO_METERS && ( cg.time < backAt || cg.time - backAt > 2500 ))
++	{
++		if (ETA_BackOffSpent())
++		{
++			if (!spentSaid)
++			{
++				spentSaid = qtrue;
++				ETA_HudNarrator_HoldPassive(cg.time);
++				ETA_Speech_Say(va("%s keeps by the way to the health: straight on to it, W", CG_AccessibilityAiCharName(bossChar)));
++			}
++		}
++		else if (ETA_BossBackOff(boss, back))
++		{
++			backAt     = cg.time;
++			spentSaid  = qfalse;
++			sightKnown = qfalse;
++			ETA_HurtBackOff(boss, bossChar, back);
++			return;
++		}
++	}
++	if (!Q_stricmp(ledTo, "back from him"))
++	{
++		sightKnown = qfalse;
++		if (( near > 8.0f / ETA_QU_TO_METERS || Distance(markerAt, ps->origin) < 64.0f )
++		    && ( cg.time < backAt || cg.time - backAt > 1000 ) && ( cg.time < ledAt || cg.time - ledAt > 1500 ))
++		{
++			ledAt = cg.time;
++			CG_AccessibilityWayOut();
++		}
++		return;
++	}
++	if (!Q_stricmp(ledTo, "wait behind the glass"))
++	{
++		sightKnown = qfalse;
++		if (!ETA_RocketDanger(boss, bossChar) && ( cg.time < ledAt || cg.time - ledAt > 1500 ))
++		{
++			ledAt = cg.time;
++			CG_AccessibilityWayOut();
++		}
++		return;
++	}
++	if (Q_stricmp(ledTo, "the health"))
++	{
++		sightKnown = qfalse;
++		return;
++	}
++	{
++		qboolean now = CG_AccessibilityInSight(boss);
++
++		if (!sightKnown)
++		{
++			sightKnown = qtrue;
++			inSight    = sightSaid = now;
++			return;
++		}
++		if (now != inSight)
++		{
++			inSight    = now;
++			sightSince = cg.time;
++		}
++		/* Held for a moment, so a pillar passed is not said. */
++		if (inSight != sightSaid && cg.time - sightSince >= 400 && ( cg.time < sightSaidAt || cg.time - sightSaidAt > 2000 ))
++		{
++			sightSaid   = inSight;
++			sightSaidAt = cg.time;
++			ETA_Speech_Say(inSight ? "In his sight now" : "Out of his sight");
++		}
++	}
++}
++
+ /* O leads, or is about to lead, somewhere the player chose - with L, K,
+    T, X or the like - rather than its own way out or boss: nothing found
+    by itself, a boss or the nearest enemy left, takes O away from it. */
+@@ -12430,7 +12847,8 @@ qboolean CG_AccessibilityLeadBusy(void)
+ 		return qfalse;
+ 	}
+ 	if (!Q_stricmp(name, "the way out") || !Q_stricmpn(name, "the nearest ", 12) || !Q_stricmp(name, "the soldiers to beat")
+-	    || !Q_stricmp(name, "the health") || !Q_stricmp(name, "back from Heinrich"))
++	    || !Q_stricmp(name, "the health") || !Q_stricmp(name, "back from Heinrich") || !Q_stricmp(name, "back from him")
++	    || !Q_stricmp(name, "wait behind the glass") || !Q_stricmp(name, "stay behind the glass"))
+ 	{
+ 		return qfalse;
+ 	}
+diff --git a/SP/code/cgame/cg_local.h b/SP/code/cgame/cg_local.h
+index 06197b1c..c98147bc 100644
+--- a/SP/code/cgame/cg_local.h
++++ b/SP/code/cgame/cg_local.h
+@@ -2447,6 +2447,7 @@ void CG_AccessibilityBossHurt( int aiChar, int percent );
+ void CG_AccessibilityBossFire(char kind, int distance, vec3_t from, int proto, int dodged);
+ void CG_AccessibilityBlastWarnFrame(void);
+ void CG_AccessibilityGlassCoverFrame(void);
++void CG_AccessibilityHurtLeadFrame(void);
+ void CG_AccessibilityStomp( int distance );
+ qboolean CG_AccessibilityByWeakRailing( const vec3_t at );
+ qboolean CG_AccessibilityPostNear( const vec3_t at, float across, float up );
+diff --git a/SP/code/game/g_active.c b/SP/code/game/g_active.c
+index 456b0311..7558b43b 100644
+--- a/SP/code/game/g_active.c
++++ b/SP/code/game/g_active.c
+@@ -1077,6 +1077,10 @@ void ClientThink_real( gentity_t *ent ) {
+ 			ent->client->ps.pm_type = PM_SPINTERMISSION;
+ 		}
+ 	}
++#endif
++#ifdef FEATURE_ACCESSIBILITY
++	// A rocket stepped from for the player: the step held (g_weapon.c).
++	G_AccessibilityDodgeHold( ent, &pm.cmd );
+ #endif
+ 	monsterslick = Pmove( &pm );
+ 
+diff --git a/SP/code/game/g_local.h b/SP/code/game/g_local.h
+index e1536bce..891a2deb 100644
+--- a/SP/code/game/g_local.h
++++ b/SP/code/game/g_local.h
+@@ -1383,4 +1383,5 @@ typedef enum
+ #ifdef FEATURE_ACCESSIBILITY
+ void G_AccessibilityStartTarget( const char *target );
+ void G_AccessibilityMoverHome( gentity_t *ent );
++void G_AccessibilityDodgeHold( gentity_t *ent, usercmd_t *cmd );
+ #endif
+diff --git a/SP/code/game/g_weapon.c b/SP/code/game/g_weapon.c
+index 8140e967..1431008f 100644
+--- a/SP/code/game/g_weapon.c
++++ b/SP/code/game/g_weapon.c
+@@ -1663,62 +1663,332 @@ FireWeapon
+ #ifdef FEATURE_ACCESSIBILITY
+ /*
+  * A rocket fired at the player by the Super Soldier or a proto soldier:
+- * the player stepped aside from it at once, as a sighted player would,
+- * to the side with room. The rocket flies at 1000 units a second, 25
+- * metres; said aloud, its warning took three seconds, and the tester,
+- * blind, could not dodge one. Its blast reaches 120 units, so the step
+- * clears some 160, the faster the nearer he is. eta_rocketDodge 0 leaves
+- * it to the player. Returns -1 stepped left, 1 right, 0 not at all.
++ * the player stepped aside from it at once, as a sighted player would.
++ * The rocket flies at 1000 units a second, 25 metres; said aloud, its
++ * warning took three seconds, and the tester, blind, could not dodge one.
++ * eta_rocketDodge 0 leaves it to the player.
++ *
++ * 0500: the tester, hurt and led to the health, was killed by a rocket at
++ * the packs all the same. In tests the step failed there in four ways:
++ * - Only the two sides were tried, square to his line. At the bench's end
++ *   packs, bench in front and wall at the side, neither had room, and no
++ *   step was made. Now seven ways: the sides, back and the back and front
++ *   diagonals, never straight at him; the one that ends furthest from
++ *   the rocket's line, at least 140 units if any way allows it (its blast
++ *   reaches 120), never by a gas tank still standing.
++ * - The step was added to the player's own speed, and walking against it
++ *   took up to 250 units a second off. Now the speed is set, and held
++ *   (G_AccessibilityDodgeHold) until the step is done.
++ * - In the air, on a stair, no step. The server moves the player there
++ *   too.
++ * - Behind the glass or a wall from him, the step took the player out of
++ *   cover. Now none, and said so.
++ * - Fired from under five metres, a rocket lands before any step moves
++ *   the player. Now the step's first stretch is made at once.
++ * Returns where the step went, from the player's view: 1 ahead, 2 ahead
++ * left, 3 left, 4 behind left, 5 behind, 6 behind right, 7 right, 8 ahead
++ * right; 9 in cover, no step needed; 10 fired wide of the player, no step
++ * needed; -1 no room any way; 0 not at all.
+  */
++static int    eta_dodgeUntil;
++static vec3_t eta_dodgeVel;
++
++/* How far the nearest gas tank still standing (a func_explosive whose
++   blast does 500 or more) lies from a point, on its floor. */
++static float G_AccessibilityTankDistance( const vec3_t at ) {
++	float best = 1.0e9f;
++	int   i;
++
++	for ( i = MAX_CLIENTS; i < level.num_entities; i++ ) {
++		gentity_t *e = &g_entities[i];
++		vec3_t    mid;
++
++		if ( !e->inuse || !e->r.linked || !e->takedamage || e->damage < 500 || !e->classname
++		     || Q_stricmp( e->classname, "func_explosive" ) ) {
++			continue;
++		}
++		VectorAdd( e->r.absmin, e->r.absmax, mid );
++		VectorScale( mid, 0.5f, mid );
++		if ( fabs( mid[2] - at[2] ) > 96.0f ) {
++			continue;
++		}
++		{
++			float d = sqrt( ( mid[0] - at[0] ) * ( mid[0] - at[0] ) + ( mid[1] - at[1] ) * ( mid[1] - at[1] ) );
++
++			if ( d < best ) {
++				best = d;
++			}
++		}
++	}
++	return best;
++}
++
++/* A gas tank by where the rocket lands, whose own blast reaches the
++   player: its radius is its damage, 500 and more, far past the rocket's
++   120. */
++static qboolean G_AccessibilityTankBlastReaches( const vec3_t hit, const vec3_t at ) {
++	int i;
++
++	for ( i = MAX_CLIENTS; i < level.num_entities; i++ ) {
++		gentity_t *e = &g_entities[i];
++		vec3_t    mid;
++
++		if ( !e->inuse || !e->r.linked || !e->takedamage || e->damage < 500 || !e->classname
++		     || Q_stricmp( e->classname, "func_explosive" ) ) {
++			continue;
++		}
++		VectorAdd( e->r.absmin, e->r.absmax, mid );
++		VectorScale( mid, 0.5f, mid );
++		if ( Distance( mid, hit ) < 120.0f + 0.5f * Distance( e->r.absmin, e->r.absmax ) && Distance( mid, at ) < e->damage + 40.0f ) {
++			return qtrue;
++		}
++	}
++	return qfalse;
++}
++
++/* Legs, middle, eyes and both shoulders all walled off from his eyes by
++   the level. A test player judged covered by legs, middle and eyes
++   alone, at the glass's end, was hit straight on. */
++static qboolean G_AccessibilityWalledOff( const vec3_t muzzle, const vec3_t at, float viewheight, int shooter ) {
++	vec3_t  point, side;
++	trace_t tr;
++	int     i;
++
++	VectorSubtract( at, muzzle, side );
++	side[2] = 0.0f;
++	VectorNormalize( side );
++	VectorSet( side, -side[1], side[0], 0.0f );
++	for ( i = 0; i < 5; i++ ) {
++		VectorCopy( at, point );
++		point[2] += i == 0 ? -16.0f : i == 2 ? viewheight : 0.0f;
++		if ( i >= 3 ) {
++			VectorMA( point, i == 3 ? 16.0f : -16.0f, side, point );
++		}
++		trap_Trace( &tr, muzzle, NULL, NULL, point, shooter, MASK_SHOT );
++		if ( tr.fraction >= 1.0f || tr.entityNum != ENTITYNUM_WORLD ) {
++			return qfalse;
++		}
++	}
++	return qtrue;
++}
++
++/* How far a point lies, across the floor, from the rocket's path: from
++   the muzzle to where it meets the level. Before the muzzle: from the
++   muzzle; past where it hits: from there, the blast's middle. */
++static float G_AccessibilityOffPath( const vec3_t muzzle, const vec3_t hit, const vec3_t at ) {
++	vec3_t line, to, near;
++	float  along, len;
++
++	VectorSubtract( hit, muzzle, line );
++	line[2] = 0.0f;
++	len = VectorNormalize( line );
++	VectorSubtract( at, muzzle, to );
++	to[2] = 0.0f;
++	if ( len < 1.0f ) {
++		return VectorLength( to );
++	}
++	along = DotProduct( to, line );
++	along = along < 0.0f ? 0.0f : along > len ? len : along;
++	VectorScale( line, along, near );
++	VectorSubtract( to, near, to );
++	return VectorLength( to );
++}
++
+ static int G_AccessibilityRocketDodge( gentity_t *shooter, gentity_t *player ) {
+-	char     value[16];
+-	vec3_t   dir, side, end, best;
+-	float    seconds, speed, room[2];
+-	int      i, pick;
+-	trace_t  tr;
++	/* Turned from the line away from him: the sides, the back and front
++	   diagonals, straight away; never straight at him. */
++	static const float turns[] = { 90.0f, -90.0f, 45.0f, -45.0f, 135.0f, -135.0f, 0.0f };
++	char      value[16];
++	vec3_t    away, muzzle, aim, lead, bestDir, path;
++	float     seconds, speed, hold, travel, bestScore = -1.0e9f, bestRoom = 0.0f, rel, tankHere;
++	int       i;
++	trace_t   tr;
++	gclient_t *cl = player->client;
+ 
+ 	trap_Cvar_VariableStringBuffer( "eta_rocketDodge", value, sizeof( value ) );
+ 	if ( value[0] && !atoi( value ) ) {
+ 		return 0;
+ 	}
+-	if ( !player->client || player->client->ps.pm_type != PM_NORMAL
+-	     || player->client->ps.groundEntityNum == ENTITYNUM_NONE ) {
++	if ( !cl || cl->ps.pm_type != PM_NORMAL ) {
+ 		return 0;
+ 	}
+-	VectorSubtract( player->r.currentOrigin, shooter->r.currentOrigin, dir );
+-	dir[2] = 0.0f;
+-	if ( VectorNormalize( dir ) < 1.0f ) {
++	VectorSubtract( player->r.currentOrigin, shooter->r.currentOrigin, away );
++	away[2] = 0.0f;
++	if ( VectorNormalize( away ) < 1.0f ) {
+ 		return 0;
+ 	}
+-	side[0] = -dir[1];
+-	side[1] = dir[0];
+-	side[2] = 0.0f;
+-	/* Room each way: open floor, no wall, no drop. */
+-	for ( i = 0; i < 2; i++ ) {
+-		vec3_t down;
+-
+-		VectorMA( player->r.currentOrigin, i ? 176.0f : -176.0f, side, end );
+-		trap_Trace( &tr, player->r.currentOrigin, player->r.mins, player->r.maxs, end, player->s.number, MASK_PLAYERSOLID );
+-		room[i] = tr.fraction * 176.0f;
+-		VectorCopy( tr.endpos, best );
+-		VectorCopy( best, down );
++
++	VectorCopy( shooter->r.currentOrigin, muzzle );
++	muzzle[2] += shooter->client ? shooter->client->ps.viewheight : 48.0f;
++	seconds = VectorDistance( shooter->r.currentOrigin, player->r.currentOrigin ) / 1000.0f;
++	VectorCopy( player->r.currentOrigin, aim );
++	VectorMA( aim, seconds, cl->ps.velocity, lead );
++	/* The rocket's own path, known as it is fired (CalcMuzzlePoints: an
++	   AI's rocket flies straight along forward, no spread), to where it
++	   meets the level. A guess at his aim missed it when he led a
++	   walking player: 5 rockets hit after a step, taken toward where he
++	   had aimed. */
++	VectorMA( muzzleEffect, 8192.0f, forward, path );
++	trap_Trace( &tr, muzzleEffect, NULL, NULL, path, shooter->s.number, MASK_SOLID );
++	VectorCopy( tr.endpos, path );
++
++	/* Behind the glass or a wall from him, now and where the player's
++	   walking takes them by the time it lands: no step. One test player,
++	   walking out of cover, was hit as he came out. */
++	if ( G_AccessibilityWalledOff( muzzle, aim, cl->ps.viewheight, shooter->s.number )
++	     && G_AccessibilityWalledOff( muzzle, lead, cl->ps.viewheight, shooter->s.number ) ) {
++		return 9;
++	}
++	/* Not at the player: his path passes wide of where the player is and
++	   of where their walking takes them, clear of its 120-unit blast. No
++	   step: it only takes the player off a pack or out of cover. Unless
++	   it lands by a gas tank whose blast reaches them. */
++	if ( G_AccessibilityOffPath( muzzleEffect, path, aim ) > 200.0f && G_AccessibilityOffPath( muzzleEffect, path, lead ) > 200.0f
++	     && !G_AccessibilityTankBlastReaches( path, aim ) ) {
++		return 10;
++	}
++	tankHere = G_AccessibilityTankDistance( player->r.currentOrigin );
++
++	for ( i = 0; i < (int)( sizeof( turns ) / sizeof( turns[0] ) ); i++ ) {
++		vec3_t way, end, down, stop;
++		float  yaw = DEG2RAD( turns[i] ), room, clear, score, ahead, tankAway = 0.0f;
++
++		way[0] = away[0] * cos( yaw ) - away[1] * sin( yaw );
++		way[1] = away[0] * sin( yaw ) + away[1] * cos( yaw );
++		way[2] = 0.0f;
++		VectorMA( player->r.currentOrigin, 200.0f, way, end );
++		/* The player's own capsule, as the player moves: a box caught
++		   on the bench's edge beside the packs. */
++		trap_TraceCapsule( &tr, player->r.currentOrigin, player->r.mins, player->r.maxs, end, player->s.number,
++		                   MASK_PLAYERSOLID );
++		/* Pressed against the bench's edge, the capsule can start inside
++		   it: then the box, which slid along it before. */
++		if ( tr.startsolid ) {
++			trap_Trace( &tr, player->r.currentOrigin, player->r.mins, player->r.maxs, end, player->s.number,
++			            MASK_PLAYERSOLID );
++			if ( tr.startsolid ) {
++				continue;
++			}
++		}
++		room = tr.fraction * 200.0f;
++		VectorCopy( tr.endpos, stop );
++		VectorCopy( stop, down );
+ 		down[2] -= 72.0f;
+-		trap_Trace( &tr, best, player->r.mins, player->r.maxs, down, player->s.number, MASK_PLAYERSOLID );
++		trap_TraceCapsule( &tr, stop, player->r.mins, player->r.maxs, down, player->s.number, MASK_PLAYERSOLID );
+ 		if ( tr.fraction >= 1.0f ) {
+-			room[i] *= 0.25f;
++			room *= 0.25f;     /* a drop: a short step only */
++			VectorMA( player->r.currentOrigin, room, way, stop );
++		}
++		if ( room < 48.0f ) {
++			continue;
++		}
++		/* Never toward a gas tank within four metres: his rocket into it
++		   kills at any health. By one already: away from it first. */
++		{
++			float tank = G_AccessibilityTankDistance( stop );
++
++			if ( tank < 160.0f && tank < tankHere ) {
++				continue;
++			}
++			tank = tank > 240.0f ? 240.0f : tank;
++			if ( tankHere < 240.0f ) {
++				tankAway = ( tank - tankHere ) * 0.5f;
++			}
++		}
++		clear = G_AccessibilityOffPath( muzzleEffect, path, stop );
++		/* Clear of the blast first; then the sides before the front
++		   diagonals, which take the player nearer him. */
++		ahead = -DotProduct( way, away ) * room;
++		score = ( clear > 140.0f ? 140.0f : clear ) - ( ahead > 0.0f ? ahead * 0.25f : 0.0f ) + room * 0.05f + tankAway;
++		if ( score > bestScore ) {
++			bestScore = score;
++			bestRoom  = room;
++			VectorCopy( way, bestDir );
+ 		}
+ 	}
+-	pick = room[1] >= room[0] ? 1 : 0;
+-	if ( room[pick] < 48.0f ) {
+-		return 0;
++	if ( bestScore < 40.0f ) {
++		return -1;
++	}
++
++	/* Set, not added: walking does not undo it. Fast enough to be some
++	   200 units over by the time it lands, if there is room. */
++	travel = bestRoom - 8.0f > 200.0f ? 200.0f : bestRoom - 8.0f;
++	speed  = travel / ( seconds > 0.12f ? seconds : 0.12f );
++	speed  = speed < 600.0f ? 600.0f : speed > 1000.0f ? 1000.0f : speed;
++	hold   = travel / speed;
++	hold   = hold < 0.12f ? 0.12f : hold > 0.4f ? 0.4f : hold;
++	/* Fired from within five metres, it lands in a twentieth to a fifth
++	   of a second, before a step at any speed has moved the player: in
++	   tests these were the most hurt of all. The first stretch of the
++	   step is made at once, up to some 70 units, so a straight hit
++	   becomes the edge of the blast. */
++	if ( seconds < 0.2f ) {
++		vec3_t to;
++		float  jump = bestRoom - 8.0f;
++
++		jump = jump > 72.0f ? 72.0f : jump;
++		VectorMA( player->r.currentOrigin, jump, bestDir, to );
++		trap_TraceCapsule( &tr, player->r.currentOrigin, player->r.mins, player->r.maxs, to, player->s.number,
++		                   MASK_PLAYERSOLID );
++		if ( !tr.startsolid && !tr.allsolid && tr.fraction > 0.0f ) {
++			VectorCopy( tr.endpos, cl->ps.origin );
++			VectorCopy( tr.endpos, player->r.currentOrigin );
++			trap_LinkEntity( player );
++			travel -= tr.fraction * jump;
++			hold    = travel / speed;
++			hold    = hold < 0.12f ? 0.12f : hold;
++		}
+ 	}
+-	seconds = VectorDistance( shooter->r.currentOrigin, player->r.currentOrigin ) / 1000.0f;
+-	speed   = 170.0f / ( seconds > 0.2f ? seconds : 0.2f );
+-	speed   = speed < 450.0f ? 450.0f : speed > 850.0f ? 850.0f : speed;
+-	VectorMA( player->client->ps.velocity, pick ? speed : -speed, side, player->client->ps.velocity );
+-	player->client->ps.pm_time   = 320;
+-	player->client->ps.pm_flags |= PMF_TIME_KNOCKBACK;
+-	return pick ? 1 : -1;
++	VectorScale( bestDir, speed, eta_dodgeVel );
++	eta_dodgeUntil = level.time + (int)( hold * 1000.0f );
++	cl->ps.velocity[0] = eta_dodgeVel[0];
++	cl->ps.velocity[1] = eta_dodgeVel[1];
++	cl->ps.pm_time     = (int)( hold * 1000.0f ) + 50;
++	cl->ps.pm_flags   |= PMF_TIME_KNOCKBACK;
++
++	rel = AngleNormalize180( vectoyaw( bestDir ) - cl->ps.viewangles[YAW] );
++	if ( rel < 0.0f ) {
++		rel += 360.0f;
++	}
++	/* 0 ahead, counter-clockwise: left is 90. */
++	return 1 + ( (int)( ( rel + 22.5f ) / 45.0f ) ) % 8;
++}
++
++/*
++ * The step held: each move of the player's while it lasts keeps its
++ * speed and ignores the keys, then slows to a walk, not a slide. Called
++ * before the player's Pmove.
++ */
++void G_AccessibilityDodgeHold( gentity_t *ent, usercmd_t *cmd ) {
++	gclient_t *cl = ent->client;
++	float     len;
++
++	if ( ent->s.number != 0 || !cl || !eta_dodgeUntil ) {
++		return;
++	}
++	if ( cl->ps.pm_type != PM_NORMAL || level.time < eta_dodgeUntil - 1000 ) {
++		eta_dodgeUntil = 0;
++		return;
++	}
++	if ( level.time < eta_dodgeUntil ) {
++		cl->ps.velocity[0] = eta_dodgeVel[0];
++		cl->ps.velocity[1] = eta_dodgeVel[1];
++		cl->ps.pm_flags   |= PMF_TIME_KNOCKBACK;
++		if ( cl->ps.pm_time < 50 ) {
++			cl->ps.pm_time = 50;
++		}
++		cmd->forwardmove = 0;
++		cmd->rightmove   = 0;
++		return;
++	}
++	eta_dodgeUntil = 0;
++	len = sqrt( cl->ps.velocity[0] * cl->ps.velocity[0] + cl->ps.velocity[1] * cl->ps.velocity[1] );
++	if ( len > 200.0f ) {
++		cl->ps.velocity[0] *= 200.0f / len;
++		cl->ps.velocity[1] *= 200.0f / len;
++	}
++	cl->ps.pm_time   = 0;
++	cl->ps.pm_flags &= ~PMF_TIME_KNOCKBACK;
+ }
+ #endif
+ 
+-- 
+2.43.0
+
