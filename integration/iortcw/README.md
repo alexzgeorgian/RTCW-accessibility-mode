@@ -8881,3 +8881,169 @@ these fixes.
 Still open: after "Marker reached, the health: in reach. F uses it",
 O's next press can name "the switch that opens the door"; packs were
 taken in 3 of 36 fights. And the gas tanks.
+
+
+## 0501 - boss-packs-taken-gas-tanks-kept-off
+
+After 0500, two things still went wrong on the Super Soldier level. The
+health packs were reached but not taken: after "Marker reached, the
+health: in reach. F uses it", the next press could name "the switch
+that opens the door", and packs were taken in 3 of 36 test fights. And
+a rocket by a gas tank blew it up with the player in its blast.
+
+What was measured:
+
+- **The tanks.** Five stand on the fight's floor: one at each open end
+  of the glass room - south, where O had you wait, and north, on the
+  way to the bench - and three in the hall's west part. A tank's blast
+  does 1000 at the tank, falling off evenly to nothing at 26 metres,
+  with nothing of the level between: half at 13 metres, and enough to
+  kill at full health out to some 23 metres. No step gets out of that.
+  His rocket blows a tank up when it lands on it or close by. Every
+  tank blast in the tests came with the player one to five metres from
+  a tank when he fired, mostly the glass room's south one, on the way
+  to or from the glass or waiting there: a rocket fired at them landed
+  by it, or flew on past them into it.
+- **The packs.** His five packs lie on a bench, one step high. The
+  bench stops you about a metre short, so touch never takes them; F
+  must. "Marker reached, the health" was said 257 times three metres
+  off, out of F's reach. When it was in reach, F went to the thing O
+  had led to before, the level plan's switch: a pack was taken after 11
+  of 351 arrivals. And one pack gives 25: from 50 health O went back to
+  the level's next step with four packs still beside you.
+
+What changed:
+
+- **The pack is taken for you.** O's lead to the health ends with the
+  pack within reach, a step from the bench. There you hear "Marker
+  reached, the health: taking it", and you are turned to it and it is
+  used, as F would. F now goes to the pack, not the switch, and lets
+  go of it once it is taken.
+- **On to the next pack until healed.** Taken under 100 with another
+  pack within 4 metres: "Health 75. Next pack, 1 meter, ahead right",
+  and it is taken the same way. O stays on the health below 100 while a
+  pack is beside you, not only at 75 and below.
+- **No switch over the health.** Saying the objective also picks the
+  level's next step, the switch, for O's next press, and that pick won
+  over the health: hurt, the first press of the fight named "the
+  switch that opens the door" in 23 of 30 test fights. Hurt in his
+  fight, that pick is now dropped and O leads to the health. A place
+  you pick yourself still comes first.
+- **Kept out of a tank's blast.** O no longer leads to, or has you wait
+  at, a spot within 6 metres of a tank, whether he sees it from where
+  he is now or not, or with a tank in his sight up to 12 metres behind
+  you on his line of fire. This covers the health, the glass, the wait
+  behind the glass, the place to back off to and the way round him.
+- **Waiting short of a tank.** Led past a tank within 7 metres while
+  his rockets are out and he is 8 metres off or more: "Gas tank ahead,
+  6 meters, ahead left. Wait: his rockets are out. Now is said when to
+  pass it". At most 10 seconds later, once the volley is over: "Now,
+  past the tank. Hurt, 50 health: to the health, ...". Then no new
+  wait for 8 seconds, the time to pass it.
+- **The step weighs the tank's blast.** A rocket you step away from
+  flies on and can land by a tank. Each of the seven ways is now judged
+  by how much of that blast would reach where the step ends; a way with
+  a wall between you and the tank wins. In cover from him you still
+  step if the rocket lands by a tank whose blast reaches you there: a
+  wall between you and him is not one between you and the tank. If
+  the way the tank's blast reaches least does not clear his own blast,
+  it is taken only when it gets you out of more of the tank's blast
+  than standing still; if not, the best way that clears his blast.
+  "In cover: stay" now also needs his rocket's own path, from his
+  muzzle to where it meets the level, to miss you: hidden from his eyes
+  by a door's edge, but not from his muzzle, a test player was told to
+  stay and was hit. With `eta_rocketDodge 0` there is still no step.
+- **Shorter warnings.** "Gas tank, 6 meters, left: keep away". Within 4
+  metres, as before: "its blast kills. Move on, W". With his rocket
+  launcher out and a tank past you on his line: "Gas tank past you in
+  his line, 9 meters, behind left: step aside".
+
+Not done: telling you to shoot a tank first. Its blast kills out to
+some 23 metres in sight, further than the fight's rooms are long, so
+there is no safe distance to shoot it from. The game's own damage is
+not changed.
+
+Tests, with the same logging and the same 30 starting spots as 0500,
+god mode at 50 health, before (0500) and after (0501):
+
+| | 0500 | 0501 |
+|---|---|---|
+| Packs taken | 8, in 3 of 30 fights | 111, in 26 of 30 fights |
+| Health gained from packs | 200 | 2775 |
+| O named the switch | 119 times | 17 times |
+| Gas tank blasts on you | 6 | 1 |
+| Tank blast damage, summed | 5439 | 846 |
+| Rockets | 496 | 562 |
+| All rockets: would hurt, kill at 50 | 20, 15 | 33, 21 |
+| Stepped from: hurt, kill at 50 | 11 of 431, 6 | 13 of 507, 2 |
+| No room to step: kill at 50 | 9 of 9 | 19 of 20 |
+| Fired from under 4 m: hurt, kill at 50 | 6 of 125, 3 | 17 of 184, 12 |
+| In cover, no step: hurt | 0 of 39 | 0 of 22 |
+
+The one tank blast left came at the test's start: the test player was
+walking toward the switch the moment the fight began, by the glass
+room's south tank, before any press of O.
+
+What got worse is rockets fired from close up. Now that the packs are
+taken, you stand at the bench for several seconds, and he walks up to
+it. The bench's ends are tight: at three metres no step clears his
+blast there, so 6 of the 20 rockets with no room to step were at the
+bench. 9 more were at one corner of the hall, where the test player
+holds W into the wall; that happened before too. All rocket damage
+summed, his own and the tanks': 6225 before, 2560 after, against 2775
+health taken from packs instead of 200.
+
+Twelve real fights at 60 health, no god mode: 11 died before and 11
+after. Before: 10 to the lightning gun, 1 to a gas tank. After: 10 to
+the lightning gun, 1 to a proto soldier's Venom gun, none to a tank.
+Packs taken: 0 before, 5 in 2 fights after. The lightning gun close up
+is still what kills in a real fight; this patch does not change that.
+
+With `eta_rocketDodge 0` (two fights): 37 rockets, no step, no tank
+blast, the old "Rocket!" warning each time.
+
+The old boss tests: the Super Soldier beaten, Heinrich beaten with the
+player hurt ("Mission complete", no deaths), and hurt near a proto
+soldier with no deaths, as before.
+
+A second check of this patch, with its own runs, found six faults,
+fixed here:
+
+- "Marker reached, wait, gas tank ahead" was said in the same instant
+  as the warning and cut it off, on a Mac where each line cuts off the
+  one before. The wait's marker is now reached without a word.
+- At the 10-second cap, with his rockets still out, the lead said
+  "Now, past the tank" and then "Wait" again a fifth of a second
+  later. No new wait now for 8 seconds after "Now, past".
+- "Gas tank behind you, in his line" ignored which way you face. It
+  is now "Gas tank past you in his line, 10 meters, behind right:
+  step aside", the direction from where you look.
+- With a tank near, the step could be dropped altogether: the way the
+  tank's blast reached least did not clear his, and no other was
+  tried. The best way that clears his blast is taken then.
+- "In cover: stay" was judged from his eyes alone. Twice in 11 test
+  fights a door's edge hid the player from his eyes but not from his
+  muzzle, and the rocket hurt them, once straight on. His rocket's own path is
+  now checked as well. In the 10 fights after, the 8 rockets met in
+  cover hurt no one.
+- F kept the health as the thing it led to for 15 minutes after the
+  pack was taken, so F with nothing in reach could lead back to the
+  empty bench. It lets go once the pack is taken and none is beside
+  you.
+
+After these fixes, 10 god-mode fights at 50 health: 212 rockets, 197
+stepped from; packs taken 27 times in 8 fights; O named the switch 0
+times; one tank blast, where the test player held W past the glass
+wait spot it had just been told to stay at. Speech per fight was about
+the same as before. The Super Soldier beaten, the glass corridor
+lead ("behind the glass first" 3 times), hurt beside Heinrich
+("Round Heinrich" 7 times, "Mission complete"), Heinrich beaten from
+the level's start, and the proto soldier test: as before. Two real
+fights at 60 health died to the lightning gun within 15 seconds, as
+before.
+
+Still open: the lightning gun close up, which kills in real fights;
+the bench's tight ends, where no step clears his blast when he walks
+up close; and the whole-level run, which still dies to the first
+proto soldier's lightning gun and does not reach the Super Soldier;
+an 0500 run beside it did the same, 4 deaths each.

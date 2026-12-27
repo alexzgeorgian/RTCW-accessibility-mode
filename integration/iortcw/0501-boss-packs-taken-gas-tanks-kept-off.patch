@@ -1,0 +1,996 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: alexzgeorgian <alexzgeorgian@icloud.com>
+Date: Sun, 27 Dec 2026 14:00:00 +0000
+Subject: [PATCH] Super Soldier: his health packs taken, kept out of gas tank
+ blasts
+
+Reached, the health is taken: O's lead to the health ends within F's
+reach of the pack, not three metres short of the bench it lies on, and
+there it is turned to and used, "Marker reached, the health: taking
+it". F goes to the pack too, not to the switch O named before, and
+lets go of it once it is taken. Under 100, with another pack within
+four metres, O goes on to it, "Health 75. Next pack, 1 meter, ahead
+right", and leads to the health while one is beside the player. Hurt,
+O's press no longer takes the level's next step, chosen as its
+objective was said, over the health.
+
+Gas tanks: no lead or wait spot - the health, the glass, the place to
+back off to, the way round him, the wait behind the glass - where a
+tank would blow up with the player in its blast: within six metres of
+it, or with it in his sight up to twelve metres behind the spot on his
+line of fire. Led past one within seven metres with his rockets out
+and him eight metres off or more, the lead waits, "Gas tank ahead ...
+Wait", and goes on once the volley is over, "Now, past the tank"; no
+new wait for eight seconds after. The wait's own marker is reached
+without a word, so the warning is not cut off. The rocket step weighs
+how much of a tank's blast, broken by the rocket it steps from, would
+reach where each way ends, and is made in cover too when such a blast
+would reach the player there; a way that clears his blast is still
+taken when the tank's weight picked one that does not. "In cover" is
+judged by the rocket's own path too: a player hidden from his eyes by
+a door's edge, but not from his muzzle, was told to stay and hit.
+Warnings are shorter, "Gas tank, 6 meters, left: keep away", and with
+his rockets out a tank past the player on his line is said with where
+it is, "Gas tank past you in his line, 9 meters, behind left: step
+aside". The game's damage is unchanged.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Pct3fLVr63DaiYFrUJ3EpA
+---
+ SP/code/cgame/cg_accessibility_keys.c  |  40 +++
+ SP/code/cgame/cg_accessibility_route.c |  52 ++-
+ SP/code/cgame/cg_accessibility_world.c | 450 ++++++++++++++++++++++---
+ SP/code/cgame/cg_local.h               |   1 +
+ SP/code/game/g_weapon.c                | 135 +++++++-
+ 5 files changed, 632 insertions(+), 46 deletions(-)
+
+diff --git a/SP/code/cgame/cg_accessibility_keys.c b/SP/code/cgame/cg_accessibility_keys.c
+index f8444dfe..e9ac9c91 100644
+--- a/SP/code/cgame/cg_accessibility_keys.c
++++ b/SP/code/cgame/cg_accessibility_keys.c
+@@ -8404,6 +8404,46 @@ void CG_AccessibilityAimPoint(const vec3_t point)
+ 	ETA_AimStartSnap(&aim, NULL);
+ }
+ 
++/*
++ * Reached, the thing to use at a point taken at once: turned to it, up
++ * or down, and used, as F would. The Super Soldier's health packs lie on
++ * a bench a step high, below eye height, beyond the reach of a touch;
++ * the test player, hurt, reached them and heard "F uses it" 111 times,
++ * and took 8 (0501). False with nothing usable in reach there.
++ */
++qboolean CG_AccessibilityUseThingAt(const vec3_t at)
++{
++	etaAimTarget_t list[ETA_AIM_MAX_TARGETS];
++	int            count, j, best = -1;
++	float          bestFar = 48.0f;
++
++	if (!cg.snap || cg.predictedPlayerState.pm_type != PM_NORMAL)
++	{
++		return qfalse;
++	}
++	count = CG_AccessibilityUseTargets(list, ETA_AIM_MAX_TARGETS);
++	for (j = 0; j < count; j++)
++	{
++		float far = Distance(list[j].point, at);
++
++		if (list[j].ladder || list[j].stairs || list[j].enemy || list[j].ride || list[j].locked
++		    || list[j].meters > ETA_USE_REACH_METERS || far >= bestFar)
++		{
++			continue;
++		}
++		best    = j;
++		bestFar = far;
++	}
++	if (best < 0)
++	{
++		return qfalse;
++	}
++	ETA_AimStartSnap(&list[best], NULL);
++	eta_use.pending = qtrue;
++	eta_aim.cycleAt = cg.time;
++	return qtrue;
++}
++
+ static void ETA_FaceTheWayOuter(void);
+ 
+ /* Whatever turn O makes - to the way, to the opening nearest it while
+diff --git a/SP/code/cgame/cg_accessibility_route.c b/SP/code/cgame/cg_accessibility_route.c
+index 7da9cd96..a7104858 100644
+--- a/SP/code/cgame/cg_accessibility_route.c
++++ b/SP/code/cgame/cg_accessibility_route.c
+@@ -115,6 +115,7 @@ static vec3_t eta_ladderReachedFoot;   /* CG_AccessibilityLadderReached */
+ static int    eta_ladderReachedAt;
+ #define ETA_MARKER_ONTO_UNITS    32.0f   /* a thing walked onto: this close, the player touches it, and takes it */
+ #define ETA_MARKER_ARRIVE_RISE   56.0f   /* above or below by more than a jump: not there yet */
++#define ETA_MARKER_HEALTH_UNITS  72.0f   /* the health: its pack within F's reach, past the bench it lies on */
+ #define ETA_MARKER_DOOR_UNITS    24.0f   /* a side door: in front of it, within F's reach and clear of its swing */
+ #define ETA_MARKER_HIDDEN_METERS 5.0f    /* a hidden way's step, on open ground: reached this near */
+ #define ETA_MARKER_HIDDEN_RISE_METERS 3.0f
+@@ -5808,6 +5809,34 @@ void CG_AccessibilityMarkerFrame(void)
+ 		arrived = (qboolean)( VectorLength(flat) <= 40.0f );
+ 	}
+ 
++	/* The health: reached with the pack in reach, to take it, or once
++	   it is gone. Reached three metres off, with the bench between,
++	   "Marker reached, the health" was said 257 times in the Super
++	   Soldier tests with no pack in reach, and the player went on past
++	   it (0501). */
++	if (arrived && !Q_stricmp(eta_marker.name, "the health") && cg.snap)
++	{
++		int k;
++
++		for (k = 0; k < cg.snap->numEntities; k++)
++		{
++			const entityState_t *es = &cg.snap->entities[k];
++			vec3_t              flat;
++
++			if (es->eType != ET_ITEM || ( es->eFlags & EF_NODRAW ) || Distance(es->pos.trBase, eta_marker.origin) >= 48.0f)
++			{
++				continue;
++			}
++			VectorSubtract(es->pos.trBase, cg.predictedPlayerState.origin, flat);
++			flat[2] = 0.0f;
++			if (VectorLength(flat) > ETA_MARKER_HEALTH_UNITS)
++			{
++				arrived = qfalse;
++			}
++			break;
++		}
++	}
++
+ 	/* The place to press a switch from: on it, on its floor - not
+ 	   outside a window it is seen through. */
+ 	if (arrived && !Q_stricmpn(eta_marker.name, "the switch that", 15))
+@@ -6038,6 +6067,13 @@ void CG_AccessibilityMarkerFrame(void)
+ 		{
+ 			aasStretch = qtrue;   /* said by what comes next */
+ 		}
++		else if (!Q_stricmp(eta_marker.name, "wait, gas tank ahead"))
++		{
++			/* Set where the player stands, so reached at once: nothing
++			   said. "Marker reached, wait, gas tank ahead" cut off the
++			   warning just said, with where the tank is and that "Now"
++			   follows (0501 check). */
++		}
+ 		else if (!Q_stricmp(eta_marker.name, "the lift's call button"))
+ 		{
+ 			ETA_Speech_Say("Marker reached, the lift's call button. F calls the lift; once it is here, step in, "
+@@ -6102,6 +6138,8 @@ void CG_AccessibilityMarkerFrame(void)
+ 			   reached, your next objective", and nothing more. */
+ 			etaAimTarget_t list[16];
+ 			int            count = CG_AccessibilityUseTargets(list, 16), k, found = -1;
++			vec3_t         foeAt;
++			int            foeChar = 0;
+ 
+ 			/* Not where soldiers were: at Kugelstadt, on reaching them,
+ 			   the rifle one had dropped was said as something to use. */
+@@ -6124,7 +6162,19 @@ void CG_AccessibilityMarkerFrame(void)
+ 					found = k;
+ 				}
+ 			}
+-			if (found >= 0)
++			/* The health in a fight with the Super Soldier or a proto
++			   soldier: taken at once, turned to it and used as F would.
++			   His packs lie on a bench, below eye height and out of a
++			   touch's reach: "F uses it" was said 111 times in tests,
++			   and 8 packs taken; F went to the switch O had named before
++			   (0501). */
++			if (found >= 0 && !Q_stricmp(eta_marker.name, "the health") && CG_AccessibilityHurtFoe(foeAt, &foeChar)
++			    && ( foeChar == AICHAR_SUPERSOLDIER || foeChar == AICHAR_PROTOSOLDIER )
++			    && CG_AccessibilityUseThingAt(list[found].point))
++			{
++				ETA_Speech_Say("Marker reached, the health: taking it");
++			}
++			else if (found >= 0)
+ 			{
+ 				CG_AccessibilityFacePoint(list[found].point);
+ 				ETA_Speech_Say(va("Marker reached, %s: %s, in reach. F uses it", eta_marker.name, list[found].name));
+diff --git a/SP/code/cgame/cg_accessibility_world.c b/SP/code/cgame/cg_accessibility_world.c
+index 5f43356d..41af9896 100644
+--- a/SP/code/cgame/cg_accessibility_world.c
++++ b/SP/code/cgame/cg_accessibility_world.c
+@@ -5960,15 +5960,115 @@ static qboolean ETA_LiveBlastNear(const vec3_t at, float radius, vec3_t tankAt,
+ 	return (qboolean)( found > 0 );
+ }
+ 
++/* Whether a line between two points meets nothing of the level but the
++   tank itself: its own solid stops the trace a little short of its
++   middle. */
++static qboolean ETA_TankSees(const vec3_t from, const vec3_t mid, int tankEntity)
++{
++	trace_t trace;
++
++	CG_Trace(&trace, from, NULL, NULL, mid, -1, MASK_SOLID);
++	return (qboolean)( trace.fraction >= 1.0f || trace.entityNum == tankEntity || Distance(trace.endpos, mid) < 40.0f );
++}
++
++/*
++ * A gas tank he can blow up with the player at a spot in its blast
++ * (0501). A tank's blast does 1000 at its middle and reaches 26 metres
++ * in sight, whatever the skill; his rocket breaks it within some two
++ * metres. One still standing, on the spot's floor, in sight of the spot:
++ * - within six metres of the spot, whether he sees it from where he is
++ *   now or not: he moves, and a rocket at the player there lands by it.
++ *   Every tank blast in the tests came so, the player one to four metres
++ *   from the tank at the glass room's south end (0500 check: 6 of 6);
++ *   a wait spot behind the glass chosen five metres off, with the tank
++ *   out of his sight, had it blown up once he came round (0501);
++ * - or up to twelve metres beyond the spot on his line through it: a
++ *   rocket the player steps from flies on into it.
++ * Its middle in tankAt, its distance from the spot in units in far.
++ */
++#define ETA_TANK_KEEP_METERS 6.0f
++
++static qboolean ETA_TankThreat(const vec3_t boss, const vec3_t at, vec3_t tankAt, float *far)
++{
++	vec3_t eyes;
++	int    j;
++
++	if (!cg.snap)
++	{
++		return qfalse;
++	}
++	VectorCopy(boss, eyes);
++	eyes[2] += 48.0f;
++	for (j = 0; j < cg.snap->numEntities; j++)
++	{
++		const entityState_t *es = &cg.snap->entities[j];
++		vec3_t              mins, maxs, mid, line, toTank, side;
++		float               d, len, along;
++
++		if (es->eType != ET_EXPLOSIVE || !es->solid || es->modelindex <= 0 || es->modelindex >= MAX_MODELS
++		    || es->modelindex >= cgs.numInlineModels || !eta_bigBlast[es->modelindex] || !cgs.inlineDrawModel[es->modelindex])
++		{
++			continue;
++		}
++		trap_R_ModelBounds(cgs.inlineDrawModel[es->modelindex], mins, maxs);
++		VectorAdd(mins, maxs, mid);
++		VectorScale(mid, 0.5f, mid);
++		if (fabs(mid[2] - at[2]) > 96.0f)
++		{
++			continue;
++		}
++		d = sqrtf(( mid[0] - at[0] ) * ( mid[0] - at[0] ) + ( mid[1] - at[1] ) * ( mid[1] - at[1] ));
++		if (d >= 12.0f / ETA_QU_TO_METERS)
++		{
++			continue;
++		}
++		if (d >= ETA_TANK_KEEP_METERS / ETA_QU_TO_METERS)
++		{
++			VectorSubtract(at, boss, line);
++			line[2] = 0.0f;
++			len     = VectorNormalize(line);
++			VectorSubtract(mid, boss, toTank);
++			toTank[2] = 0.0f;
++			along     = DotProduct(toTank, line);
++			if (len < 1.0f || along <= len)
++			{
++				continue;
++			}
++			VectorMA(toTank, -along, line, side);
++			if (VectorLength(side) > 100.0f || !ETA_TankSees(eyes, mid, es->number))
++			{
++				continue;
++			}
++		}
++		if (!ETA_TankSees(at, mid, es->number))
++		{
++			continue;
++		}
++		VectorCopy(mid, tankAt);
++		if (far)
++		{
++			*far = d;
++		}
++		return qtrue;
++	}
++	return qfalse;
++}
++
++static int ETA_BossWeapon(const vec3_t at, int aiChar);
++
+ /*
+  * By a gas tank in a boss fight: said at once, with where it is, and
+  * again every six seconds while there. The Super Soldier fires a rocket
+  * into a tank the player stands by, and the blast kills whatever the
+  * health; nothing told a blind player the tanks were there.
++ * Short (0501): "Gas tank, 6 meters, left: keep away". And with his
++ * rockets out, a tank past the player on his line: "Gas tank past you
++ * in his line, 9 meters, behind left: step aside" - a rocket stepped
++ * from flies on into it.
+  */
+ void CG_AccessibilityBlastWarnFrame(void)
+ {
+-	static int          saidAt, saidModel;
++	static int          saidAt, saidModel, lineSaidAt;
+ 	const playerState_t *ps = &cg.predictedPlayerState;
+ 	vec3_t              boss, tank, delta;
+ 	int                 bossChar, model, m;
+@@ -5982,6 +6082,19 @@ void CG_AccessibilityBlastWarnFrame(void)
+ 	if (!ETA_LiveBlastNear(ps->origin, 7.0f / ETA_QU_TO_METERS, tank, &model))
+ 	{
+ 		saidModel = 0;
++		if (bossChar == AICHAR_SUPERSOLDIER && ETA_BossWeapon(boss, bossChar) == WP_PANZERFAUST
++		    && ( cg.time < lineSaidAt || cg.time - lineSaidAt > 6000 ) && ETA_TankThreat(boss, ps->origin, tank, NULL))
++		{
++			/* Where it is, as every other warning says it: "behind
++			   you" was said with the tank ahead of a player facing
++			   away from him (0501 check). */
++			lineSaidAt = cg.time;
++			VectorSubtract(tank, ps->origin, delta);
++			m = (int)( VectorLength(delta) * ETA_QU_TO_METERS + 0.5f );
++			ETA_HudNarrator_HoldPassive(cg.time);
++			ETA_Speech_Say(va("Gas tank past you in his line, %d meters, %s: step aside", m < 1 ? 1 : m,
++			                  ETA_HudNarrator_RelativeDirection(AngleNormalize180(vectoyaw(delta) - ps->viewangles[YAW]))));
++		}
+ 		return;
+ 	}
+ 	if (model == saidModel && cg.time - saidAt < 6000 && cg.time >= saidAt)
+@@ -5996,7 +6109,7 @@ void CG_AccessibilityBlastWarnFrame(void)
+ 	/* Within four metres: what to do, short. The test player, left to
+ 	   wait by one, heard "get away from it" and stayed (0500). */
+ 	ETA_Speech_Say(va(m <= 4 ? "Gas tank, %d %s, %s: its blast kills. Move on, W"
+-	                         : "Gas tank, %d %s, %s: he shoots it, its blast kills. Get away from it",
++	                         : "Gas tank, %d %s, %s: keep away",
+ 	                  m < 1 ? 1 : m, m == 1 ? "meter" : "meters",
+ 	                  ETA_HudNarrator_RelativeDirection(AngleNormalize180(vectoyaw(delta) - ps->viewangles[YAW]))));
+ }
+@@ -6108,7 +6221,9 @@ static qboolean ETA_BossGlassCover(const vec3_t boss, const vec3_t *health, vec3
+ 					break;
+ 				}
+ 			}
+-			if (s < 4 || ETA_LiveBlastNear(stand, 5.0f / ETA_QU_TO_METERS, tank, NULL))
++			/* Nor where a tank in his sight would blow up with the
++			   player in its blast (0501). */
++			if (s < 4 || ETA_LiveBlastNear(stand, 5.0f / ETA_QU_TO_METERS, tank, NULL) || ETA_TankThreat(boss, stand, tank, NULL))
+ 			{
+ 				continue;
+ 			}
+@@ -10277,7 +10392,8 @@ static qboolean ETA_BossHealthFrom(const vec3_t boss, const vec3_t from, vec3_t
+ 		}
+ 		/* Not by a gas tank still standing: he blows it up with the
+ 		   player beside it. */
+-		if (ETA_LiveBlastNear(eta_mapItems[i].at, 5.0f / ETA_QU_TO_METERS, spotTank, NULL))
++		if (ETA_LiveBlastNear(eta_mapItems[i].at, 5.0f / ETA_QU_TO_METERS, spotTank, NULL)
++		    || ( bossNear == AICHAR_SUPERSOLDIER && ETA_TankThreat(boss, eta_mapItems[i].at, spotTank, NULL) ))
+ 		{
+ 			continue;
+ 		}
+@@ -11200,7 +11316,7 @@ static qboolean ETA_BossBackOff(const vec3_t boss, vec3_t out)
+ 			{
+ 				vec3_t tank;
+ 
+-				if (ETA_LiveBlastNear(to, 5.0f / ETA_QU_TO_METERS, tank, NULL))
++				if (ETA_LiveBlastNear(to, 5.0f / ETA_QU_TO_METERS, tank, NULL) || ETA_TankThreat(boss, to, tank, NULL))
+ 				{
+ 					continue;
+ 				}
+@@ -11369,6 +11485,149 @@ static void ETA_HurtBackOff(const vec3_t boss, int bossChar, const vec3_t back)
+ 	                  ETA_HudNarrator_RelativeDirection(AngleNormalize180(vectoyaw(toBoss) - ps->viewangles[YAW]))));
+ }
+ 
++/* O's lead going on past a gas tank, between his volleys: its first
++   line starts "Now, past the tank" (0501). Waited for since
++   eta_tankWaitAt, ten seconds at most. */
++static int eta_tankPassAt, eta_tankWaitAt, eta_tankPassedAt;
++#define ETA_TANK_WAIT_MS 10000
++#define ETA_TANK_PASS_MS 8000   /* after "Now, past the tank": no new wait, the time to pass it */
++
++/* What is waited out short of a tank: his rocket launcher out, or a
++   volley just fired, with him eight metres off or more. Nearer, standing
++   still helps nothing: his lightning reaches you there. */
++static qboolean ETA_TankWaitDanger(const vec3_t boss, int bossChar)
++{
++	return (qboolean)( Distance(boss, cg.predictedPlayerState.origin) >= 8.0f / ETA_QU_TO_METERS
++	                   && ( ETA_BossWeapon(boss, bossChar) == WP_PANZERFAUST
++	                        || ( cg.time >= eta_rocketAt && cg.time - eta_rocketAt < 2500 ) ) );
++}
++
++/* A gas tank on the way to a point, ahead within seven metres and not
++   past the point, still standing, in his sight and in the way's: the
++   way walked passes its blast. The way's own squares are not known
++   here: the tank toward the point within sixty degrees will do, the
++   lab's tanks standing in the glass room's two open ends. */
++static qboolean ETA_TankOnTheWay(const vec3_t boss, const vec3_t to, vec3_t tankAt)
++{
++	const playerState_t *ps = &cg.predictedPlayerState;
++	vec3_t              eyes, toPoint;
++	float               far;
++	int                 j;
++
++	VectorSubtract(to, ps->origin, toPoint);
++	toPoint[2] = 0.0f;
++	far        = VectorNormalize(toPoint);
++	VectorCopy(boss, eyes);
++	eyes[2] += 48.0f;
++	for (j = 0; cg.snap && j < cg.snap->numEntities; j++)
++	{
++		const entityState_t *es = &cg.snap->entities[j];
++		vec3_t              mins, maxs, mid, toTank;
++		float               d;
++
++		if (es->eType != ET_EXPLOSIVE || !es->solid || es->modelindex <= 0 || es->modelindex >= MAX_MODELS
++		    || es->modelindex >= cgs.numInlineModels || !eta_bigBlast[es->modelindex] || !cgs.inlineDrawModel[es->modelindex])
++		{
++			continue;
++		}
++		trap_R_ModelBounds(cgs.inlineDrawModel[es->modelindex], mins, maxs);
++		VectorAdd(mins, maxs, mid);
++		VectorScale(mid, 0.5f, mid);
++		if (fabs(mid[2] - ps->origin[2]) > 96.0f)
++		{
++			continue;
++		}
++		VectorSubtract(mid, ps->origin, toTank);
++		toTank[2] = 0.0f;
++		d         = VectorNormalize(toTank);
++		if (d > 7.0f / ETA_QU_TO_METERS || d > far + 2.0f / ETA_QU_TO_METERS || DotProduct(toTank, toPoint) < 0.5f
++		    || !ETA_TankSees(eyes, mid, es->number))
++		{
++			continue;
++		}
++		VectorCopy(mid, tankAt);
++		return qtrue;
++	}
++	return qfalse;
++}
++
++/*
++ * The pack O leads to is F's thing too (0501). F went to the thing O led
++ * to before - the switch the level's plan named - over the pack in
++ * reach in front: after "Marker reached, the health: in reach. F uses
++ * it", F turned the test player to "the switch that opens the door" and
++ * walked them off, and packs were taken in 3 fights of 36.
++ */
++static void ETA_LedThingSet(const vec3_t at, const char *name)
++{
++	eta_ledSet   = qtrue;
++	eta_ledThing = qtrue;
++	eta_ledAt    = cg.time;
++	VectorCopy(at, eta_ledPoint);
++	VectorCopy(at, eta_ledAim);
++	Q_strncpyz(eta_ledName, name, sizeof(eta_ledName));
++}
++
++/* A health pack still there within four metres, on the player's floor:
++   the next along the Super Soldier's bench, one step from the last. */
++static qboolean ETA_PackBeside(vec3_t out)
++{
++	const playerState_t *ps   = &cg.predictedPlayerState;
++	float               best  = 4.0f / ETA_QU_TO_METERS;
++	int                 found = -1, i, j;
++
++	ETA_WorldRead();
++	for (i = 0; cg.snap && i < eta_mapItemCount; i++)
++	{
++		float d;
++
++		if (bg_itemlist[eta_mapItems[i].item].giType != IT_HEALTH || eta_mapItems[i].hidden
++		    || fabsf(eta_mapItems[i].at[2] - ps->origin[2]) > 64.0f)
++		{
++			continue;
++		}
++		d = Distance(eta_mapItems[i].at, ps->origin);
++		if (d >= best)
++		{
++			continue;
++		}
++		for (j = 0; j < cg.snap->numEntities; j++)
++		{
++			const entityState_t *es = &cg.snap->entities[j];
++
++			if (es->eType == ET_ITEM && !( es->eFlags & EF_NODRAW ) && Distance(es->pos.trBase, eta_mapItems[i].at) < 48.0f)
++			{
++				best  = d;
++				found = i;
++				break;
++			}
++		}
++	}
++	if (found < 0)
++	{
++		return qfalse;
++	}
++	VectorCopy(eta_mapItems[found].at, out);
++	return qtrue;
++}
++
++/* Hurt enough for O's lead to the health in a fight with the Super
++   Soldier or a proto soldier: from 75 down, as before, and at the packs
++   on till healed - under 100 with another pack within four metres. A
++   pack gives 25; from 60 one pack made 85, and O went back to the
++   level's next step with four packs left beside the player (0501). */
++static qboolean ETA_HurtForHealth(void)
++{
++	const playerState_t *ps = &cg.predictedPlayerState;
++	vec3_t              pack;
++
++	if (ps->stats[STAT_HEALTH] <= 0)
++	{
++		return qfalse;
++	}
++	return (qboolean)( ps->stats[STAT_HEALTH] <= 75 || ( ps->stats[STAT_HEALTH] < 100 && ETA_PackBeside(pack) ) );
++}
++
+ static void ETA_WayOutInner(void)
+ {
+ 	const playerState_t *ps = &cg.predictedPlayerState;
+@@ -11384,6 +11643,40 @@ static void ETA_WayOutInner(void)
+ 	}
+ 	ETA_WorldRead();
+ 
++	/* Hurt, in a fight with a boss or near a proto soldier: the health and
++	   cover first, before the recorded way and the level's next step, and
++	   over a lead O set before. Hurt against the Super Soldier, O's
++	   answers named "the switch that opens the door" 324 times in tests,
++	   against 410 leads to the health (0500). */
++	{
++		vec3_t foeAt;
++		int    foeChar;
++
++		foeChar   = 0;
++		hurtFirst = (qboolean)( ETA_HurtForHealth() && CG_AccessibilityHurtFoe(foeAt, &foeChar) );
++		/* Only the Super Soldier, within the sixty metres he counts as a
++		   boss from, and the proto soldiers. Olaric and Heinrich count as
++		   alive anywhere in their level: hurt beside Heinrich, O led
++		   straight at him again and again, "the nearest Heinrich still
++		   alive", not round him to the health, and the test player died
++		   (0500 check). */
++		if (hurtFirst && foeChar != AICHAR_PROTOSOLDIER && foeChar != AICHAR_SUPERSOLDIER)
++		{
++			hurtFirst = qfalse;
++		}
++	}
++
++	/* The level's next step, chosen by the plan as the objective was
++	   said, not by the player: not over the health. In the Super
++	   Soldier tests the first O press after the fight began, hurt,
++	   named "the switch that opens the door" in 23 of 30 fights, and led
++	   past a gas tank (0501). */
++	if (hurtFirst && eta_chosenSet && eta_planChoseSet && Distance(eta_chosenPoint, eta_planChosePoint) < 1.0f)
++	{
++		eta_chosenSet    = qfalse;
++		eta_planChoseSet = qfalse;
++	}
++
+ 	/* Something chosen: led there now, turned toward the way, as T
+ 	   turned the player before it only chose. */
+ 	if (eta_chosenSet)
+@@ -11406,29 +11699,6 @@ static void ETA_WayOutInner(void)
+ 		return;
+ 	}
+ 
+-	/* Hurt, in a fight with a boss or near a proto soldier: the health and
+-	   cover first, before the recorded way and the level's next step, and
+-	   over a lead O set before. Hurt against the Super Soldier, O's
+-	   answers named "the switch that opens the door" 324 times in tests,
+-	   against 410 leads to the health (0500). */
+-	{
+-		vec3_t foeAt;
+-		int    foeChar;
+-
+-		hurtFirst = (qboolean)( ps->stats[STAT_HEALTH] > 0 && ps->stats[STAT_HEALTH] <= 75
+-		                        && CG_AccessibilityHurtFoe(foeAt, &foeChar) );
+-		/* Only the Super Soldier, within the sixty metres he counts as a
+-		   boss from, and the proto soldiers. Olaric and Heinrich count as
+-		   alive anywhere in their level: hurt beside Heinrich, O led
+-		   straight at him again and again, "the nearest Heinrich still
+-		   alive", not round him to the health, and the test player died
+-		   (0500 check). */
+-		if (hurtFirst && foeChar != AICHAR_PROTOSOLDIER && foeChar != AICHAR_SUPERSOLDIER)
+-		{
+-			hurtFirst = qfalse;
+-		}
+-	}
+-
+ 	/* A route recorded as the level is really played: O follows it, a few
+ 	   metres at a time, to each jump, crouch, ladder and press of F on it.
+ 	   What a player did is the way; the rules below only guess it. */
+@@ -11578,7 +11848,7 @@ static void ETA_WayOutInner(void)
+ 
+ 		/* Hurt in a boss fight: to the health first, away from him, and
+ 		   again to it while hurt; the boss said too, where he is. */
+-		if (CG_AccessibilityHurtFoe(point, &bossChar) && ps->stats[STAT_HEALTH] > 0 && ps->stats[STAT_HEALTH] <= 75)
++		if (CG_AccessibilityHurtFoe(point, &bossChar) && ETA_HurtForHealth())
+ 		{
+ 			vec3_t   health, toBoss, cover, back;
+ 			qboolean haveHealth = ETA_BossHealth(point, health);
+@@ -11593,6 +11863,14 @@ static void ETA_WayOutInner(void)
+ 			   player, hurt west of the Super Soldier's glass with him
+ 			   seven metres off, between them and the packs, was told
+ 			   there was no health clear of him. */
++			/* Waiting short of a gas tank: O keeps the wait while his
++			   volley lasts (0501). */
++			if (!eta_tankPassAt && eta_tankWaitAt && bossChar == AICHAR_SUPERSOLDIER && ETA_TankWaitDanger(point, bossChar)
++			    && cg.time >= eta_tankWaitAt && cg.time - eta_tankWaitAt <= ETA_TANK_WAIT_MS)
++			{
++				ETA_Speech_Say("Gas tank ahead: wait, his rockets are out. Now is said when to pass it");
++				return;
++			}
+ 			if (!behind)
+ 			{
+ 				coverFound = ETA_BossGlassCover(point, haveHealth ? (const vec3_t *)&health : NULL, cover);
+@@ -11620,8 +11898,11 @@ static void ETA_WayOutInner(void)
+ 
+ 				/* Not by a gas tank: the test player, left to wait at the
+ 				   glass's south end, a metre from one, died with it.
+-				   Led to wait along the glass instead, clear of it (0500). */
+-				if (ETA_LiveBlastNear(ps->origin, 4.0f / ETA_QU_TO_METERS, tank, NULL) && ETA_BossGlassCover(point, NULL, wait))
++				   Led to wait along the glass instead, clear of it (0500),
++				   and clear of a tank's blast in his reach (0501). */
++				if (( ETA_LiveBlastNear(ps->origin, 4.0f / ETA_QU_TO_METERS, tank, NULL)
++				      || ( bossChar == AICHAR_SUPERSOLDIER && ETA_TankThreat(point, ps->origin, tank, NULL) ) )
++				    && ETA_BossGlassCover(point, NULL, wait))
+ 				{
+ 					VectorSubtract(wait, ps->origin, delta);
+ 					meters = (int)(VectorLength(delta) * ETA_QU_TO_METERS + 0.5f);
+@@ -11651,7 +11932,9 @@ static void ETA_WayOutInner(void)
+ 				int    bossMeters;
+ 
+ 				VectorCopy(ps->origin, wait);
+-				if (ETA_LiveBlastNear(ps->origin, 4.0f / ETA_QU_TO_METERS, tank, NULL))
++				/* Nor where a tank would blow up with the player in its
++				   blast: the glass room's ends hold two (0501). */
++				if (ETA_LiveBlastNear(ps->origin, 4.0f / ETA_QU_TO_METERS, tank, NULL) || ETA_TankThreat(point, ps->origin, tank, NULL))
+ 				{
+ 					ETA_BossGlassCover(point, NULL, wait);
+ 				}
+@@ -11686,9 +11969,9 @@ static void ETA_WayOutInner(void)
+ 				{
+ 					onMeters = (int)(Distance(cover, health) * ETA_QU_TO_METERS + 0.5f);
+ 				}
+-				ETA_Speech_Say(va("Hurt, %d health: behind the glass first, %d %s, %s: he can't hit you through it. %s. "
++				ETA_Speech_Say(va("%s, %d health: behind the glass first, %d %s, %s: he can't hit you through it. %s. "
+ 				                  "%s, %d %s, %s",
+-				                  ps->stats[STAT_HEALTH], meters < 1 ? 1 : meters, meters == 1 ? "meter" : "meters",
++				                  eta_tankPassAt ? "Now, past the tank. Hurt" : "Hurt", ps->stats[STAT_HEALTH], meters < 1 ? 1 : meters, meters == 1 ? "meter" : "meters",
+ 				                  ETA_HudNarrator_RelativeDirection(AngleNormalize180(vectoyaw(delta) - ps->viewangles[YAW])),
+ 				                  haveHealth ? va("Then the health, %d meters on: O again leads there", onMeters < 1 ? 1 : onMeters)
+ 				                  : "There, O again for the health, if any is clear of him. If not, wait there, and fire as "
+@@ -11705,6 +11988,7 @@ static void ETA_WayOutInner(void)
+ 				int         bossMeters;
+ 
+ 				ETA_MarkerSetByO(health, "the health");
++				ETA_LedThingSet(health, "the health");
+ 				if (again)
+ 				{
+ 					CG_AccessibilityFaceTheWay();
+@@ -11717,7 +12001,7 @@ static void ETA_WayOutInner(void)
+ 				ETA_HudNarrator_HeightText(delta[2] * ETA_QU_TO_METERS, height, sizeof(height));
+ 				ETA_Speech_Say(va("%s, %d health: to the health, %d %s, %s%s%s. %s, %d %s, %s. O again turns you toward "
+ 				                  "the health",
+-				                  behind ? "Now, go. Hurt" : "Hurt",
++				                  eta_tankPassAt ? "Now, past the tank. Hurt" : behind ? "Now, go. Hurt" : "Hurt",
+ 				                  ps->stats[STAT_HEALTH], meters < 1 ? 1 : meters, meters == 1 ? "meter" : "meters",
+ 				                  ETA_HudNarrator_RelativeDirection(AngleNormalize180(vectoyaw(delta) - ps->viewangles[YAW])),
+ 				                  height[0] ? ", " : "", height, who, bossMeters < 1 ? 1 : bossMeters,
+@@ -12694,11 +12978,11 @@ void CG_AccessibilityWaypointNext(void)
+  */
+ void CG_AccessibilityHurtLeadFrame(void)
+ {
+-	static int          checkedAt, backAt, ledAt, warnAt, sightSince, sightSaidAt;
++	static int          checkedAt, backAt, ledAt, warnAt, sightSince, sightSaidAt, lastHealth;
+ 	static int          lastWeapon[MAX_GENTITIES];
+ 	static qboolean     sightKnown, inSight, sightSaid, spentSaid;
+ 	const playerState_t *ps = &cg.predictedPlayerState;
+-	vec3_t              boss, markerAt, back;
++	vec3_t              boss, markerAt, back, tank;
+ 	const char          *ledTo = NULL;
+ 	int                 bossChar, j;
+ 	float               near;
+@@ -12706,8 +12990,37 @@ void CG_AccessibilityHurtLeadFrame(void)
+ 	if (!cg.snap || ps->stats[STAT_HEALTH] <= 0 || ps->pm_type != PM_NORMAL)
+ 	{
+ 		sightKnown = qfalse;
++		lastHealth = 0;
+ 		return;
+ 	}
++	/* A pack taken in his fight: on to the next one beside it, till
++	   healed. One pack gives 25, and from 60 O went back to the level's
++	   next step with four packs left a step away (0501). */
++	if (lastHealth > 0 && ps->stats[STAT_HEALTH] > lastHealth)
++	{
++		vec3_t pack, delta;
++		int    foe = 0, m;
++
++		if (CG_AccessibilityHurtFoe(boss, &foe) && ( foe == AICHAR_SUPERSOLDIER || foe == AICHAR_PROTOSOLDIER )
++		    && ps->stats[STAT_HEALTH] < 100 && ETA_PackBeside(pack))
++		{
++			ETA_MarkerSetByO(pack, "the health");
++			ETA_LedThingSet(pack, "the health");
++			VectorSubtract(pack, ps->origin, delta);
++			m = (int)( VectorLength(delta) * ETA_QU_TO_METERS + 0.5f );
++			ETA_HudNarrator_HoldPassive(cg.time);
++			ETA_Speech_Say(va("Health %d. Next pack, %d %s, %s", ps->stats[STAT_HEALTH], m < 1 ? 1 : m, m > 1 ? "meters" : "meter",
++			                  ETA_HudNarrator_RelativeDirection(AngleNormalize180(vectoyaw(delta) - ps->viewangles[YAW]))));
++		}
++		/* Taken, and no next one: F no longer F's to it. Kept, F with
++		   nothing in reach led back to where the pack had been, for the
++		   fifteen minutes a thing O led to stays F's (0501 check). */
++		else if (eta_ledSet && eta_ledThing && !Q_stricmp(eta_ledName, "the health"))
++		{
++			CG_AccessibilityLedClear();
++		}
++	}
++	lastHealth = ps->stats[STAT_HEALTH];
+ 	if (cg.time >= checkedAt && cg.time - checkedAt < 200)
+ 	{
+ 		return;
+@@ -12746,13 +13059,71 @@ void CG_AccessibilityHurtLeadFrame(void)
+ 		}
+ 	}
+ 
+-	if (ps->stats[STAT_HEALTH] > 75 || !CG_AccessibilityHurtFoe(boss, &bossChar) || bossChar == AICHAR_HEINRICH
++	/* Waiting short of a gas tank, the wait's marker reached: on past it
++	   once his volley is over, "Now, past the tank" (0501). Given up on
++	   once led elsewhere, healed, or he is down. */
++	if (eta_tankWaitAt)
++	{
++		int foe = 0;
++
++		if (( CG_AccessibilityMarkerInfo(markerAt, &ledTo) && ( !ledTo || Q_stricmp(ledTo, "wait, gas tank ahead") ) )
++		    || !ETA_HurtForHealth() || !CG_AccessibilityHurtFoe(boss, &foe) || foe != AICHAR_SUPERSOLDIER)
++		{
++			eta_tankWaitAt = 0;
++		}
++		else if (!ETA_TankWaitDanger(boss, foe) || cg.time < eta_tankWaitAt || cg.time - eta_tankWaitAt > ETA_TANK_WAIT_MS)
++		{
++			eta_tankWaitAt   = 0;
++			eta_tankPassAt   = cg.time;
++			eta_tankPassedAt = cg.time;
++			CG_AccessibilityWayOut();
++			eta_tankPassAt = 0;
++			return;
++		}
++		else
++		{
++			return;
++		}
++		ledTo = NULL;
++	}
++	bossChar = 0;
++	if (!ETA_HurtForHealth() || !CG_AccessibilityHurtFoe(boss, &bossChar) || bossChar == AICHAR_HEINRICH
+ 	    || !ETA_MarkerIsO() || !CG_AccessibilityMarkerInfo(markerAt, &ledTo) || !ledTo)
+ 	{
+ 		sightKnown = qfalse;
+ 		return;
+ 	}
+ 	near = Distance(boss, ps->origin);
++	/* A gas tank on the way ahead, within seven metres, in his sight,
++	   with his rockets out or a volley under way, him eight metres off or
++	   more: the lead stopped here, out of its blast's line, till it is
++	   over, then on past it - "Now, past the tank". The way from the
++	   glass to the bench passes one at the glass room's north end, and
++	   the way out of the glass one at its south end; in tests a rocket by
++	   those two killed the test player 6 times, 1 to 4 metres off, on the
++	   way (0500 check). */
++	/* Not again at once after "Now, past the tank": waited out to the
++	   ten seconds with his rockets still out, the pass was said, and the
++	   next check, a fifth of a second on, would say to wait again
++	   (0501 check). */
++	if (!eta_tankWaitAt && ( !eta_tankPassedAt || cg.time < eta_tankPassedAt || cg.time - eta_tankPassedAt > ETA_TANK_PASS_MS )
++	    && bossChar == AICHAR_SUPERSOLDIER && ( !Q_stricmp(ledTo, "the health") || !Q_stricmp(ledTo, "behind the glass") )
++	    && Distance(markerAt, ps->origin) > 96.0f && ETA_TankWaitDanger(boss, bossChar) && !ETA_PlayerBehindGlass(boss)
++	    && !ETA_TankThreat(boss, ps->origin, tank, NULL) && ETA_TankOnTheWay(boss, markerAt, tank))
++	{
++		vec3_t delta;
++		int    m;
++
++		eta_tankWaitAt = cg.time;
++		ETA_MarkerSetByO(ps->origin, "wait, gas tank ahead");
++		VectorSubtract(tank, ps->origin, delta);
++		m = (int)( VectorLength(delta) * ETA_QU_TO_METERS + 0.5f );
++		ETA_HudNarrator_HoldPassive(cg.time);
++		ETA_Speech_Say(va("Gas tank ahead, %d %s, %s. Wait: his rockets are out. Now is said when to pass it", m < 1 ? 1 : m,
++		                  m == 1 ? "meter" : "meters",
++		                  ETA_HudNarrator_RelativeDirection(AngleNormalize180(vectoyaw(delta) - ps->viewangles[YAW]))));
++		return;
++	}
+ 	/* Not with the health in reach: one F there gives 25, and turning
+ 	   away leaves the pack untaken with him beside it all the same. Nor
+ 	   on the way to the glass with it within six metres, nor waiting
+@@ -12848,7 +13219,8 @@ qboolean CG_AccessibilityLeadBusy(void)
+ 	}
+ 	if (!Q_stricmp(name, "the way out") || !Q_stricmpn(name, "the nearest ", 12) || !Q_stricmp(name, "the soldiers to beat")
+ 	    || !Q_stricmp(name, "the health") || !Q_stricmp(name, "back from Heinrich") || !Q_stricmp(name, "back from him")
+-	    || !Q_stricmp(name, "wait behind the glass") || !Q_stricmp(name, "stay behind the glass"))
++	    || !Q_stricmp(name, "wait behind the glass") || !Q_stricmp(name, "stay behind the glass")
++	    || !Q_stricmp(name, "wait, gas tank ahead"))
+ 	{
+ 		return qfalse;
+ 	}
+diff --git a/SP/code/cgame/cg_local.h b/SP/code/cgame/cg_local.h
+index c98147bc..a425a134 100644
+--- a/SP/code/cgame/cg_local.h
++++ b/SP/code/cgame/cg_local.h
+@@ -2355,6 +2355,7 @@ int CG_AccessibilityMountedGuns(vec3_t *out, int max);
+ qboolean CG_AccessibilityBoardingInside(const vec3_t point, vec3_t inside);
+ void CG_AccessibilityFacePoint(const vec3_t point);
+ void CG_AccessibilityAimPoint(const vec3_t point);
++qboolean CG_AccessibilityUseThingAt(const vec3_t at);
+ void CG_AccessibilitySteerBack(void);
+ const char *CG_AccessibilityRideThingName(void);
+ const char *CG_AccessibilityRideAction(void);
+diff --git a/SP/code/game/g_weapon.c b/SP/code/game/g_weapon.c
+index 1431008f..9cb8ef2f 100644
+--- a/SP/code/game/g_weapon.c
++++ b/SP/code/game/g_weapon.c
+@@ -1746,6 +1746,52 @@ static qboolean G_AccessibilityTankBlastReaches( const vec3_t hit, const vec3_t
+ 	return qfalse;
+ }
+ 
++/* What a gas tank's blast would do at a spot if the rocket lands at hit
++   (0501): a tank the rocket breaks - its blast does 120 at its middle,
++   less to the edge of its 120, against the tank's health, a straight hit
++   breaking any - blows up, and its own blast, its damage at its middle
++   falling to nothing at damage + 40 units, as func_explosive_explode
++   deals it, reaches the spot if nothing of the level is between. The
++   worst of them; 0 for none. The lab's tanks do 1000, to 26 metres. */
++static float G_AccessibilityTankHurt( const vec3_t hit, const vec3_t at ) {
++	float worst = 0.0f;
++	int   i, k;
++
++	for ( i = MAX_CLIENTS; i < level.num_entities; i++ ) {
++		gentity_t *e = &g_entities[i];
++		vec3_t    mid, v;
++		trace_t   tr;
++		float     edge, reach, d;
++
++		if ( !e->inuse || !e->r.linked || !e->takedamage || e->damage < 500 || !e->classname
++		     || Q_stricmp( e->classname, "func_explosive" ) ) {
++			continue;
++		}
++		for ( k = 0; k < 3; k++ ) {
++			v[k] = hit[k] < e->r.absmin[k] ? e->r.absmin[k] - hit[k] : hit[k] > e->r.absmax[k] ? hit[k] - e->r.absmax[k] : 0.0f;
++		}
++		edge = VectorLength( v );
++		if ( edge > 8.0f && 120.0f * ( 1.0f - edge / 120.0f ) < e->health ) {
++			continue;
++		}
++		VectorAdd( e->r.absmin, e->r.absmax, mid );
++		VectorScale( mid, 0.5f, mid );
++		reach = e->damage + 40.0f;
++		d     = Distance( mid, at );
++		if ( d >= reach ) {
++			continue;
++		}
++		trap_Trace( &tr, mid, NULL, NULL, at, e->s.number, MASK_SOLID );
++		if ( tr.fraction < 1.0f ) {
++			continue;
++		}
++		if ( e->damage * ( 1.0f - d / reach ) > worst ) {
++			worst = e->damage * ( 1.0f - d / reach );
++		}
++	}
++	return worst;
++}
++
+ /* Legs, middle, eyes and both shoulders all walled off from his eyes by
+    the level. A test player judged covered by legs, middle and eyes
+    alone, at the glass's end, was hit straight on. */
+@@ -1794,13 +1840,50 @@ static float G_AccessibilityOffPath( const vec3_t muzzle, const vec3_t hit, cons
+ 	return VectorLength( to );
+ }
+ 
++/* Whether his rocket, on its own path from the muzzle to where it meets
++   the level, reaches the player at a point: its line through them on the
++   way, or its blast where it lands, within 128 units with nothing of the
++   level between (0501 check). Judged from his eyes alone, a test player
++   by the glass room's open end was told "in cover: stay" and hit straight
++   on: a door's edge stood between his eyes and the player, not between
++   his muzzle and them. Behind the glass, its blast stays on his side. */
++static qboolean G_AccessibilityRocketReaches( const vec3_t muzzle, const vec3_t hit, const vec3_t at ) {
++	vec3_t  line, to, near, back;
++	float   len, along, dz;
++	trace_t tr;
++
++	VectorSubtract( hit, muzzle, line );
++	len = VectorNormalize( line );
++	if ( len < 1.0f ) {
++		return qfalse;
++	}
++	VectorSubtract( at, muzzle, to );
++	along = DotProduct( to, line );
++	if ( along > 0.0f && along < len ) {
++		VectorMA( muzzle, along, line, near );
++		dz      = near[2] - at[2];
++		near[2] = at[2];
++		if ( Distance( near, at ) < 36.0f && dz > -40.0f && dz < 64.0f ) {
++			return qtrue;
++		}
++	}
++	VectorMA( hit, len > 8.0f ? -8.0f : -len, line, back );
++	if ( Distance( back, at ) >= 128.0f ) {
++		return qfalse;
++	}
++	trap_Trace( &tr, back, NULL, NULL, at, ENTITYNUM_NONE, MASK_SOLID );
++	return (qboolean)( tr.fraction >= 1.0f );
++}
++
+ static int G_AccessibilityRocketDodge( gentity_t *shooter, gentity_t *player ) {
+ 	/* Turned from the line away from him: the sides, the back and front
+ 	   diagonals, straight away; never straight at him. */
+ 	static const float turns[] = { 90.0f, -90.0f, 45.0f, -45.0f, 135.0f, -135.0f, 0.0f };
+ 	char      value[16];
+ 	vec3_t    away, muzzle, aim, lead, bestDir, path;
+-	float     seconds, speed, hold, travel, bestScore = -1.0e9f, bestRoom = 0.0f, rel, tankHere;
++	float     seconds, speed, hold, travel, bestScore = -1.0e9f, bestRoom = 0.0f, rel, tankHere, hurt, bestHurt = 0.0f;
++	float     hurtHere, clearScore = -1.0e9f, clearHurt = 0.0f, clearRoom = 0.0f;
++	vec3_t    clearDir = { 0.0f, 0.0f, 0.0f };
+ 	int       i;
+ 	trace_t   tr;
+ 	gclient_t *cl = player->client;
+@@ -1834,9 +1917,19 @@ static int G_AccessibilityRocketDodge( gentity_t *shooter, gentity_t *player ) {
+ 
+ 	/* Behind the glass or a wall from him, now and where the player's
+ 	   walking takes them by the time it lands: no step. One test player,
+-	   walking out of cover, was hit as he came out. */
++	   walking out of cover, was hit as he came out. Unless it lands by a
++	   gas tank whose blast reaches them there: a wall from him is not one
++	   from the tank. A test player in cover by the hall's south-west tank
++	   stayed, and it blew up beside them (0501). Nor when the rocket's own
++	   path reaches them, whatever stands between his eyes and them. */
++	hurtHere = G_AccessibilityTankHurt( path, aim );
++	if ( hurtHere >= player->health ) {
++		hurtHere = 400.0f;
++	}
+ 	if ( G_AccessibilityWalledOff( muzzle, aim, cl->ps.viewheight, shooter->s.number )
+-	     && G_AccessibilityWalledOff( muzzle, lead, cl->ps.viewheight, shooter->s.number ) ) {
++	     && G_AccessibilityWalledOff( muzzle, lead, cl->ps.viewheight, shooter->s.number )
++	     && !G_AccessibilityRocketReaches( muzzleEffect, path, aim ) && !G_AccessibilityRocketReaches( muzzleEffect, path, lead )
++	     && hurtHere <= 0.0f ) {
+ 		return 9;
+ 	}
+ 	/* Not at the player: his path passes wide of where the player is and
+@@ -1900,14 +1993,44 @@ static int G_AccessibilityRocketDodge( gentity_t *shooter, gentity_t *player ) {
+ 		   diagonals, which take the player nearer him. */
+ 		ahead = -DotProduct( way, away ) * room;
+ 		score = ( clear > 140.0f ? 140.0f : clear ) - ( ahead > 0.0f ? ahead * 0.25f : 0.0f ) + room * 0.05f + tankAway;
+-		if ( score > bestScore ) {
++		/* A rocket stepped from flies on to where its path meets the
++		   level: by a gas tank there, the tank's blast, 1000 and 26
++		   metres, outweighs all else - the way it reaches least, or not
++		   at all, behind something of the level. 5 of the 15 rockets
++		   that still killed in tests were a tank's blast after a step
++		   (0501). A blast that kills wherever the step ends counts the
++		   same for every way, and the rocket's own then decides. */
++		hurt = G_AccessibilityTankHurt( path, stop );
++		if ( hurt >= player->health ) {
++			hurt = 400.0f;
++		}
++		if ( score - hurt > bestScore - bestHurt ) {
+ 			bestScore = score;
++			bestHurt  = hurt;
+ 			bestRoom  = room;
+ 			VectorCopy( way, bestDir );
+ 		}
++		if ( score >= 40.0f && score - hurt > clearScore - clearHurt ) {
++			clearScore = score;
++			clearHurt  = hurt;
++			clearRoom  = room;
++			VectorCopy( way, clearDir );
++		}
+ 	}
+-	if ( bestScore < 40.0f ) {
+-		return -1;
++	/* The way the tank's blast reaches least can be one that does not
++	   clear his own: then it, if it gets out of more of the tank's blast
++	   than standing does; if not, the best way that clears his blast.
++	   No step at all only with neither (0501 check: the tank's weight
++	   could pick a way short of his blast, and then no step was made,
++	   though another way cleared it). */
++	if ( bestScore < 40.0f && !( bestScore > -1.0e8f && bestHurt < hurtHere ) ) {
++		if ( clearScore < 40.0f ) {
++			return -1;
++		}
++		bestScore = clearScore;
++		bestHurt  = clearHurt;
++		bestRoom  = clearRoom;
++		VectorCopy( clearDir, bestDir );
+ 	}
+ 
+ 	/* Set, not added: walking does not undo it. Fast enough to be some
+-- 
+2.43.0
+
