@@ -66,7 +66,12 @@ jobs:
 
   mac:
     name: Bot library for the Mac
-    runs-on: macos-15
+    # Intel: on 29 Dec 2026 the Apple-chip runners (macos-15) gave none
+    # for 15 minutes, twice, and the test build failed for it; the Intel
+    # ones answered at once (the Mac campaign is built there too). The
+    # library itself comes from the cache, built on an Apple-chip runner;
+    # the check below keeps an Intel-only build from ever going out.
+    runs-on: macos-15-intel
     steps:
       - name: Fetch Omni-bot
         run: |
@@ -91,6 +96,13 @@ jobs:
           find build -name 'omnibot_rtcw*' -type f -exec cp {} out/ \;
           ls -la out
           otool -L out/omnibot_rtcw_mac.so
+      - name: Check it runs on an Apple-chip Mac
+        run: |
+          # (the game runs as arm64 there: a library without arm64 would
+          # not load, and the bots would be silently missing)
+          lipo -archs out/omnibot_rtcw_mac.so
+          lipo -archs out/omnibot_rtcw_mac.so | grep -qw arm64 \
+            || { echo "omnibot_rtcw_mac.so has no arm64: built on Intel, not from the cache" >&2; exit 1; }
       - uses: actions/upload-artifact@v4
         with:
           name: omnibot-rtcw-mac
