@@ -9047,3 +9047,36 @@ the bench's tight ends, where no step clears his blast when he walks
 up close; and the whole-level run, which still dies to the first
 proto soldier's lightning gun and does not reach the Super Soldier;
 an 0500 run beside it did the same, 4 deaths each.
+
+## 0503 - boss-health-only-where-the-way-goes
+
+The tester, hurt in the Super Soldier's fight, said O still led the
+wrong way. The fight starts in the room above his hall, and there O
+went round in circles: "Hurt, 50 health: to the health, 20 meters",
+then "The way to the health is through a locked door. A switch opens
+it", then "No way to the switch from here yet", then the health again,
+over the fences and back, and never down to the hall.
+
+What was measured: the health O chose was the two packs in the room
+above his glass. They stand level with the room the fight starts in,
+and packs on your own floor were chosen first without asking whether
+the way reaches them; 0500 asked that only of packs on another floor.
+The way to them goes through a locked door, and from where the fight
+starts the way to its switch is not found either. The route search to
+them answered "no way" from there.
+
+What changed: hurt in a boss fight, a pack on your own floor is now
+chosen only if the way reaches it from where you stand, as for one on
+another floor. A pack ruled out takes the one beside it with it - the
+second pack above the glass lies a metre from the first. Then O leads
+to the next pack, here the five on the bench in his hall.
+
+The test, from the start of his fight at 50 health, holding W, O every
+two seconds and F pressed as a player would: before, O went round the
+upper rooms for the whole 90 seconds. After, O led down the west stairs,
+behind the glass, and to the bench, and the packs were taken, up to 98
+health.
+
+Still open: as before, the lightning gun close up, and the bench's
+tight ends. At the very start O can still name the Super Soldier
+before the health, when every pack is past him.

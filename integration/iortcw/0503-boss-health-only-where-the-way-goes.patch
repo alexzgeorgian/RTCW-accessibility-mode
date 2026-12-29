@@ -1,0 +1,85 @@
+From 3c5ecbeeb57246bc3a4921c9f46f6a3922713c41 Mon Sep 17 00:00:00 2001
+From: alexzgeorgian <alexzgeorgian@users.noreply.github.com>
+Date: Tue, 29 Dec 2026 17:08:29 +0000
+Subject: [PATCH] Super Soldier: hurt, O leads only to health on this floor it
+ can walk to
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Pct3fLVr63DaiYFrUJ3EpA
+---
+ SP/code/cgame/cg_accessibility_world.c | 31 ++++++++++++++++++++++++++
+ 1 file changed, 31 insertions(+)
+
+diff --git a/SP/code/cgame/cg_accessibility_world.c b/SP/code/cgame/cg_accessibility_world.c
+index 41af9896..40e65708 100644
+--- a/SP/code/cgame/cg_accessibility_world.c
++++ b/SP/code/cgame/cg_accessibility_world.c
+@@ -10299,6 +10299,8 @@ static float ETA_PackCornered(const vec3_t pack, const vec3_t from)
+    Soldier, was led round him instead of to the packs along his lab's
+    walls. From 75 health down: he hits for 24, and from 72 the bot was
+    dead within five seconds. */
++#define ETA_BOSS_HEALTH_SKIPS 4
++
+ static qboolean ETA_BossHealthFrom(const vec3_t boss, const vec3_t from, vec3_t out)
+ {
+ 	const playerState_t *ps   = &cg.predictedPlayerState;
+@@ -10308,6 +10310,8 @@ static qboolean ETA_BossHealthFrom(const vec3_t boss, const vec3_t from, vec3_t
+ 
+ 	vec3_t              bossAt, spotTank;
+ 	int                 bossNear = 0;
++	/* Packs on this floor the way does not reach, left for the next. */
++	int                 skipped[ETA_BOSS_HEALTH_SKIPS], skips = 0;
+ 
+ 	if (!CG_AccessibilityBossAlive(bossAt, &bossNear))
+ 	{
+@@ -10316,6 +10320,9 @@ static qboolean ETA_BossHealthFrom(const vec3_t boss, const vec3_t from, vec3_t
+ 	VectorCopy(from, eye);
+ 	eye[2] += ps->viewheight;
+ 	ETA_WorldRead();
++again:
++	best  = bestLevel = 1.0e9f;
++	found = foundLevel = -1;
+ 	for (i = 0; i < eta_mapItemCount; i++)
+ 	{
+ 		const gitem_t *it = &bg_itemlist[eta_mapItems[i].item];
+@@ -10326,6 +10333,16 @@ static qboolean ETA_BossHealthFrom(const vec3_t boss, const vec3_t from, vec3_t
+ 		{
+ 			continue;
+ 		}
++		/* Left, with any pack beside it: the second of the two above the
++		   glass lies a metre from the first, and its own search, the
++		   same frame, ran out of time and did not rule it out. */
++		for (j = 0; j < skips && Distance(eta_mapItems[skipped[j]].at, eta_mapItems[i].at) > 4.0f / ETA_QU_TO_METERS; j++)
++		{
++		}
++		if (j < skips)
++		{
++			continue;
++		}
+ 		d = Distance(from, eta_mapItems[i].at);
+ 		/* Heinrich's arena is eighty metres across, and its only health
+ 		   lies on its west edge. */
+@@ -10419,6 +10436,20 @@ static qboolean ETA_BossHealthFrom(const vec3_t boss, const vec3_t from, vec3_t
+ 			found = i;
+ 		}
+ 	}
++	/* On this floor too, only where the way goes. The Super Soldier's
++	   fight starts in the room above his hall, level with the two packs
++	   above his glass: they were nearest, on this floor, and chosen, but
++	   the locked door to them opens only from a switch inside their room.
++	   O led the hurt tester there and back - "through a locked door, a
++	   switch opens it", then "no way to the switch" - round and round,
++	   and never to the five packs on the hall's floor (0503). Asked from
++	   where the player stands only: the way is searched from there. */
++	if (foundLevel >= 0 && skips < ETA_BOSS_HEALTH_SKIPS && Distance(from, ps->origin) < 48.0f
++	    && CG_AccessibilityRouteReaches(eta_mapItems[foundLevel].at) == 0)
++	{
++		skipped[skips++] = foundLevel;
++		goto again;
++	}
+ 	if (foundLevel >= 0)
+ 	{
+ 		found = foundLevel;
+-- 
+2.43.0
+
